@@ -247,11 +247,11 @@ fun LinearLayout.row(): LinearLayout =
     }
 
 /** A button that shares a row equally with its siblings. */
-fun LinearLayout.rowButton(label: String, onClick: () -> Unit): Button =
+fun LinearLayout.rowButton(label: String, primary: Boolean = false, onClick: () -> Unit): Button =
     Button(context).apply {
         text = label
         setOnClickListener { onClick() }
-        styleButton(this, primary = false)
+        styleButton(this, primary = primary)
         textSize = 14f
         setPadding(context.dp(6), context.dp(8), context.dp(6), context.dp(8))
     }.also {

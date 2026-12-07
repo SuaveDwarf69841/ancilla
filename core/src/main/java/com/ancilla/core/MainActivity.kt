@@ -94,7 +94,7 @@ class MainActivity : SeedActivity() {
         chatView = col.text("", 15f)
         question = col.input("Ask or tell Leaf anything…", lines = 2)
         col.row().apply {
-            rowButton("Send") { send(question.text.toString().trim()) }
+            rowButton("Send", primary = true) { send(question.text.toString().trim()) }
             rowButton("Talk") { open(VoiceActivity::class.java) }
             rowButton("Stop") { Voice.stop() }
         }
