@@ -37,6 +37,13 @@ class MainActivity : SeedActivity() {
     override val tagline = "Your guide. It lives only on this phone, learns from your days, and grows within limits you set."
 
     private val core get() = brain as CoreBrain
+
+    override val screenTitle: String get() {
+        val h = java.time.LocalTime.now().hour
+        return when { h < 5 -> "Late night"; h < 12 -> "Good morning"; h < 17 -> "Good afternoon"; else -> "Good evening" }
+    }
+    override val overline: String get() = "LEAF  ·  " + java.time.LocalDate.now()
+        .format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM")).uppercase()
     private lateinit var chatView: TextView
     private lateinit var question: EditText
     private lateinit var modeView: TextView
@@ -88,18 +95,18 @@ class MainActivity : SeedActivity() {
         question = col.input("Ask or tell Leaf anything…", lines = 2)
         col.row().apply {
             rowButton("Send") { send(question.text.toString().trim()) }
-            rowButton("🎙 Talk") { open(VoiceActivity::class.java) }
-            rowButton("■ Stop") { Voice.stop() }
+            rowButton("Talk") { open(VoiceActivity::class.java) }
+            rowButton("Stop") { Voice.stop() }
         }
         col.row().apply {
-            rowButton("👍") { feedback("thumb", true) }
-            rowButton("👎") { feedback("thumb", false) }
+            rowButton("Helpful") { feedback("thumb", true) }
+            rowButton("Not helpful") { feedback("thumb", false) }
             rowButton("Shorter") { feedback("shorter", false) }
             rowButton("More detail") { feedback("longer", false) }
         }
         col.row().apply {
-            rowButton("📷 Photo") { snap() }
-            rowButton("🖼 Choose photo") { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+            rowButton("Take photo") { snap() }
+            rowButton("Choose photo") { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
         }
         col.text("Photos: point at a rock, plant or bird for the field guide, or at a receipt or label to log it. Leaf suggests; you confirm.", 12f)
 

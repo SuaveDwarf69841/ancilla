@@ -190,7 +190,7 @@ class SettingsActivity : ComponentActivity() {
             col.text("${t.name.replace('_', ' ')}: ${t.what}", 13f)
             col.row().apply {
                 for (lvl in Policy.Level.values()) {
-                    rowButton(lvl.name.lowercase().replace("ask", "ask first") + if (Tools.level(this@SettingsActivity, t) == lvl) " ✓" else "") {
+                    rowButton(lvl.name.lowercase().replace("ask", "ask first") + if (Tools.level(this@SettingsActivity, t) == lvl) " ●" else "") {
                         Policy.setLevel(this@SettingsActivity, t.name, lvl); recreate()
                     }
                 }

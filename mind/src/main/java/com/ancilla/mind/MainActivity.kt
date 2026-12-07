@@ -58,7 +58,7 @@ class MainActivity : SeedActivity() {
         val fm = col.input("Minutes (default 25)")
         val ft = col.input("On what? (optional)")
         val fr = col.row()
-        fr.rowButton("▶  Start focus") {
+        fr.rowButton("Start focus") {
             val m = fm.text.toString().toIntOrNull() ?: 25
             val t = ft.text.toString()
             lifecycleScope.launch {
@@ -66,7 +66,7 @@ class MainActivity : SeedActivity() {
                 refresh()
             }
         }
-        fr.rowButton("■  End early") {
+        fr.rowButton("End early") {
             lifecycleScope.launch { withContext(Dispatchers.IO) { Focus.stop(this@MainActivity, completed = false) }; refresh() }
         }
         val dnd = android.widget.CheckBox(this).apply {
@@ -92,7 +92,7 @@ class MainActivity : SeedActivity() {
         moodWord = col.input("One word (optional)")
         val r = col.row()
         for (i in 1..5) {
-            r.rowButton(listOf("😞", "🙁", "😐", "🙂", "😄")[i - 1]) { saveMood(i) }
+            r.rowButton(listOf("Low", "Meh", "OK", "Good", "Great")[i - 1]) { saveMood(i) }
         }
 
         col.heading("Note a thought or curiosity")

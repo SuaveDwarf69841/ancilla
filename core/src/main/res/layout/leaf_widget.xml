@@ -4,14 +4,14 @@
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:padding="12dp"
-    android:background="#E61B2A1F">
+    android:background="@drawable/leaf_widget_bg">
 
     <TextView
         android:id="@+id/leaf_widget_text"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:textColor="#FFE8F0E8"
+        android:textColor="#FFE7ECE6"
         android:textSize="14sp"
         android:maxLines="4"
         android:ellipsize="end"

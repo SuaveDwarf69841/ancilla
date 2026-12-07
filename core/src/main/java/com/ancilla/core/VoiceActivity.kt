@@ -36,13 +36,13 @@ class VoiceActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val col = page()
-        col.text("Talk to Leaf", 24f, true)
+        col.text("Talk to Leaf", 26f, true)
         status = col.text("")
         said = col.text("", 15f)
         reply = col.text("", 17f)
         val r: LinearLayout = col.row()
-        r.rowButton("🎙  Again") { listenOnce() }
-        r.rowButton("■  Stop") { Voice.stop() }
+        r.rowButton("Listen again") { listenOnce() }
+        r.rowButton("Stop") { Voice.stop() }
         col.button("Close") { Voice.stop(); finish() }
         listenOnce()
     }

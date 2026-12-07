@@ -102,7 +102,7 @@
             android:name=".TalkTile"
             android:exported="true"
             android:label="Talk to Leaf"
-            android:icon="@drawable/ic_seed"
+            android:icon="@drawable/ic_leaf_small"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
@@ -112,7 +112,7 @@
             android:name=".PauseTile"
             android:exported="true"
             android:label="Pause Leaf"
-            android:icon="@drawable/ic_seed"
+            android:icon="@drawable/ic_leaf_small"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

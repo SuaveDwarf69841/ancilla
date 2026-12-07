@@ -35,7 +35,7 @@ class MainActivity : SeedActivity() {
     }
 
     override fun buildDomain(col: LinearLayout) {
-        col.button("📚  Learn: review cards, paths, teach-back, projects") {
+        col.button("Open Learn: cards, paths, teach-back, projects") {
             startActivity(android.content.Intent(this, LearnActivity::class.java))
         }
         col.heading("Add to the library")

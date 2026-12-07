@@ -18,6 +18,12 @@ abstract class SeedActivity : ComponentActivity() {
     protected lateinit var col: LinearLayout
     private lateinit var statusView: TextView
     private lateinit var journalView: TextView
+    private lateinit var startButton: android.widget.Button
+
+    /** The big title at the top of the screen. */
+    open val screenTitle: String get() = brain.displayName
+    /** A small line above the title. */
+    open val overline: String get() = "LEAF  ·  ${brain.displayName.uppercase()}"
 
     /** Which of the five parts this screen belongs to. */
     abstract val seedId: String
@@ -33,16 +39,17 @@ abstract class SeedActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         col = page()
-        col.text(brain.displayName, 28f, true)
-        title = brain.displayName
-        col.text(tagline, 14f)
-        col.button("▶  Start ${brain.displayName}") { onStartPressed() }
-        statusView = col.text("")
-        col.divider()
+        col.text(overline, 11f).apply { letterSpacing = 0.12f; typeface = Look.MEDIUM }
+        col.text(screenTitle, 30f, true)
+        title = screenTitle
+        col.text(tagline, 13f)
+        startButton = col.button(if (seedId == Seeds.CORE) "Start Leaf" else "Start ${brain.displayName}") { onStartPressed() }
         buildDomain(col)
         col.divider()
+        col.heading("How it's growing")
+        statusView = col.text("", 13f)
         col.heading("Journal")
-        col.text("What this seed has done and how it has changed.", 13f)
+        col.text("What this part has done and how it has changed.", 13f)
         journalView = col.text("", 13f)
     }
 
@@ -64,6 +71,7 @@ abstract class SeedActivity : ComponentActivity() {
             val (status, journal) = withContext(Dispatchers.IO) { statusText() to journalText() }
             statusView.text = status
             journalView.text = journal
+            startButton.visibility = if (SeedRuntime.isStarted(this@SeedActivity)) android.view.View.GONE else android.view.View.VISIBLE
             onRefreshed()
         }
     }
@@ -75,14 +83,14 @@ abstract class SeedActivity : ComponentActivity() {
         val b = brain
         if (!SeedRuntime.isStarted(this)) return "Not started yet. Tap Start."
         val sb = StringBuilder()
-        sb.append("Growing ✓   genome v${b.genome.version()}   fitness ")
-            .append(String.format("%.2f", try { b.fitness() } catch (e: Exception) { 0.5 }))
-            .append("\nLast tick: ").append(Text.ago(b.store.getLong("lastTick")))
+        sb.append("Growing. Version ${b.genome.version()}, doing its job ")
+            .append(String.format("%.0f%%", 100 * (try { b.fitness() } catch (e: Exception) { 0.5 })))
+            .append(" well. Last checked ").append(Text.ago(b.store.getLong("lastTick"))).append(".")
         val summary = try { b.summary() } catch (e: Exception) { "" }
         if (summary.isNotBlank()) sb.append("\n\n").append(summary)
         val skills = b.skills.list()
         if (skills.isNotEmpty()) {
-            sb.append("\n\nSkills:")
+            sb.append("\n\nSkills")
             for (s in skills) {
                 sb.append("\n • ").append(s.id)
                 if (!s.builtin) sb.append("  (grown)")

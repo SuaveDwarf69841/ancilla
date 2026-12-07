@@ -174,7 +174,7 @@ object Nudge {
         nm.createNotificationChannel(NotificationChannel(URGENT_CHANNEL, "Leaf reminders and timers", NotificationManager.IMPORTANCE_HIGH))
         val id = (System.currentTimeMillis() % 1_000_000).toInt()
         val b = Notification.Builder(app, if (urgent) URGENT_CHANNEL else CHANNEL)
-            .setSmallIcon(R.drawable.ic_seed)
+            .setSmallIcon(R.drawable.ic_leaf_small)
             .setContentTitle(if (part == Seeds.CORE) "Leaf" else "Leaf · ${Seeds.name(part)}")
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
