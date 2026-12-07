@@ -71,7 +71,7 @@ class CoreBrain(ctx: Context) : SeedBrain(ctx) {
     private val governor = Governor(this)
 
     var name: String
-        get() = store.get("name")?.takeIf { it.isNotBlank() } ?: "Ancilla"
+        get() = store.get("name")?.takeIf { it.isNotBlank() } ?: "Leaf"
         set(v) = store.put("name", v.trim().take(40))
 
     override suspend fun handle(msg: SeedMessage): JSONObject? {

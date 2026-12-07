@@ -10,6 +10,7 @@ import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import com.ancilla.seed.SeedActivity
+import com.ancilla.seed.Seeds
 import com.ancilla.seed.SeedRuntime
 import com.ancilla.seed.Text
 import com.ancilla.seed.button
@@ -23,6 +24,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : SeedActivity() {
+    override val seedId = Seeds.MIND
     override val tagline = "Your moods, curiosities and habits — and the patterns between them and your body."
 
     private val mind get() = brain as MindBrain
@@ -44,7 +46,7 @@ class MainActivity : SeedActivity() {
     }
 
     override fun onStartPressed() {
-        askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+        askLocation.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION))
     }
 
     override fun buildDomain(col: LinearLayout) {

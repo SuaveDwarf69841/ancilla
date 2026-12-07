@@ -1,6 +1,10 @@
 package com.ancilla.seed
 
-/** The five seeds. This list is part of the locked core: a seed can only ever talk to these. */
+/**
+ * The five parts of Leaf. They all live inside one app; these strings are just their names
+ * on the in-app message line. This list is part of the locked core: a part can only ever
+ * talk to these.
+ */
 object Seeds {
     const val CORE = "com.ancilla.core"
     const val MEMORY = "com.ancilla.memory"
@@ -10,8 +14,8 @@ object Seeds {
 
     val ALL = listOf(CORE, MEMORY, BODY, MIND, KNOWLEDGE)
 
-    const val ACTION = "com.ancilla.SEED_MESSAGE"
-    const val PERMISSION = "com.ancilla.permission.SEED"
+    /** Order in which the background tick runs the parts: Core last, so it sees fresh news. */
+    val TICK_ORDER = listOf(MEMORY, BODY, MIND, KNOWLEDGE, CORE)
 
     fun name(pkg: String): String = when (pkg) {
         CORE -> "Core"
@@ -21,6 +25,9 @@ object Seeds {
         KNOWLEDGE -> "Knowledge"
         else -> pkg
     }
+
+    /** Short lowercase name, used for file names. */
+    fun short(id: String): String = name(id).lowercase()
 }
 
 /** Message types spoken between seeds. */

@@ -14,6 +14,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Ancilla"
+rootProject.name = "Leaf"
 
-include(":seedlib", ":core", ":memory", ":body", ":mind", ":knowledge")
+include(":app", ":seedlib", ":core", ":memory", ":body", ":mind", ":knowledge")

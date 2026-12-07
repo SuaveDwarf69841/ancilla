@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Sealed: no internet, ever (removed even if a library asks for it). -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
+    <!-- Approximate location only, even if a library asks for exact location. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="remove" />
+
+    <!-- No cloud backup and no device-to-device copy: Leaf's data stays on this phone. -->
+    <application
+        android:name=".LeafApp"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/no_extraction"
+        android:icon="@drawable/ic_seed"
+        android:label="Leaf"
+        android:theme="@android:style/Theme.DeviceDefault.DayNight"
+        tools:targetApi="31" />
+</manifest>

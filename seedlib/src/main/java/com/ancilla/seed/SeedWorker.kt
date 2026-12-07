@@ -4,12 +4,23 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 
-/** The seed's heartbeat: runs about every 30 minutes, even when the app is closed. */
+/** Leaf's heartbeat: about every 30 minutes, even when the app is closed, each started part takes a turn. */
 class SeedWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
 
     override suspend fun doWork(): Result {
-        val ctx = applicationContext
-        if (!SeedRuntime.isStarted(ctx)) return Result.success()
+        for (id in Seeds.TICK_ORDER) {
+            val ctx = SeedRuntime.seedContext(applicationContext, id)
+            if (!SeedRuntime.isStarted(ctx)) continue
+            try {
+                tickOne(ctx)
+            } catch (e: Exception) {
+                SeedRuntime.brain(ctx).journal("Tick problem: ${e.javaClass.simpleName}: ${e.message}")
+            }
+        }
+        return Result.success()
+    }
+
+    private suspend fun tickOne(ctx: Context) {
         val b = SeedRuntime.brain(ctx)
         b.ensureBuiltins()
 
@@ -33,6 +44,5 @@ class SeedWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         }
 
         SeedRuntime.heartbeat(ctx)
-        return Result.success()
     }
 }

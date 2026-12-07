@@ -5,6 +5,7 @@ import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import com.ancilla.seed.SeedActivity
+import com.ancilla.seed.Seeds
 import com.ancilla.seed.button
 import com.ancilla.seed.heading
 import com.ancilla.seed.input
@@ -14,6 +15,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : SeedActivity() {
+    override val seedId = Seeds.KNOWLEDGE
     override val tagline = "Your offline library. Import articles, notes and saved web pages; Core uses them to answer you."
 
     private val kb get() = brain as KnowledgeBrain

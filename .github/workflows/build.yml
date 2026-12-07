@@ -1,7 +1,7 @@
-name: Build the seeds
+name: Build Leaf
 
 # Runs on every push, or by hand from the Actions tab ("Run workflow").
-# Produces the five APKs and puts them on the repository's Releases page.
+# Produces the Leaf APK (one app, five parts) and puts it on the repository's Releases page.
 on:
   push:
   workflow_dispatch:
@@ -23,6 +23,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Unpack the seed signing key from the encrypted secrets
+        # If the key is broken, still check that Leaf builds; it just isn't signed or published.
+        continue-on-error: true
         env:
           SEED_KEYSTORE_BASE64: ${{ secrets.SEED_KEYSTORE_BASE64 }}
           SEED_STORE_PASSWORD: ${{ secrets.SEED_STORE_PASSWORD }}
@@ -43,12 +45,12 @@ jobs:
           echo "SEED_STORE_FILE=$RUNNER_TEMP/seed.keystore" >> "$GITHUB_ENV"
           echo "HAS_SEED_KEY=1" >> "$GITHUB_ENV"
 
-      - name: Build the five seed apps
+      - name: Build Leaf
         env:
           SEED_STORE_PASSWORD: ${{ secrets.SEED_STORE_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleRelease
+          ./gradlew --no-daemon :app:assembleRelease
 
       - name: Remove the signing key from the build machine
         if: always()
@@ -57,15 +59,13 @@ jobs:
       - name: Collect APKs
         run: |
           mkdir -p apks
-          for m in core memory body mind knowledge; do
-            cp "$m/build/outputs/apk/release/$m-release.apk" "apks/ancilla-$m.apk"
-          done
+          cp app/build/outputs/apk/release/app-release.apk apks/leaf.apk
           ls -la apks
 
       - uses: actions/upload-artifact@v4
         if: env.HAS_SEED_KEY == '1'
         with:
-          name: ancilla-seeds
+          name: leaf
           path: apks/
 
       - name: Publish to the Releases page
@@ -73,8 +73,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release delete seeds-latest --yes --cleanup-tag || true
-          gh release create seeds-latest apks/*.apk \
-            --title "Ancilla seeds (latest build)" \
-            --notes "Install all five APKs on your phone, then open Core and tap Start." \
+          gh release delete leaf-latest --yes --cleanup-tag || true
+          gh release create leaf-latest apks/*.apk \
+            --title "Leaf (latest build)" \
+            --notes "Install leaf.apk on your phone, open Leaf and tap Start." \
             --target "$GITHUB_SHA"

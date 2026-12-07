@@ -22,7 +22,20 @@ object SeedRuntime {
     const val PRUNE_AFTER_USES = 21
     const val REFLECT_EVERY_MS = 20L * 60 * 60 * 1000
 
-    fun brain(ctx: Context): SeedBrain = (ctx.applicationContext as SeedHost).brain
+    /** The brain of the part that [ctx] belongs to (a part's own context, or one of its screens). */
+    fun brain(ctx: Context): SeedBrain = brain(ctx, seedOf(ctx))
+
+    fun brain(ctx: Context, seedId: String): SeedBrain = (ctx.applicationContext as SeedHost).brain(seedId)
+
+    /** The context a part's brain was built with; messages sent with it come from that part. */
+    fun seedContext(ctx: Context, seedId: String): Context = brain(ctx, seedId).ctx
+
+    /** Which part is speaking: a part's own context, or a screen that belongs to one part. */
+    fun seedOf(ctx: Context): String = when (ctx) {
+        is SeedContext -> ctx.seedId
+        is SeedActivity -> ctx.seedId
+        else -> throw IllegalArgumentException("Not a part's context: ${ctx.javaClass.name}")
+    }
 
     fun isStarted(ctx: Context): Boolean = brain(ctx).store.get("started") != null
 

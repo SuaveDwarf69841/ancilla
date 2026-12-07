@@ -21,7 +21,8 @@ import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 
 /**
- * What Mind can sense on the phone itself. Location is reduced to a ~200 m grid cell
+ * What Mind can sense on the phone itself. Mind only has approximate location (Android blurs
+ * it to roughly 2 km), further reduced to a grid cell
  * (no addresses, no maps); app usage is reduced to minutes per day.
  */
 object Senses {

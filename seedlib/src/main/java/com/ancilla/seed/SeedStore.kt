@@ -7,10 +7,10 @@ import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONObject
 
 /**
- * Each seed's own private store: settings (kv), genome history, skills and journal.
+ * Each part's own private store: settings (kv), genome history, skills and journal.
  * Lives in the app's private storage, excluded from every kind of backup.
  */
-class SeedStore private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "seed.db", null, 1) {
+class SeedStore private constructor(ctx: Context, file: String) : SQLiteOpenHelper(ctx, file, null, 1) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT)")
@@ -101,8 +101,11 @@ class SeedStore private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "seed.
     }
 
     companion object {
-        @Volatile private var inst: SeedStore? = null
-        fun get(ctx: Context): SeedStore =
-            inst ?: synchronized(this) { inst ?: SeedStore(ctx.applicationContext).also { inst = it } }
+        private val stores = HashMap<String, SeedStore>()
+
+        /** Each part keeps its own store file, e.g. seed-memory.db. */
+        fun get(ctx: Context, seedId: String): SeedStore = synchronized(stores) {
+            stores.getOrPut(seedId) { SeedStore(ctx.applicationContext, "seed-${Seeds.short(seedId)}.db") }
+        }
     }
 }

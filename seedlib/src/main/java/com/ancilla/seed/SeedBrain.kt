@@ -3,13 +3,14 @@ package com.ancilla.seed
 import android.content.Context
 import org.json.JSONObject
 
-/** Every seed app's Application class implements this so the shared runtime can find its brain. */
+/** The Leaf app's Application class implements this so the shared runtime can find each part's brain. */
 interface SeedHost {
-    val brain: SeedBrain
+    fun brain(seedId: String): SeedBrain
 }
 
 /**
- * The part of a seed that thinks. Each of the five apps provides one.
+ * The part of a seed that thinks. Each of the five parts provides one. It is built with a
+ * [SeedContext], which tells the runtime which part is speaking.
  *
  *  - genes:     the numbers this seed (and its siblings) may tune, with locked bounds
  *  - skills:    capabilities it has grown, as data
@@ -21,7 +22,8 @@ interface SeedHost {
  *  - selfTest(): locked sanity check run after every change
  */
 abstract class SeedBrain(val ctx: Context) {
-    val store: SeedStore = SeedStore.get(ctx)
+    val seedId: String = SeedRuntime.seedOf(ctx)
+    val store: SeedStore = SeedStore.get(ctx, seedId)
     val skills = Skills(store)
     abstract val displayName: String
     abstract val genes: List<Gene>

@@ -8,6 +8,7 @@ import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.lifecycleScope
 import com.ancilla.seed.Metrics
 import com.ancilla.seed.SeedActivity
+import com.ancilla.seed.Seeds
 import com.ancilla.seed.SeedRuntime
 import com.ancilla.seed.Text
 import com.ancilla.seed.button
@@ -19,6 +20,7 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 class MainActivity : SeedActivity() {
+    override val seedId = Seeds.BODY
     override val tagline = "Your sleep, movement, heart and food, from Samsung Health via Health Connect. Read-only, never shared outside your seeds."
 
     private val body get() = brain as BodyBrain
@@ -54,7 +56,7 @@ class MainActivity : SeedActivity() {
         }
         col.text(
             "Tip: in Samsung Health → Settings → Health Connect, let Samsung Health share its data. " +
-                "In Health Connect, also allow Ancilla Body to 'access data in the background' so it can sync while closed.",
+                "In Health Connect, also allow Leaf to 'access data in the background' so it can sync while closed.",
             13f
         )
     }

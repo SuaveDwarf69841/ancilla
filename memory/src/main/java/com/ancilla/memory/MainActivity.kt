@@ -4,6 +4,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.lifecycle.lifecycleScope
 import com.ancilla.seed.SeedActivity
+import com.ancilla.seed.Seeds
 import com.ancilla.seed.Text
 import com.ancilla.seed.button
 import com.ancilla.seed.heading
@@ -14,6 +15,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : SeedActivity() {
+    override val seedId = Seeds.MEMORY
     override val tagline = "Your web of linked memories. Things you use stay vivid; things you don't slowly compress, but are never lost."
 
     private val mem get() = brain as MemoryBrain

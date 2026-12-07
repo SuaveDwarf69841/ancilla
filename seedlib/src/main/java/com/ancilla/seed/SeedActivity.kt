@@ -19,7 +19,10 @@ abstract class SeedActivity : ComponentActivity() {
     private lateinit var statusView: TextView
     private lateinit var journalView: TextView
 
-    protected val brain: SeedBrain get() = SeedRuntime.brain(this)
+    /** Which of the five parts this screen belongs to. */
+    abstract val seedId: String
+
+    protected val brain: SeedBrain get() = SeedRuntime.brain(this, seedId)
 
     abstract val tagline: String
     abstract fun buildDomain(col: LinearLayout)
@@ -31,6 +34,7 @@ abstract class SeedActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         col = page()
         col.text(brain.displayName, 28f, true)
+        title = brain.displayName
         col.text(tagline, 14f)
         col.button("▶  Start ${brain.displayName}") { onStartPressed() }
         statusView = col.text("")

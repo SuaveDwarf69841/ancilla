@@ -26,7 +26,8 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 class MainActivity : SeedActivity() {
-    override val tagline = "The voice you talk to, and the keeper of the rules by which all five seeds grow."
+    override val seedId = Seeds.CORE
+    override val tagline = "Leaf's Core: the voice you talk to, and the keeper of the rules by which all five parts grow."
 
     private val core get() = brain as CoreBrain
     private lateinit var chatView: TextView
@@ -62,12 +63,17 @@ class MainActivity : SeedActivity() {
         }
     }
 
-    /** Start Core and wake every other installed seed. */
+    /** Start Core and wake the other four parts. */
     private fun awaken() {
         startSeed()
-        val others = Bus.installedSeeds(this).filter { it != packageName }
+        val others = Seeds.ALL.filter { it != Seeds.CORE }
         for (s in others) Bus.send(this, s, Msg.WAKE)
-        toast("Awakened ${others.size + 1} seed(s). Open Body and Mind once to grant their permissions.")
+        toast("All five parts are awake. Open Body and Mind below once to grant their permissions.")
+    }
+
+    /** Open one of the other parts' screens (they all live in this app). */
+    private fun openPart(cls: String) {
+        startActivity(android.content.Intent().setClassName(this, cls))
     }
 
     override fun buildDomain(col: LinearLayout) {
@@ -76,9 +82,13 @@ class MainActivity : SeedActivity() {
         question = col.input("Ask or tell me anything…", lines = 2)
         col.button("Send") { send() }
 
-        col.heading("Seeds")
+        col.heading("Parts")
+        col.button("Memory") { openPart("com.ancilla.memory.MainActivity") }
+        col.button("Body") { openPart("com.ancilla.body.MainActivity") }
+        col.button("Mind") { openPart("com.ancilla.mind.MainActivity") }
+        col.button("Knowledge") { openPart("com.ancilla.knowledge.MainActivity") }
         seedsView = col.text("", 13f)
-        col.button("Check on the seeds") { checkSeeds() }
+        col.button("Check on the parts") { checkSeeds() }
 
         col.heading("Insights")
         insightsView = col.text("", 14f)
@@ -88,13 +98,13 @@ class MainActivity : SeedActivity() {
         col.button("Load model file (.task)") { pickModel.launch(arrayOf("*/*")) }
         col.text(
             "Download a MediaPipe-compatible model (e.g. Gemma 3 1B int4, a .task file) with your browser, " +
-                "then load it here. It's copied into Core and runs fully offline. Without a model, Core still " +
+                "then load it here. It's copied into Leaf and runs fully offline. Without a model, Core still " +
                 "shows you what the seeds found.",
             13f
         )
 
         col.heading("Name")
-        nameInput = col.input("Your ancilla's name")
+        nameInput = col.input("Your guide's name")
         nameInput.setText(core.name)
         col.button("Save name") {
             core.name = nameInput.text.toString()
@@ -193,10 +203,9 @@ class MainActivity : SeedActivity() {
 
     private fun seedsText(): String = Seeds.ALL.joinToString("\n\n") { pkg ->
         val name = Seeds.name(pkg)
-        if (!Bus.isInstalled(this, pkg)) return@joinToString "○ $name — not installed"
-        val hb = if (pkg == packageName) com.ancilla.seed.SeedRuntime.statusPayload(core).put("receivedAt", System.currentTimeMillis())
+        val hb = if (pkg == Seeds.CORE) com.ancilla.seed.SeedRuntime.statusPayload(core).put("receivedAt", System.currentTimeMillis())
         else core.heartbeat(pkg)
-        if (hb == null) return@joinToString "◐ $name — installed, no word yet (open it and tap Start)"
+        if (hb == null) return@joinToString "◐ $name — no word yet (open it below and tap Start)"
         val line = String.format(
             "● %s — genome v%d · fitness %.2f · %d skills · heard %s",
             name, hb.optInt("version"), hb.optDouble("fitness", 0.5), hb.optInt("skills"), Text.ago(hb.optLong("receivedAt"))

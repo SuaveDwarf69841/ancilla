@@ -2,22 +2,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Sealed: no internet, ever (removed even if a library asks for it). -->
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
-
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <application
-        android:name=".CoreApp"
-        android:allowBackup="false"
-        android:dataExtractionRules="@xml/no_extraction"
-        android:icon="@drawable/ic_seed"
-        android:label="Ancilla Core"
-        android:theme="@android:style/Theme.DeviceDefault.DayNight"
-        tools:targetApi="31">
+    <application>
+        <!-- Core is Leaf's home screen. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:label="Leaf"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
