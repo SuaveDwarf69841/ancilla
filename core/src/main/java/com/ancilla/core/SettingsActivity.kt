@@ -50,6 +50,7 @@ class SettingsActivity : ComponentActivity() {
     private lateinit var seenView: TextView
     private lateinit var journals: TextView
     private var pendingKind = Ai.CHAT
+    private lateinit var trainedCheck: CheckBox
     private var backupPassword = ""
 
     private val pickModel = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -94,6 +95,13 @@ class SettingsActivity : ComponentActivity() {
         modelView = col.text("", 13f)
         col.button("Load thinking model (Gemma 4, .litertlm)") { pendingKind = Ai.CHAT; pickModel.launch(arrayOf("*/*")) }
         col.button("Load meaning model (EmbeddingGemma, .litertlm)") { pendingKind = Ai.EMBED; pickModel.launch(arrayOf("*/*")) }
+        col.button("Load my trained model (from the training kit)") { pendingKind = Ai.TRAINED; pickModel.launch(arrayOf("*/*")) }
+        trainedCheck = CheckBox(this).apply {
+            text = "Use my trained model for text (photos still use the thinking model)"
+            isChecked = Ai.useTrained(this@SettingsActivity)
+            setOnCheckedChangeListener { _, on -> Ai.setUseTrained(this@SettingsActivity, on); refreshModel() }
+        }
+        col.addView(trainedCheck)
         col.text(
             "Download the files on a computer or with your browser, then load them here; Leaf copies them in and runs them offline.\n" +
                 "• Thinking: gemma-4-E4B-it (about 3.7 GB, best) or gemma-4-E2B-it (about 2.6 GB, faster) from huggingface.co/litert-community.\n" +
@@ -274,9 +282,14 @@ class SettingsActivity : ComponentActivity() {
     }
 
     private fun refreshModel() {
+        if (::trainedCheck.isInitialized) {
+            trainedCheck.visibility = if (Ai.has(this, Ai.TRAINED)) android.view.View.VISIBLE else android.view.View.GONE
+            trainedCheck.isChecked = Ai.useTrained(this)
+        }
         modelView.text = buildString {
             append(if (Ai.has(this@SettingsActivity, Ai.CHAT)) "Thinking model: ${Ai.sizeMb(this@SettingsActivity, Ai.CHAT)} MB" + (if (Ai.backendUsed.isNotBlank()) " on ${Ai.backendUsed}" else "") else "Thinking model: not loaded")
             append("\n")
+            if (Ai.has(this@SettingsActivity, Ai.TRAINED)) append("Trained model: ${Ai.sizeMb(this@SettingsActivity, Ai.TRAINED)} MB, " + (if (Ai.useTrained(this@SettingsActivity)) "answering text questions" else "switched off") + "\n")
             append(if (Ai.has(this@SettingsActivity, Ai.EMBED)) "Meaning model: ${Ai.sizeMb(this@SettingsActivity, Ai.EMBED)} MB" else "Meaning model: not loaded (Memory links by shared words only)")
             Ai.lastError?.let { append("\nLast problem: ").append(it) }
         }

@@ -78,10 +78,10 @@ code("""# 8. Convert to a .litertlm file Leaf can load (10–25 minutes, needs ~
 !find out -name "*.litertlm" -exec ls -lh {} +""")
 md("""# 9. Download
 In the file panel open `out/leaf-gemma4-e2b/` and download the `.litertlm` file (about 1.5–2.5 GB).
-On Kaggle, if you can't see it: click *Save Version → Save & Run All* is **not** needed; just refresh the Output panel.
+If you can't see it, refresh the Output panel.
 
 Put the file on your phone (USB cable or Quick Share from your own PC), then in Leaf:
-**Settings → Load thinking model** and pick it. Your memory and data are not touched.
+**Settings → Load my trained model** and pick it. Your memory, data and original thinking model are kept; photo questions still use the original.
 
 If step 8 says it ran out of memory, you are on a machine with less than 22 GB RAM (free Colab). Use Kaggle instead.""")
 

@@ -29,6 +29,15 @@ import kotlin.math.sqrt
 object Ai {
     const val CHAT = "chat"
     const val EMBED = "embed"
+    /** An optional fine-tuned text-only model. Photo questions still go to the CHAT model. */
+    const val TRAINED = "trained"
+
+    private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences("ai", Context.MODE_PRIVATE)
+    fun useTrained(ctx: Context): Boolean = has(ctx, TRAINED) && prefs(ctx).getBoolean("useTrained", true)
+    fun setUseTrained(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("useTrained", on).apply(); release(CHAT) }
+    /** Which thinking file answers a text question right now. */
+    fun textKind(ctx: Context): String = if (useTrained(ctx)) TRAINED else CHAT
+    @Volatile private var loadedKind: String? = null
 
     @Volatile var lastError: String? = null
         private set
@@ -55,14 +64,18 @@ object Ai {
         input.use { inp -> tmp.outputStream().use { out -> inp.copyTo(out, 1 shl 20) } }
         dest.delete()
         if (!tmp.renameTo(dest)) return "Couldn't save the model."
-        val ok = if (kind == CHAT) chatEngine(ctx) != null else embedEngine(ctx) != null
+        val ok = when (kind) {
+            EMBED -> embedEngine(ctx) != null
+            else -> chatEngine(ctx, kind) != null
+        }
         return if (ok) "Model ready (${sizeMb(ctx, kind)} MB, $backendUsed)." else "Model copied, but it failed to load: $lastError"
     }
 
     fun release(kind: String? = null) {
-        if (kind == null || kind == CHAT) synchronized(chatLock) {
+        if (kind == null || kind == CHAT || kind == TRAINED) synchronized(chatLock) {
             try { engine?.close() } catch (e: Throwable) { }
             engine = null
+            loadedKind = null
         }
         if (kind == null || kind == EMBED) synchronized(embedLock) {
             try { embedder?.close() } catch (e: Throwable) { }
@@ -72,9 +85,10 @@ object Ai {
 
     // ------------------------------------------------------------------ thinking
 
-    private fun chatEngine(ctx: Context): Engine? = synchronized(chatLock) {
-        engine?.let { return it }
-        val f = file(ctx, CHAT)
+    private fun chatEngine(ctx: Context, kind: String = textKind(ctx)): Engine? = synchronized(chatLock) {
+        if (engine != null && loadedKind == kind) return engine
+        if (engine != null) { try { engine?.close() } catch (e: Throwable) { }; engine = null; loadedKind = null }
+        val f = file(ctx, kind)
         if (!f.exists()) return null
         val cache = ctx.applicationContext.cacheDir.absolutePath
         // Try the graphics chip with picture support first, then without pictures, then the CPU.
@@ -95,7 +109,8 @@ object Ai {
                 val e = Engine(cfg)
                 e.initialize()
                 engine = e
-                backendUsed = label
+                loadedKind = kind
+                backendUsed = if (kind == TRAINED) "$label, trained" else label
                 lastError = null
                 return e
             } catch (t: Throwable) {
@@ -105,7 +120,7 @@ object Ai {
         null
     }
 
-    fun canThink(ctx: Context): Boolean = has(ctx, CHAT)
+    fun canThink(ctx: Context): Boolean = has(ctx, CHAT) || has(ctx, TRAINED)
     fun canSee(): Boolean = backendUsed.contains("vision")
 
     /**
@@ -113,7 +128,9 @@ object Ai {
      * Returns null when no model is loaded or it fails (lastError says why).
      */
     fun generate(ctx: Context, system: String, prompt: String, imagePath: String? = null, temperature: Double = 0.7): String? {
-        val e = chatEngine(ctx) ?: return null
+        // Photos need the original vision model; text goes to the trained model when it's on.
+        val kind = if (imagePath != null && has(ctx, CHAT)) CHAT else if (has(ctx, textKind(ctx))) textKind(ctx) else CHAT
+        val e = chatEngine(ctx, kind) ?: return null
         synchronized(chatLock) {
             return try {
                 val config = ConversationConfig(

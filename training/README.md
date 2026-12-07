@@ -16,10 +16,10 @@ This kit trains Leaf's brain (Gemma 4 E2B) on examples of how Leaf should guide 
 4. Press ▶ on each cell from top to bottom, waiting for each to finish. Cell 6 prints a few sample answers so you can see how it talks.
 5. When cell 8 finishes, download the `.litertlm` file from `out/leaf-gemma4-e2b/` in the Output panel.
 6. Copy it to your phone (USB cable or Quick Share from your own PC).
-7. In Leaf open **Settings → Load thinking model** and pick the file. Your memory and data stay as they are.
+7. In Leaf open **Settings → Load my trained model** and pick the file. Your memory and data stay as they are, and your original thinking model is kept.
 
 ## Good to know
-- **Text only.** The trained file can't look at photos. If you rely on photo questions, keep the original Gemma 4 file too and switch back when you need it.
+- **Text only.** The trained file can't look at photos. Leaf keeps your original thinking model as well and uses it automatically for photo questions. You can switch the trained model off in Settings at any time.
 - **E2B only.** The converter only supports the smaller E2B model today.
 - **Experimental.** The converter (`hf-to-litertlm 0.1.3`) is a community tool. If conversion fails, nothing is lost: Leaf keeps working with the model it already has.
 - **Free Colab won't convert.** It has about 12 GB of memory and the converter needs about 22 GB. Kaggle gives about 29 GB. Colab Pro with High-RAM also works.
