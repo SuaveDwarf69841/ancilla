@@ -92,5 +92,5 @@ jobs:
           gh release delete leaf-latest --yes --cleanup-tag || true
           gh release create leaf-latest apks/*.apk \
             --title "Leaf (latest build)" \
-            --notes "Install leaf.apk on your phone, open Leaf and tap Start." \
+            --notes "Install leaf.apk on your phone, open Leaf and tap Start. Then Settings › Load thinking model (Gemma 4 .litertlm) and Load meaning model (EmbeddingGemma .litertlm)." \
             --target "$GITHUB_SHA"
