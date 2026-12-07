@@ -5,3 +5,10 @@ local.properties
 *.iml
 .DS_Store
 captures/
+
+# Signing secrets never go in the repository (see SIGNING.md)
+keystore/
+*.keystore
+*.jks
+*.p12
+keystore.properties

@@ -1,6 +1,4 @@
-// Seed app: body. All five seed apps must share the same signing key (keystore/seed.keystore),
-// because the seeds only talk to apps holding the signature-protected permission
-// "com.ancilla.permission.SEED".
+// Seed app: body. Signing is set up below and in the root build.gradle.kts (see SIGNING.md).
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -18,22 +16,29 @@ android {
         versionName = "0.1.0"
     }
 
+    // All five seeds must be signed with the same key: the seeds only talk to apps
+    // holding the signature-protected permission "com.ancilla.permission.SEED".
+    // Without the seed key (for example a quick local build) the standard debug key is used.
+    val seedStore = rootProject.extra["seedStoreFile"] as String?
     signingConfigs {
-        create("seed") {
-            storeFile = rootProject.file("keystore/seed.keystore")
-            storePassword = "ancilla-seed"
-            keyAlias = "seed"
-            keyPassword = "ancilla-seed"
+        if (seedStore != null) {
+            create("seed") {
+                storeFile = rootProject.file(seedStore)
+                storePassword = rootProject.extra["seedStorePassword"] as String?
+                keyAlias = rootProject.extra["seedKeyAlias"] as String?
+                keyPassword = rootProject.extra["seedKeyPassword"] as String?
+            }
         }
     }
 
     buildTypes {
+        val signing = signingConfigs.findByName("seed") ?: signingConfigs.getByName("debug")
         getByName("debug") {
-            signingConfig = signingConfigs.getByName("seed")
+            signingConfig = signing
         }
         getByName("release") {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("seed")
+            signingConfig = signing
         }
     }
 

@@ -22,10 +22,27 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Unpack the seed signing key from the encrypted secrets
+        env:
+          SEED_KEYSTORE_BASE64: ${{ secrets.SEED_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$SEED_KEYSTORE_BASE64" ]; then
+            echo "::error::The SEED_KEYSTORE_BASE64 secret is missing. See SIGNING.md."
+            exit 1
+          fi
+          echo "$SEED_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/seed.keystore"
+          echo "SEED_STORE_FILE=$RUNNER_TEMP/seed.keystore" >> "$GITHUB_ENV"
+
       - name: Build the five seed apps
+        env:
+          SEED_STORE_PASSWORD: ${{ secrets.SEED_STORE_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon assembleRelease
+
+      - name: Remove the signing key from the build machine
+        if: always()
+        run: rm -f "$RUNNER_TEMP/seed.keystore"
 
       - name: Collect APKs
         run: |

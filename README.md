@@ -26,7 +26,7 @@ A personal ancilla built from five Android apps that live only on your phone, ta
 
 The five APKs are built in the cloud by GitHub Actions (`.github/workflows/build.yml`).
 
-1. Put this project in a **private** GitHub repository (it contains your signing key — see below).
+1. Put this project in a **private** GitHub repository and add the signing key as encrypted secrets (see SIGNING.md). The key itself is never stored in the repository.
 2. Every push builds the apps. Open the repo → **Releases** → **seeds-latest** and download the five `.apk` files on your phone.
 3. Tap each to install (allow "install unknown apps" for your browser/Files app when asked).
 
@@ -45,10 +45,8 @@ Patterns need at least 7 days of data, so the ancilla gets more interesting afte
 
 ## Signing key
 
-`keystore/seed.keystore` signs all five apps. They **must** share it: the seeds only trust apps signed with it.
-Anyone with this file could build an app that joins your seed network, so keep the repository private.
-Keep the same key forever too: updates signed with a different key can't install over the old apps without wiping their data.
-To make your own key: `keytool -genkeypair -keystore keystore/seed.keystore -storepass ancilla-seed -keypass ancilla-seed -alias seed -keyalg RSA -keysize 2048 -validity 20000 -dname "CN=Ancilla Seed"` (before first install).
+All five apps must be signed with the same key: the seeds only trust apps signed with it, and updates must use the same key to install over the old apps without wiping their data.
+The key is **never** stored in this project. It lives in a private place you control and in GitHub's encrypted secrets. See **SIGNING.md** for how to set it up.
 
 ## Version 0.1 — honest limits
 
