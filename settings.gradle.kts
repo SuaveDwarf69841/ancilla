@@ -17,3 +17,4 @@ dependencyResolutionManagement {
 rootProject.name = "Leaf"
 
 include(":app", ":seedlib", ":core", ":memory", ":body", ":mind", ":knowledge")
+include(":kitcheck")

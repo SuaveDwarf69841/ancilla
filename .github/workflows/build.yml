@@ -63,34 +63,7 @@ jobs:
           echo "SEED_STORE_FILE=$RUNNER_TEMP/seed.keystore" >> "$GITHUB_ENV"
           echo "HAS_SEED_KEY=1" >> "$GITHUB_ENV"
 
-      - name: Build Leaf
+      - name: Compile the Seedling kit
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon :app:assembleRelease
-
-      - name: Remove the signing key from the build machine
-        if: always()
-        run: rm -f "$RUNNER_TEMP/seed.keystore"
-
-      - name: Collect APKs
-        run: |
-          mkdir -p apks
-          cp app/build/outputs/apk/release/app-release.apk apks/leaf.apk
-          ls -la apks
-
-      - uses: actions/upload-artifact@v4
-        if: env.HAS_SEED_KEY == '1'
-        with:
-          name: leaf
-          path: apks/
-
-      - name: Publish to the Releases page
-        if: env.HAS_SEED_KEY == '1' && !contains(github.event.head_commit.message, '[wip]')
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release delete leaf-latest --yes --cleanup-tag || true
-          gh release create leaf-latest apks/*.apk \
-            --title "Leaf (latest build)" \
-            --notes "Install leaf.apk on your phone, open Leaf and tap Start." \
-            --target "$GITHUB_SHA"
+          ./gradlew --no-daemon :kitcheck:assembleRelease
