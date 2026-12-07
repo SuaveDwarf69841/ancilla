@@ -93,8 +93,8 @@ class FocusEndWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
         st.delete("focus:active")
         Focus.finish(applicationContext, id, true, a)
         val text = "Focus block done: ${a.optInt("minutes")} minutes. Take five."
-        com.ancilla.seed.Nudge.post(applicationContext, Seeds.MIND, text, kind = "focus", urgent = true)
-        Bus.send(applicationContext, Seeds.CORE, Msg.INSIGHT, JSONObject().put("text", text).put("kind", "focus").put("speakOnly", true))
+        // Core shows it and, if your Buds are in, says it.
+        Bus.send(applicationContext, Seeds.CORE, Msg.INSIGHT, JSONObject().put("text", text).put("kind", "focus").put("urgent", true))
         return Result.success()
     }
 }

@@ -150,7 +150,7 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
                 }
             }
             "dailylog" -> {
-                for (k in listOf("water_glasses", "workout_min", "weight_kg")) {
+                for (k in listOf("water_glasses", "workouts_today", "weight_kg")) {
                     data.optDouble(k).takeIf { !it.isNaN() }?.let { save(today, mapOf("dl_$k" to it)) }
                 }
             }

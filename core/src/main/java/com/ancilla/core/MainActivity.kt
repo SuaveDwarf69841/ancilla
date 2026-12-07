@@ -116,6 +116,10 @@ class MainActivity : SeedActivity() {
             rowButton("Skill tree") { open(StatsActivity::class.java) }
         }
         col.row().apply {
+            rowButton("Learn") { openPart("com.ancilla.knowledge.LearnActivity") }
+            rowButton("Focus & mood") { openPart("com.ancilla.mind.MainActivity") }
+        }
+        col.row().apply {
             rowButton("Today's briefing") { replayBriefing() }
             rowButton("Settings") { open(SettingsActivity::class.java) }
         }
