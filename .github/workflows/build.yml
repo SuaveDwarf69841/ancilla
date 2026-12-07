@@ -85,7 +85,7 @@ jobs:
           path: apks/
 
       - name: Publish to the Releases page
-        if: env.HAS_SEED_KEY == '1'
+        if: env.HAS_SEED_KEY == '1' && !contains(github.event.head_commit.message, '[wip]')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

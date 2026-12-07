@@ -3,6 +3,7 @@ package com.ancilla.memory
 import android.content.ContentValues
 import android.content.Context
 import net.zetetic.database.sqlcipher.SQLiteDatabase
+import com.ancilla.seed.Ai
 import com.ancilla.seed.Gene
 import com.ancilla.seed.Msg
 import com.ancilla.seed.Proposals
@@ -23,7 +24,8 @@ import kotlin.math.sqrt
 /**
  * Memory: a web of linked memories, like an Obsidian vault that maintains itself.
  *
- *  - New memories link to existing ones that share meaningful words.
+ *  - New memories link to existing ones that share meaningful words, and (with the meaning
+ *    model loaded) to ones that mean the same thing in different words.
  *  - A question lights up the memories it touches; activation spreads along links
  *    for two hops and fades with distance (spreading activation).
  *  - Memories retrieved together get a stronger link ("fire together, wire together").
@@ -45,6 +47,8 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
         Gene("warmDays", 7.0, 1.0, 60.0),
         Gene("coldDays", 30.0, 7.0, 365.0),
         Gene("protectImportance", 0.8, 0.6, 0.95),
+        Gene("meaningThreshold", 0.6, 0.35, 0.85), // how alike two memories must be to link by meaning
+        Gene("meaningWeight", 0.8, 0.2, 1.5),      // how much meaning counts against shared words in recall
     )
 
     private val db = MemoryDb(ctx)
@@ -94,21 +98,72 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
         }
         val now = System.currentTimeMillis()
         val w = db.writableDatabase
+        var id = -1L
         w.beginTransaction()
         try {
             val cv = ContentValues().apply {
                 put("kind", kind.take(30)); put("text", clean); put("source", source)
                 put("created", now); put("last_access", now); put("importance", imp); put("nterms", toks.size)
             }
-            val id = w.insert("nodes", null, cv)
+            id = w.insert("nodes", null, cv)
             for (t in toks) w.execSQL("INSERT INTO terms(term, node) VALUES (?, ?)", arrayOf<Any>(t, id))
             if (toks.isNotEmpty()) link(w, id, toks, now)
             w.setTransactionSuccessful()
-            return id
         } finally {
             w.endTransaction()
         }
+        linkByMeaning(id, clean)
+        return id
     }
+
+    // ------------------------------------------------------------------ meaning
+
+    private fun vectors(r: SQLiteDatabase, limit: Int = 4000): List<Pair<Long, FloatArray>> =
+        r.rawQuery("SELECT node, v FROM vecs ORDER BY node DESC LIMIT ?", arrayOf(limit.toString())).use { c ->
+            val out = ArrayList<Pair<Long, FloatArray>>()
+            while (c.moveToNext()) out.add(c.getLong(0) to Ai.fromBytes(c.getBlob(1)))
+            out
+        }
+
+    /** Give a memory its meaning vector and link it to the memories closest in meaning. */
+    fun linkByMeaning(id: Long, text: String): Boolean {
+        if (id < 0 || !Ai.canEmbed(ctx)) return false
+        val v = Ai.embed(ctx, text) ?: return false
+        val w = db.writableDatabase
+        val near = vectors(w).filter { it.first != id }
+            .map { it.first to Ai.cosine(v, it.second) }
+            .filter { it.second >= g("meaningThreshold") }
+            .sortedByDescending { it.second }.take(8)
+        val now = System.currentTimeMillis()
+        w.beginTransaction()
+        try {
+            w.insertWithOnConflict("vecs", null, ContentValues().apply { put("node", id); put("v", Ai.toBytes(v)) }, SQLiteDatabase.CONFLICT_REPLACE)
+            for ((other, sim) in near) strengthen(w, id, other, sim, now, additive = false)
+            w.setTransactionSuccessful()
+        } finally {
+            w.endTransaction()
+        }
+        return true
+    }
+
+    /** Overnight: give older memories their meaning vectors, a batch at a time. */
+    fun backfillMeaning(max: Int): Int {
+        if (!Ai.canEmbed(ctx)) return 0
+        val todo = db.readableDatabase.rawQuery(
+            "SELECT n.id, COALESCE(a.text, n.text) FROM nodes n LEFT JOIN archive a ON a.node = n.id " +
+                "WHERE n.id NOT IN (SELECT node FROM vecs) ORDER BY n.id DESC LIMIT ?",
+            arrayOf(max.toString())
+        ).use { c ->
+            val out = ArrayList<Pair<Long, String>>()
+            while (c.moveToNext()) out.add(c.getLong(0) to c.getString(1))
+            out
+        }
+        var done = 0
+        for ((id, text) in todo) if (linkByMeaning(id, text)) done++
+        return done
+    }
+
+    fun meaningCount(): Long = count("SELECT COUNT(*) FROM vecs")
 
     private fun placeholders(n: Int) = List(n) { "?" }.joinToString(",")
 
@@ -146,7 +201,7 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
     /** Spreading activation through the graph. dryRun = look without learning from it. */
     fun query(text: String, k: Int, dryRun: Boolean = false): List<Hit> {
         val toks = Text.terms(text).distinct().take(20)
-        val r = db.readableDatabase
+        val r = db.writableDatabase
         val act = HashMap<Long, Double>()
         if (toks.isNotEmpty()) {
             val sql = "SELECT t.node, COUNT(*) AS c, n.tier FROM terms t JOIN nodes n ON n.id = t.node " +
@@ -156,6 +211,17 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
                     val tierFactor = when (c.getInt(2)) { 0 -> 1.0; 1 -> 0.75; else -> 0.5 }
                     act[c.getLong(0)] = c.getInt(1).toDouble() / toks.size * tierFactor
                 }
+            }
+        }
+        // Memories that mean the same thing light up too, even with no words in common.
+        if (Ai.canEmbed(ctx)) {
+            val qv = Ai.embed(ctx, text)
+            if (qv != null) {
+                val weight = g("meaningWeight")
+                vectors(r).map { it.first to Ai.cosine(qv, it.second) }
+                    .filter { it.second > 0.3 }
+                    .sortedByDescending { it.second }.take(20)
+                    .forEach { (node, sim) -> act[node] = (act[node] ?: 0.0) + sim * weight }
             }
         }
         if (act.isEmpty()) {
@@ -245,6 +311,29 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
     override suspend fun tick() {
         val now = System.currentTimeMillis()
         if (now - store.getLong("lastMaintain") > 6 * 60 * 60 * 1000L) maintain(now)
+    }
+
+    /** While the phone charges at night: tidy the web and catch up on meaning links. */
+    override suspend fun overnight() {
+        maintain(System.currentTimeMillis())
+        val n = backfillMeaning(400)
+        if (n > 0) journal("Linked $n older memories by meaning overnight.")
+    }
+
+    /** Remove one memory completely (you asked to forget it). */
+    fun forget(id: Long) {
+        val w = db.writableDatabase
+        for (t in listOf("terms" to "node", "archive" to "node", "vecs" to "node")) w.delete(t.first, "${t.second} = ?", arrayOf(id.toString()))
+        w.delete("edges", "a = ? OR b = ?", arrayOf(id.toString(), id.toString()))
+        w.delete("nodes", "id = ?", arrayOf(id.toString()))
+    }
+
+    fun recent(n: Int): List<Hit> = db.readableDatabase.rawQuery(
+        "SELECT id, kind, text, created, tier FROM nodes ORDER BY id DESC LIMIT ?", arrayOf(n.toString())
+    ).use { c ->
+        val out = ArrayList<Hit>()
+        while (c.moveToNext()) out.add(Hit(c.getLong(0), c.getString(1), c.getString(2), c.getLong(3), 0.0, c.getInt(4)))
+        out
     }
 
     private fun maintain(now: Long) {
@@ -349,7 +438,8 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
         val edges = count("SELECT COUNT(*) FROM edges")
         val total = hot + warm + cold
         if (total == 0L) return "No memories yet."
-        return "$total memories ($hot hot · $warm warm · $cold compressed), $edges links."
+        val meaning = if (Ai.canEmbed(ctx)) ", ${meaningCount()} linked by meaning" else ""
+        return "$total memories ($hot hot · $warm warm · $cold compressed), $edges links$meaning."
     }
 
     override fun detail(): JSONObject {

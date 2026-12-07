@@ -148,12 +148,34 @@ object SeedRuntime {
                 b.journal("Grew a new skill: $id — $reason")
                 return ok().put("skillId", id)
             }
+            "playbook" -> {
+                val id = p.optString("skillId", Playbook.id(b.seedId))
+                val edit = p.optJSONObject("edit") ?: return err("missing edit")
+                val cur = Playbook.lines(b)
+                val next = Playbook.applyEdit(cur, edit) ?: return err("edit doesn't fit the playbook")
+                Playbook.check(next)?.let { return err("locked test failed: $it") }
+                val prev = JSONObject().put("lines", org.json.JSONArray(cur))
+                b.skills.update(id, JSONObject().put("lines", org.json.JSONArray(next)), reason)
+                if (!safeSelfTest(b)) {
+                    b.skills.update(id, prev, "self-test failed; reverted")
+                    return err("self-test failed; reverted")
+                }
+                b.journal("Playbook: ${Proposals.describe(p)} — $reason")
+                return ok().put("playbookPrev", prev.toString()).put("skillId", "")
+            }
             else -> return err("unknown kind of change")
         }
     }
 
     private fun rollback(b: SeedBrain, p: JSONObject): JSONObject {
-        if (p.has("skillId")) {
+        if (p.has("playbookPrev")) {
+            val prev = try { JSONObject(p.getString("playbookPrev")) } catch (e: Exception) { null }
+            if (prev != null) {
+                b.skills.update(Playbook.id(b.seedId), prev, "rolled back by Core")
+                b.journal("Core rolled back a playbook edit (it made things worse).")
+            }
+        }
+        if (p.optString("skillId").isNotBlank()) {
             val id = p.getString("skillId")
             b.skills.remove(id)
             b.journal("Core rolled back skill $id (it made things worse).")

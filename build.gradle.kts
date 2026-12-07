@@ -1,7 +1,7 @@
 plugins {
     id("com.android.application") version "8.11.1" apply false
     id("com.android.library") version "8.11.1" apply false
-    id("org.jetbrains.kotlin.android") version "2.1.21" apply false
+    id("org.jetbrains.kotlin.android") version "2.4.21" apply false
 }
 
 // The seed signing key is never stored in this project (see SIGNING.md).

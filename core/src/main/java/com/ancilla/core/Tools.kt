@@ -1,0 +1,188 @@
+package com.ancilla.core
+
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.provider.AlarmClock
+import androidx.work.Data
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.Worker
+import androidx.work.WorkerParameters
+import com.ancilla.seed.Bus
+import com.ancilla.seed.LeafDb
+import com.ancilla.seed.Msg
+import com.ancilla.seed.Nudge
+import com.ancilla.seed.Policy
+import com.ancilla.seed.Policy.Level
+import com.ancilla.seed.SeedRuntime
+import com.ancilla.seed.Seeds
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+/**
+ * What Leaf can do, not just say. Every tool has a level:
+ *  - AUTO: Leaf just does it (timers, its own reminders, logging into Leaf itself)
+ *  - ASK:  Leaf asks you first (anything written into your other apps, alarms, new goals)
+ *  - NEVER: payments, messages to other people, deleting anything. Locked; no one can change it.
+ */
+object Tools {
+    data class Tool(val name: String, val part: String, val level: Level, val args: String, val what: String)
+
+    val ALL = listOf(
+        Tool("remember", Seeds.MEMORY, Level.AUTO, "text", "save something to memory"),
+        Tool("set_timer", Seeds.CORE, Level.AUTO, "minutes, label", "start a countdown timer in the Clock app"),
+        Tool("set_reminder", Seeds.CORE, Level.AUTO, "minutes, text", "remind them in N minutes with a Leaf notification"),
+        Tool("set_alarm", Seeds.CORE, Level.ASK, "hour, minute, label", "set an alarm in the Clock app"),
+        Tool("log_water", Seeds.BODY, Level.AUTO, "glasses", "log glasses of water"),
+        Tool("log_workout", Seeds.BODY, Level.AUTO, "kind, minutes, note", "log a workout"),
+        Tool("log_mood", Seeds.MIND, Level.AUTO, "score (1-5), word", "log today's mood"),
+        Tool("start_focus", Seeds.MIND, Level.AUTO, "minutes, topic", "start a focus block"),
+        Tool("add_todo", Seeds.CORE, Level.AUTO, "text", "add a step for today to the goal ladder"),
+        Tool("add_goal", Seeds.CORE, Level.ASK, "title, level (life|year|month|week)", "add a new goal"),
+        Tool("add_card", Seeds.KNOWLEDGE, Level.AUTO, "front, back", "add a review card to the tutor"),
+        Tool("app_write", Seeds.CORE, Level.ASK, "app, action, details", "write something into one of their apps (Daily Log, Nightwise…)"),
+    )
+
+    private val LOCKED_NEVER = setOf("pay", "send_message", "delete", "call")
+
+    fun level(ctx: Context, t: Tool): Level = Policy.level(ctx, t.name, t.level)
+
+    fun describe(ctx: Context): String = buildString {
+        append("You can use one tool per reply when it clearly helps. To use one, put this on its own line:\n")
+        append("<tool>{\"name\": \"…\", \"args\": {…}}</tool>\n")
+        append("Then say in one sentence what you did. Available tools:\n")
+        for (t in ALL) {
+            val lvl = level(ctx, t)
+            if (lvl == Level.NEVER) continue
+            append("- ").append(t.name).append("(").append(t.args).append("): ").append(t.what)
+            if (lvl == Level.ASK) append(" [they will be asked to approve]")
+            append("\n")
+        }
+        append("You can never pay for anything, message other people, make calls or delete anything.")
+    }
+
+    private val TAG = Regex("<tool>\\s*(\\{.*?\\})\\s*</tool>", RegexOption.DOT_MATCHES_ALL)
+
+    /** Finds a tool call in the model's reply: (call, reply with the call removed). */
+    fun parse(reply: String): Pair<JSONObject?, String> {
+        val m = TAG.find(reply) ?: return null to reply
+        val call = try { JSONObject(m.groupValues[1]) } catch (e: Exception) { null }
+        return call to reply.removeRange(m.range).trim()
+    }
+
+    /** Run or queue a tool call. Returns a short, plain result for Leaf to report. */
+    suspend fun handle(ctx: Context, call: JSONObject): String {
+        val name = call.optString("name")
+        val args = call.optJSONObject("args") ?: JSONObject()
+        if (name in LOCKED_NEVER) return "Refused: Leaf never does \"$name\"."
+        val t = ALL.firstOrNull { it.name == name } ?: return "There's no tool called \"$name\"."
+        return when (level(ctx, t)) {
+            Level.NEVER -> "Refused: you've set \"$name\" to never."
+            Level.ASK -> {
+                val id = queue(ctx, t, args)
+                "Waiting for your approval (request #$id): ${summary(t, args)}. Approve it on Leaf's home screen."
+            }
+            Level.AUTO -> run(ctx, t, args)
+        }
+    }
+
+    fun summary(t: Tool, args: JSONObject): String = "${t.name.replace('_', ' ')} " +
+        args.keys().asSequence().joinToString(", ") { "$it: ${args.opt(it)}" }
+
+    private fun queue(ctx: Context, t: Tool, args: JSONObject): Long =
+        LeafDb.get(ctx).writableDatabase.insert("actions", null, ContentValues().apply {
+            put("ts", System.currentTimeMillis()); put("part", t.part); put("tool", t.name)
+            put("args", args.toString()); put("summary", summary(t, args)); put("status", "waiting")
+        })
+
+    data class Pending(val id: Long, val tool: String, val args: JSONObject, val summary: String)
+
+    fun pending(ctx: Context): List<Pending> =
+        LeafDb.get(ctx).readableDatabase.rawQuery(
+            "SELECT id, tool, args, summary FROM actions WHERE status = 'waiting' ORDER BY id", arrayOf<String>()
+        ).use { c ->
+            val out = ArrayList<Pending>()
+            while (c.moveToNext()) out.add(Pending(c.getLong(0), c.getString(1), JSONObject(c.getString(2)), c.getString(3)))
+            out
+        }
+
+    suspend fun decide(ctx: Context, id: Long, approve: Boolean): String {
+        val p = pending(ctx).firstOrNull { it.id == id } ?: return "That request is gone."
+        LeafDb.get(ctx).writableDatabase.execSQL(
+            "UPDATE actions SET status = ? WHERE id = ?", arrayOf<Any>(if (approve) "approved" else "declined", id)
+        )
+        if (!approve) return "Declined."
+        val t = ALL.firstOrNull { it.name == p.tool } ?: return "Unknown tool."
+        return run(ctx, t, p.args)
+    }
+
+    /** Actually carry out a tool (already allowed). */
+    suspend fun run(ctx: Context, t: Tool, a: JSONObject): String {
+        val core = SeedRuntime.brain(ctx, Seeds.CORE) as CoreBrain
+        return when (t.name) {
+            "remember" -> {
+                Bus.send(core.ctx, Seeds.MEMORY, Msg.STORE, JSONObject().put("kind", "note").put("text", a.optString("text")).put("importance", 0.6))
+                "Saved to memory."
+            }
+            "set_timer" -> {
+                val mins = a.optInt("minutes", 0).coerceIn(1, 24 * 60)
+                val i = Intent(AlarmClock.ACTION_SET_TIMER)
+                    .putExtra(AlarmClock.EXTRA_LENGTH, mins * 60)
+                    .putExtra(AlarmClock.EXTRA_MESSAGE, a.optString("label", "Leaf timer"))
+                    .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                try { ctx.startActivity(i); "Timer set for $mins minutes." } catch (e: Exception) { "Couldn't reach the Clock app." }
+            }
+            "set_alarm" -> {
+                val i = Intent(AlarmClock.ACTION_SET_ALARM)
+                    .putExtra(AlarmClock.EXTRA_HOUR, a.optInt("hour").coerceIn(0, 23))
+                    .putExtra(AlarmClock.EXTRA_MINUTES, a.optInt("minute").coerceIn(0, 59))
+                    .putExtra(AlarmClock.EXTRA_MESSAGE, a.optString("label", "Leaf alarm"))
+                    .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                try { ctx.startActivity(i); "Alarm set." } catch (e: Exception) { "Couldn't reach the Clock app." }
+            }
+            "set_reminder" -> {
+                val mins = a.optInt("minutes", 0).coerceIn(1, 7 * 24 * 60)
+                remind(ctx, mins.toLong(), a.optString("text", "Reminder"))
+                "Reminder set for $mins minutes from now."
+            }
+            "add_todo" -> {
+                core.db.addGoal(null, "day", a.optString("text"))
+                "Added to today's steps."
+            }
+            "add_goal" -> {
+                val level = a.optString("level", "month").takeIf { it in setOf("life", "year", "month", "week") } ?: "month"
+                core.db.addGoal(null, level, a.optString("title"))
+                "Goal added."
+            }
+            "app_write" -> {
+                val r = Bus.request(core.ctx, Seeds.CORE, Msg.ACT, JSONObject().put("tool", "app_write").put("args", a), 10_000)
+                r?.optString("message")?.takeIf { it.isNotBlank() } ?: "Couldn't reach that app."
+            }
+            else -> {
+                val r = Bus.request(core.ctx, t.part, Msg.ACT, JSONObject().put("tool", t.name).put("args", a), 10_000)
+                r?.optString("message")?.takeIf { it.isNotBlank() } ?: "${Seeds.name(t.part)} didn't answer."
+            }
+        }
+    }
+
+    fun remind(ctx: Context, minutes: Long, text: String) {
+        val req = OneTimeWorkRequestBuilder<ReminderWorker>()
+            .setInitialDelay(minutes, TimeUnit.MINUTES)
+            .setInputData(Data.Builder().putString("text", text.take(300)).build())
+            .build()
+        WorkManager.getInstance(ctx).enqueue(req)
+    }
+}
+
+/** Fires a reminder you asked for. */
+class ReminderWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
+    override fun doWork(): Result {
+        val text = inputData.getString("text") ?: "Reminder"
+        Nudge.post(applicationContext, Seeds.CORE, text, kind = "reminder", urgent = true)
+        Voice.sayIfBuds(applicationContext, text)
+        return Result.success()
+    }
+}

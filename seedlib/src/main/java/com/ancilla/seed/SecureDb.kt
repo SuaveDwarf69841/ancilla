@@ -16,11 +16,20 @@ import javax.crypto.spec.GCMParameterSpec
  * An encrypted database (SQLCipher). Every part's files are scrambled on disk with a key
  * that only this app on this phone can unlock, so even a copy of the files is unreadable.
  */
-abstract class SecureDb(ctx: Context, name: String, version: Int) :
-    SQLiteOpenHelper(ctx.applicationContext, name, DbKey.get(ctx), null, version, 0, null, null, true)
+abstract class SecureDb(ctx: Context, val fileName: String, version: Int) :
+    SQLiteOpenHelper(ctx.applicationContext, fileName, DbKey.get(ctx), null, version, 0, null, null, true) {
+    init {
+        synchronized(all) { all.add(this) }
+    }
+
+    companion object {
+        /** Every open database, so the encrypted backup can find them all. */
+        val all = ArrayList<SecureDb>()
+    }
+}
 
 /**
- * The database key: 32 random bytes, stored only in wrapped (encrypted) form. The wrapping key
+ * The database key: 32 random bytes (used as 64 hex characters), stored only in wrapped (encrypted) form. The wrapping key
  * lives in the phone's Android Keystore hardware and can never be read out or copied, so the
  * stored blob is useless anywhere else. It sits in no-backup storage and never leaves the phone.
  */
@@ -33,6 +42,9 @@ object DbKey {
         key ?: load(ctx.applicationContext).also { key = it }
     }
 
+    /** The same key as text, for attaching databases during backup and restore. */
+    fun text(ctx: Context): String = String(get(ctx), Charsets.US_ASCII)
+
     private fun load(ctx: Context): ByteArray {
         System.loadLibrary("sqlcipher")
         val f = File(ctx.noBackupFilesDir, FILE)
@@ -42,7 +54,8 @@ object DbKey {
             c.init(Cipher.DECRYPT_MODE, wrapKey(), GCMParameterSpec(128, blob, 0, 12))
             return c.doFinal(blob, 12, blob.size - 12)
         }
-        val fresh = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        val raw = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        val fresh = raw.joinToString("") { "%02x".format(it) }.toByteArray(Charsets.US_ASCII)
         val c = Cipher.getInstance("AES/GCM/NoPadding")
         c.init(Cipher.ENCRYPT_MODE, wrapKey())
         val tmp = File(ctx.noBackupFilesDir, "$FILE.tmp")

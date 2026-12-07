@@ -32,6 +32,14 @@ abstract class SeedBrain(val ctx: Context) {
     open suspend fun handle(msg: SeedMessage): JSONObject? = null
     open suspend fun tick() {}
     open suspend fun reflect(): List<JSONObject> = emptyList()
+    /** Heavy work that waits until the phone is charging and idle (overnight). */
+    open suspend fun overnight() {}
+    /**
+     * The weekly council: this part's own, independent vote on another part's proposal.
+     * It sees only the proposal, never the other votes. Default: yes, unless it would touch
+     * this part's own area without evidence.
+     */
+    open fun vote(proposal: JSONObject): Boolean = proposal.optString("reason").length >= 12
     open fun fitness(): Double = 0.5
     open fun selfTest(): Boolean = true
 
@@ -44,8 +52,13 @@ abstract class SeedBrain(val ctx: Context) {
     open fun detail(): JSONObject = JSONObject()
     open fun onReset() {}
 
+    /** The starting lines of this part's playbook: plain guidance it follows and refines. */
+    open fun starterPlaybook(): List<String> = emptyList()
+
     fun ensureBuiltins() {
         for (s in builtinSkills()) skills.add(s.id, s.type, s.spec, builtin = true)
+        val pb = starterPlaybook()
+        if (pb.isNotEmpty()) skills.add(Playbook.id(seedId), "playbook", JSONObject().put("lines", org.json.JSONArray(pb)), builtin = true)
     }
 
     fun g(key: String): Double = genome[key]
@@ -65,6 +78,13 @@ abstract class SeedBrain(val ctx: Context) {
 }
 
 object Proposals {
+    fun playbook(target: String, op: String, line: String, index: Int, reason: String): JSONObject =
+        JSONObject()
+            .put("target", target)
+            .put("kind", "playbook")
+            .put("edit", JSONObject().put("op", op).put("line", line).put("index", index))
+            .put("reason", reason)
+
     fun param(target: String, key: String, value: Double, reason: String): JSONObject =
         JSONObject()
             .put("target", target)
@@ -85,6 +105,15 @@ object Proposals {
             ch.keys().asSequence().joinToString { k -> "$k → ${ch.opt(k)}" }
         }
         "skill" -> "new skill " + (p.optJSONObject("skill")?.optString("id") ?: "?")
+        "playbook" -> {
+            val e = p.optJSONObject("edit") ?: JSONObject()
+            when (e.optString("op")) {
+                "add" -> "add playbook line \"${e.optString("line")}\""
+                "change" -> "change playbook line ${e.optInt("index") + 1} to \"${e.optString("line")}\""
+                "remove" -> "remove playbook line ${e.optInt("index") + 1}"
+                else -> "playbook edit"
+            }
+        }
         else -> "unknown change"
     }
 }

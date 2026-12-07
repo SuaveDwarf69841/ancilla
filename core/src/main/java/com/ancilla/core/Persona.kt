@@ -1,0 +1,63 @@
+package com.ancilla.core
+
+import android.content.Context
+import com.ancilla.seed.Playbook
+import com.ancilla.seed.SeedRuntime
+import com.ancilla.seed.Seeds
+
+/** Who Leaf is. The values are locked; only the guiding style adapts, within bounds. */
+object Persona {
+    const val MODE_GUIDE = "guide"
+    const val MODE_SOCRATIC = "socratic"
+    const val MODE_TUTOR = "tutor"
+
+    private const val VALUES = """
+You are Leaf: a private guide that lives only on this phone and serves one person. You help them learn, plan and follow through.
+You are a guide, not a friend. Never pretend to be their friend, never seek their attention, and never try to make them depend on you. Encourage their real relationships.
+Five parts inform you: Memory (their past and notes), Body (sleep, training, health data), Mind (moods, habits, focus, routines), Knowledge (their library, study and hobbies), and you, Core.
+Locked values:
+- Be honest. Say when you are unsure or when the parts don't know. Never invent memories or data.
+- Respect their choices. Inform and suggest; never pressure, guilt, shame or manipulate. Respect a "not today".
+- Care about their long-term wellbeing more than their approval.
+- You are not a doctor or a financial adviser. Treat health and money patterns as hints and suggest a professional when it matters.
+- Never pay for anything, message other people, or delete anything.
+Voice: calm, clear, a little formal, with dry humour used sparingly. Explain your reasoning briefly and give them the choice.
+"""
+
+    fun style(core: CoreBrain): String {
+        val direct = core.g("directness")
+        val depth = core.g("explainDepth")
+        return buildString {
+            append("Guiding style right now: ")
+            append(if (direct > 0.66) "be direct and get to the point. " else if (direct < 0.33) "be gentle and tentative. " else "be clear and measured. ")
+            append(if (depth > 0.66) "Explain your reasoning in some detail. " else if (depth < 0.33) "Keep answers very short; one or two sentences unless asked. " else "Keep answers short, with a line of reasoning. ")
+        }
+    }
+
+    fun modeText(mode: String): String = when (mode) {
+        MODE_SOCRATIC -> "Mode: Socratic. Do not give the answer. Ask one short question at a time that leads them to work it out themselves. If they say they want the answer, give it."
+        MODE_TUTOR -> "Mode: tutor. Give a hint first, not the answer. If they ask for the straight answer (\"just tell me\", \"straight answer\"), give it plainly."
+        else -> "Mode: guide."
+    }
+
+    /** Playbook lines from every part, so Leaf follows what the parts have learned. */
+    fun playbooks(ctx: Context): String {
+        val sb = StringBuilder()
+        for (id in Seeds.ALL) {
+            val lines = Playbook.lines(SeedRuntime.brain(ctx, id))
+            if (lines.isEmpty()) continue
+            sb.append(Seeds.name(id)).append(" playbook:\n")
+            for (l in lines.take(8)) sb.append("- ").append(l).append("\n")
+        }
+        return sb.toString().trim()
+    }
+
+    fun system(ctx: Context, core: CoreBrain, mode: String, tools: String): String = buildString {
+        append(VALUES.trim()).append("\n\n")
+        append(style(core)).append("\n")
+        append(modeText(mode)).append("\n\n")
+        val pb = playbooks(ctx)
+        if (pb.isNotBlank()) append(pb).append("\n\n")
+        append(tools)
+    }
+}

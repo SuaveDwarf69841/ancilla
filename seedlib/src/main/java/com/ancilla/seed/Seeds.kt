@@ -46,4 +46,7 @@ object Msg {
     const val ROLLBACK = "rollback"   // Core -> seed: undo a change that made things worse
     const val RESET = "reset"         // Core -> seed: return to the original seed
     const val VERDICT = "verdict"     // Core -> proposer: what happened to your proposal
+    const val ACT = "act"             // Core -> part: carry out one of your tools (already approved)
+    const val BRIEF = "brief"         // Core -> part: one or two lines for a briefing or review
+    const val AWARD = "award"         // part -> Core: you did a real, checked thing; add stat points
 }

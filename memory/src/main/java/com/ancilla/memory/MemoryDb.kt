@@ -10,8 +10,9 @@ import com.ancilla.seed.SecureDb
  *  terms:   inverted index word -> node, used to find where a thought "lands" in the graph
  *  edges:   weighted links between nodes (stored once, with a < b)
  *  archive: the full original text of compressed nodes, so nothing is ever truly lost
+ *  vecs:    each memory's meaning as a vector, so memories that mean the same thing link up
  */
-class MemoryDb(ctx: Context) : SecureDb(ctx, "memory.db", 1) {
+class MemoryDb(ctx: Context) : SecureDb(ctx, "memory.db", 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE nodes (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, text TEXT NOT NULL, " +
@@ -25,7 +26,11 @@ class MemoryDb(ctx: Context) : SecureDb(ctx, "memory.db", 1) {
         db.execSQL("CREATE TABLE edges (a INTEGER NOT NULL, b INTEGER NOT NULL, w REAL NOT NULL, last INTEGER NOT NULL, PRIMARY KEY (a, b))")
         db.execSQL("CREATE INDEX idx_edges_b ON edges(b)")
         db.execSQL("CREATE TABLE archive (node INTEGER PRIMARY KEY, text TEXT NOT NULL)")
+        onUpgrade(db, 1, 2)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        // Memory by meaning: one vector per memory from the on-phone meaning model.
+        if (oldVersion < 2) db.execSQL("CREATE TABLE IF NOT EXISTS vecs (node INTEGER PRIMARY KEY, v BLOB NOT NULL)")
+    }
 }

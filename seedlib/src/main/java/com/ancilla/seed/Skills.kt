@@ -59,8 +59,35 @@ class Skills(private val store: SeedStore) {
     }
 
     fun remove(id: String) {
+        get(id)?.let { archive(id, it.spec, "removed") }
         store.writableDatabase.delete("skills", "id = ? AND builtin = 0", arrayOf(id))
     }
+
+    fun get(id: String): Skill? = list(activeOnly = false).firstOrNull { it.id == id }
+
+    /** Change a skill's spec in place, keeping the old version in the archive. */
+    fun update(id: String, spec: JSONObject, reason: String): Boolean {
+        val old = get(id) ?: return false
+        archive(id, old.spec, reason)
+        store.writableDatabase.execSQL("UPDATE skills SET spec = ? WHERE id = ?", arrayOf<Any>(spec.toString(), id))
+        return true
+    }
+
+    private fun archive(id: String, spec: JSONObject, reason: String) {
+        store.writableDatabase.insert("skill_history", null, ContentValues().apply {
+            put("skill", id); put("spec", spec.toString()); put("ts", System.currentTimeMillis()); put("reason", reason.take(300))
+        })
+    }
+
+    /** Past versions of a skill, newest first: (time, spec, why it changed). */
+    fun history(id: String, n: Int = 20): List<Triple<Long, JSONObject, String>> =
+        store.readableDatabase.rawQuery(
+            "SELECT ts, spec, reason FROM skill_history WHERE skill = ? ORDER BY id DESC LIMIT ?", arrayOf(id, n.toString())
+        ).use { c ->
+            val out = ArrayList<Triple<Long, JSONObject, String>>()
+            while (c.moveToNext()) out.add(Triple(c.getLong(0), try { JSONObject(c.getString(1)) } catch (e: Exception) { JSONObject() }, c.getString(2)))
+            out
+        }
 
     fun recordUse(id: String, useful: Boolean) {
         store.writableDatabase.execSQL(

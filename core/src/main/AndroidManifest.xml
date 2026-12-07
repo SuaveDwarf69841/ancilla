@@ -3,8 +3,42 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Push-to-talk and "Leaf, stop", only while you are talking to it. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- Hands alarms to the Clock app (it asks you first). -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <!-- Do Not Disturb during focus and wind-down, only if you allow it. -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+
+    <!-- Reading your own four apps. Each app only lets in apps signed with Leaf's key. -->
+    <uses-permission android:name="com.nightwise.app.permission.SEEDLING" />
+    <uses-permission android:name="app.dailylog.tracker.permission.SEEDLING" />
+    <uses-permission android:name="au.rockgem.guide.permission.SEEDLING" />
+    <uses-permission android:name="au.workshop.app.permission.SEEDLING" />
+
+    <queries>
+        <package android:name="com.nightwise.app" />
+        <package android:name="app.dailylog.tracker" />
+        <package android:name="au.rockgem.guide" />
+        <package android:name="au.workshop.app" />
+        <provider android:authorities="com.nightwise.app.seedling" />
+        <provider android:authorities="app.dailylog.tracker.seedling" />
+        <provider android:authorities="au.rockgem.guide.seedling" />
+        <provider android:authorities="au.workshop.app.seedling" />
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
 
     <application>
+        <!-- GPU acceleration for the on-phone model, when the phone offers it. -->
+        <uses-native-library android:name="libvndksupport.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
+
         <!-- Core is Leaf's home screen. -->
         <activity
             android:name=".MainActivity"
@@ -16,5 +50,90 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity android:name=".GuideActivity" android:exported="false" android:label="Leaf · Guide" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".StatsActivity" android:exported="false" android:label="Leaf · Skills" />
+        <activity android:name=".SettingsActivity" android:exported="false" android:label="Leaf · Settings" />
+
+        <!-- Push-to-talk. Also opened by the assistant gesture (your Buds' long-press). -->
+        <activity
+            android:name=".VoiceActivity"
+            android:exported="true"
+            android:label="Talk to Leaf"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VOICE_COMMAND" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- Lets you pick Leaf as the phone's digital assistant app. -->
+        <service
+            android:name=".LeafAssistService"
+            android:exported="true"
+            android:label="Leaf"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <meta-data android:name="android.voice_interaction" android:resource="@xml/leaf_assist" />
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".LeafAssistSessionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+        <service
+            android:name=".LeafRecognitionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService" />
+            </intent-filter>
+            <meta-data android:name="android.speech" android:resource="@xml/leaf_recognition" />
+        </service>
+
+        <!-- Quick-settings tiles. -->
+        <service
+            android:name=".TalkTile"
+            android:exported="true"
+            android:label="Talk to Leaf"
+            android:icon="@drawable/ic_seed"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".PauseTile"
+            android:exported="true"
+            android:label="Pause Leaf"
+            android:icon="@drawable/ic_seed"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- Home-screen widget. -->
+        <receiver android:name=".LeafWidget" android:exported="true" android:label="Leaf">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/leaf_widget_info" />
+        </receiver>
+
+        <!-- Hands camera photos to Leaf without any storage permission. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.photos"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/photo_paths" />
+        </provider>
     </application>
 </manifest>
