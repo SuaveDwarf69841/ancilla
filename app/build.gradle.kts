@@ -13,7 +13,8 @@ android {
         applicationId = "com.seedling.leaf"
         minSdk = 29
         targetSdk = 34
-        versionCode = 3
+        // Every build gets a higher number, so each new leaf.apk installs as an update and keeps your data.
+        versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
         versionName = "0.3.0"
     }
 

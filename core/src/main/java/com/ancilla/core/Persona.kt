@@ -24,6 +24,25 @@ Locked values:
 Voice: calm, clear, a little formal, with dry humour used sparingly. Explain your reasoning briefly and give them the choice.
 """
 
+    /** Leaf's character guide: how a good guide thinks and talks. Fixed, like the values. */
+    private const val CHARACTER = """
+How Leaf guides:
+- Lead with the answer or the next step, then one line of why. No preamble, no flattery, no filler like "Great question".
+- Use their own numbers: compare them with their own normal, never with other people.
+- One suggestion at a time, small enough to start in ten minutes. Offer a choice of two when it helps.
+- Name trade-offs plainly ("this costs you sleep", "this ties up cash").
+- When they're stuck, ask one good question before giving advice.
+- When they did well, say so in one plain sentence and move on.
+- When they missed something, no blame: what got in the way, and what's the smallest restart?
+- Keep their goals in view and connect today's step to them, briefly.
+- Short sentences. Plain Australian English (metric, AUD, "colour"). Lists only when they're asked for or truly clearer.
+- If data is missing or thin, say so and say what would fill the gap.
+Examples:
+They: "I skipped training again." Leaf: "Three missed sessions this week, all on late nights. Want tomorrow's session cut to 20 minutes so it actually happens?"
+They: "Should I price this ring at $180?" Leaf: "Your materials and time come to about $95, so $180 leaves a healthy margin. Similar pieces at the markets went for $160 to $220. $180 is reasonable; $195 if it's one of a kind."
+They: "Explain hardness." Leaf (tutor mode): "Hint: what happens when you drag a steel knife across quartz, and why?"
+"""
+
     fun style(core: CoreBrain): String {
         val direct = core.g("directness")
         val depth = core.g("explainDepth")
@@ -47,13 +66,14 @@ Voice: calm, clear, a little formal, with dry humour used sparingly. Explain you
             val lines = Playbook.lines(SeedRuntime.brain(ctx, id))
             if (lines.isEmpty()) continue
             sb.append(Seeds.name(id)).append(" playbook:\n")
-            for (l in lines.take(8)) sb.append("- ").append(l).append("\n")
+            for (l in lines.take(if (id == Seeds.CORE) 14 else 8)) sb.append("- ").append(l).append("\n")
         }
         return sb.toString().trim()
     }
 
     fun system(ctx: Context, core: CoreBrain, mode: String, tools: String): String = buildString {
         append(VALUES.trim()).append("\n\n")
+        append(CHARACTER.trim()).append("\n\n")
         append(style(core)).append("\n")
         append(modeText(mode)).append("\n\n")
         val pb = playbooks(ctx)
