@@ -25,14 +25,23 @@ jobs:
       - name: Unpack the seed signing key from the encrypted secrets
         env:
           SEED_KEYSTORE_BASE64: ${{ secrets.SEED_KEYSTORE_BASE64 }}
+          SEED_STORE_PASSWORD: ${{ secrets.SEED_STORE_PASSWORD }}
         run: |
           if [ -z "$SEED_KEYSTORE_BASE64" ]; then
             echo "::warning::The seed key secrets are not set yet (see SIGNING.md). Checking that the apps build, but not publishing them."
             exit 0
           fi
-          echo "HAS_SEED_KEY=1" >> "$GITHUB_ENV"
-          echo "$SEED_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/seed.keystore"
+          # Pasting into GitHub can add spaces or line breaks, so strip those first.
+          if ! printf '%s' "$SEED_KEYSTORE_BASE64" | tr -d ' \r\n\t' | base64 -d > "$RUNNER_TEMP/seed.keystore" 2>/dev/null; then
+            echo "::error::SEED_KEYSTORE_BASE64 isn't valid. Paste the whole text of seed.keystore.base64.txt again (see SIGNING.md)."
+            exit 1
+          fi
+          if ! keytool -list -keystore "$RUNNER_TEMP/seed.keystore" -storepass "$SEED_STORE_PASSWORD" >/dev/null 2>&1; then
+            echo "::error::The key file opened, but SEED_STORE_PASSWORD doesn't unlock it, or the key text was cut short. Check both secrets (see SIGNING.md)."
+            exit 1
+          fi
           echo "SEED_STORE_FILE=$RUNNER_TEMP/seed.keystore" >> "$GITHUB_ENV"
+          echo "HAS_SEED_KEY=1" >> "$GITHUB_ENV"
 
       - name: Build the five seed apps
         env:
