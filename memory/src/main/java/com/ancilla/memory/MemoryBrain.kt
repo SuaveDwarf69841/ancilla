@@ -1,0 +1,417 @@
+package com.ancilla.memory
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import com.ancilla.seed.Gene
+import com.ancilla.seed.Msg
+import com.ancilla.seed.Proposals
+import com.ancilla.seed.SeedBrain
+import com.ancilla.seed.SeedMessage
+import com.ancilla.seed.SeedRuntime
+import com.ancilla.seed.Seeds
+import com.ancilla.seed.SkillDef
+import com.ancilla.seed.Text
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.ln
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.sqrt
+
+/**
+ * Memory: a web of linked memories, like an Obsidian vault that maintains itself.
+ *
+ *  - New memories link to existing ones that share meaningful words.
+ *  - A question lights up the memories it touches; activation spreads along links
+ *    for two hops and fades with distance (spreading activation).
+ *  - Memories retrieved together get a stronger link ("fire together, wire together").
+ *  - Unused links slowly fade. Unused memories cool from hot → warm → compressed,
+ *    and the more often a memory is used, the longer it stays uncompressed.
+ *  - Compression is lossless underneath: the original goes to an archive and comes
+ *    back the moment the memory is needed again.
+ *  - Important memories (health-critical words, or anything marked important) are
+ *    never compressed.
+ */
+class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
+    override val displayName = "Memory"
+
+    override val genes = listOf(
+        Gene("linkThreshold", 0.2, 0.05, 0.6),
+        Gene("spreadDecay", 0.5, 0.1, 0.9),
+        Gene("hebbRate", 0.05, 0.01, 0.2),
+        Gene("edgeDecayPerDay", 0.02, 0.0, 0.1),
+        Gene("warmDays", 7.0, 1.0, 60.0),
+        Gene("coldDays", 30.0, 7.0, 365.0),
+        Gene("protectImportance", 0.8, 0.6, 0.95),
+    )
+
+    private val db = MemoryDb(ctx)
+
+    data class Hit(val id: Long, val kind: String, val text: String, val created: Long, val score: Double, val tier: Int) {
+        fun toJson(): JSONObject = JSONObject()
+            .put("id", id).put("kind", kind).put("text", text)
+            .put("created", created).put("score", score).put("tier", tier)
+    }
+
+    // ------------------------------------------------------------------ messages
+
+    override suspend fun handle(msg: SeedMessage): JSONObject? {
+        val p = msg.payload
+        return when (msg.type) {
+            Msg.STORE -> {
+                val id = remember(
+                    kind = p.optString("kind", "note"),
+                    text = p.optString("text"),
+                    importance = p.optDouble("importance", 0.3),
+                    source = Seeds.name(msg.from),
+                )
+                SeedRuntime.ok().put("id", id)
+            }
+            Msg.QUERY -> {
+                val hits = query(p.optString("text"), p.optInt("k", 6))
+                JSONObject().put("results", JSONArray(hits.map { it.toJson() }))
+            }
+            else -> null
+        }
+    }
+
+    // ------------------------------------------------------------------ remembering
+
+    private fun guardWords(): Set<String> =
+        GUARDS + skills.list("guard").map { it.spec.optString("word") }.filter { it.isNotBlank() }
+
+    fun remember(kind: String, text: String, importance: Double, source: String): Long {
+        val clean = text.trim().take(4000)
+        if (clean.isEmpty()) return -1
+        val toks = Text.terms(clean).distinct().take(40)
+        var imp = if (importance.isNaN()) 0.3 else importance.coerceIn(0.0, 1.0)
+        val guards = guardWords()
+        if (toks.any { it in guards }) {
+            imp = 1.0
+            for (s in skills.list("guard")) if (s.spec.optString("word") in toks) skills.recordUse(s.id, true)
+        }
+        val now = System.currentTimeMillis()
+        val w = db.writableDatabase
+        w.beginTransaction()
+        try {
+            val cv = ContentValues().apply {
+                put("kind", kind.take(30)); put("text", clean); put("source", source)
+                put("created", now); put("last_access", now); put("importance", imp); put("nterms", toks.size)
+            }
+            val id = w.insert("nodes", null, cv)
+            for (t in toks) w.execSQL("INSERT INTO terms(term, node) VALUES (?, ?)", arrayOf<Any>(t, id))
+            if (toks.isNotEmpty()) link(w, id, toks, now)
+            w.setTransactionSuccessful()
+            return id
+        } finally {
+            w.endTransaction()
+        }
+    }
+
+    private fun placeholders(n: Int) = List(n) { "?" }.joinToString(",")
+
+    private fun link(w: SQLiteDatabase, id: Long, toks: List<String>, now: Long) {
+        val threshold = g("linkThreshold")
+        val sql = "SELECT t.node, COUNT(*) AS c, n.nterms FROM terms t JOIN nodes n ON n.id = t.node " +
+            "WHERE t.term IN (${placeholders(toks.size)}) AND t.node != ? " +
+            "GROUP BY t.node ORDER BY c DESC LIMIT 30"
+        val args = (toks + id.toString()).toTypedArray()
+        val candidates = ArrayList<Pair<Long, Double>>()
+        w.rawQuery(sql, args).use { c ->
+            while (c.moveToNext()) {
+                val shared = c.getInt(1)
+                val otherTerms = max(1, c.getInt(2))
+                candidates.add(c.getLong(0) to shared / sqrt(toks.size.toDouble() * otherTerms))
+            }
+        }
+        for ((other, weight) in candidates) if (weight >= threshold) strengthen(w, id, other, weight, now, additive = false)
+    }
+
+    private fun strengthen(w: SQLiteDatabase, x: Long, y: Long, amount: Double, now: Long, additive: Boolean) {
+        if (x == y) return
+        val a = min(x, y)
+        val b = max(x, y)
+        w.execSQL("INSERT OR IGNORE INTO edges(a, b, w, last) VALUES (?, ?, 0, ?)", arrayOf<Any>(a, b, now))
+        if (additive) {
+            w.execSQL("UPDATE edges SET w = MIN(1.0, w + ?), last = ? WHERE a = ? AND b = ?", arrayOf<Any>(amount, now, a, b))
+        } else {
+            w.execSQL("UPDATE edges SET w = MAX(w, ?), last = ? WHERE a = ? AND b = ?", arrayOf<Any>(min(1.0, amount), now, a, b))
+        }
+    }
+
+    // ------------------------------------------------------------------ recalling
+
+    /** Spreading activation through the graph. dryRun = look without learning from it. */
+    fun query(text: String, k: Int, dryRun: Boolean = false): List<Hit> {
+        val toks = Text.terms(text).distinct().take(20)
+        val r = db.readableDatabase
+        val act = HashMap<Long, Double>()
+        if (toks.isNotEmpty()) {
+            val sql = "SELECT t.node, COUNT(*) AS c, n.tier FROM terms t JOIN nodes n ON n.id = t.node " +
+                "WHERE t.term IN (${placeholders(toks.size)}) GROUP BY t.node ORDER BY c DESC LIMIT 40"
+            r.rawQuery(sql, toks.toTypedArray()).use { c ->
+                while (c.moveToNext()) {
+                    val tierFactor = when (c.getInt(2)) { 0 -> 1.0; 1 -> 0.75; else -> 0.5 }
+                    act[c.getLong(0)] = c.getInt(1).toDouble() / toks.size * tierFactor
+                }
+            }
+        }
+        if (act.isEmpty()) {
+            if (!dryRun) recordQuery(false)
+            return emptyList()
+        }
+
+        val decay = g("spreadDecay")
+        var frontier: Map<Long, Double> = HashMap(act)
+        repeat(2) {
+            val next = HashMap<Long, Double>()
+            for ((node, a) in frontier) {
+                for ((nb, w) in neighbors(r, node)) {
+                    val v = a * w * decay
+                    if (v > 0.01) next[nb] = (next[nb] ?: 0.0) + v
+                }
+            }
+            for ((n, v) in next) act[n] = (act[n] ?: 0.0) + v
+            frontier = next.entries.sortedByDescending { it.value }.take(40).associate { it.key to it.value }
+        }
+
+        val top = act.entries.sortedByDescending { it.value }.take(k.coerceIn(1, 30))
+        val hits = top.mapNotNull { (id, score) -> load(r, id, score) }
+        if (!dryRun) {
+            touch(hits)
+            recordQuery(hits.isNotEmpty())
+        }
+        return hits
+    }
+
+    private fun neighbors(r: SQLiteDatabase, node: Long): List<Pair<Long, Double>> =
+        r.rawQuery(
+            "SELECT b, w FROM edges WHERE a = ? UNION ALL SELECT a, w FROM edges WHERE b = ? ORDER BY 2 DESC LIMIT 15",
+            arrayOf(node.toString(), node.toString())
+        ).use { c ->
+            val out = ArrayList<Pair<Long, Double>>()
+            while (c.moveToNext()) out.add(c.getLong(0) to c.getDouble(1))
+            out
+        }
+
+    private fun load(r: SQLiteDatabase, id: Long, score: Double): Hit? =
+        r.rawQuery(
+            "SELECT n.kind, COALESCE(a.text, n.text), n.created, n.tier FROM nodes n " +
+                "LEFT JOIN archive a ON a.node = n.id WHERE n.id = ?",
+            arrayOf(id.toString())
+        ).use { c ->
+            if (c.moveToFirst()) Hit(id, c.getString(0), c.getString(1), c.getLong(2), score, c.getInt(3)) else null
+        }
+
+    /** Using memories warms them back up, rehydrates compressed ones, and wires them together. */
+    private fun touch(hits: List<Hit>) {
+        if (hits.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val w = db.writableDatabase
+        w.beginTransaction()
+        try {
+            for (h in hits) {
+                if (h.tier == 2) rehydrate(w, h.id)
+                w.execSQL("UPDATE nodes SET uses = uses + 1, last_access = ?, tier = 0 WHERE id = ?", arrayOf<Any>(now, h.id))
+            }
+            val rate = g("hebbRate")
+            val core = hits.take(5)
+            for (i in core.indices) for (j in i + 1 until core.size) {
+                strengthen(w, core[i].id, core[j].id, rate, now, additive = true)
+            }
+            w.setTransactionSuccessful()
+        } finally {
+            w.endTransaction()
+        }
+    }
+
+    private fun rehydrate(w: SQLiteDatabase, id: Long) {
+        w.execSQL(
+            "UPDATE nodes SET text = COALESCE((SELECT text FROM archive WHERE node = ?), text), tier = 0 WHERE id = ?",
+            arrayOf<Any>(id, id)
+        )
+        w.execSQL("DELETE FROM archive WHERE node = ?", arrayOf<Any>(id))
+    }
+
+    private fun recordQuery(hit: Boolean) {
+        store.ema("hitRate", if (hit) 1.0 else 0.0)
+        store.putNum("queries", store.getLong("queries") + 1)
+    }
+
+    // ------------------------------------------------------------------ upkeep
+
+    override suspend fun tick() {
+        val now = System.currentTimeMillis()
+        if (now - store.getLong("lastMaintain") > 6 * 60 * 60 * 1000L) maintain(now)
+    }
+
+    private fun maintain(now: Long) {
+        val last = store.getLong("lastMaintain", now).let { if (it == 0L) now else it }
+        store.putNum("lastMaintain", now)
+        val days = (now - last).toDouble() / DAY
+        val protect = g("protectImportance")
+        val warmDays = g("warmDays")
+        val coldDays = g("coldDays")
+        var compressed = 0
+        val w = db.writableDatabase
+        w.beginTransaction()
+        try {
+            if (days > 0) {
+                val factor = (1 - g("edgeDecayPerDay")).pow(days)
+                w.execSQL("UPDATE edges SET w = w * ?", arrayOf<Any>(factor))
+                w.execSQL("DELETE FROM edges WHERE w < 0.02")
+            }
+            // Protected memories always stay fully available.
+            val protectedCold = ids(w, "SELECT id FROM nodes WHERE importance >= ? AND tier > 0", protect.toString())
+            for (id in protectedCold) rehydrate(w, id)
+
+            // Everything else cools with age; frequent use slows the cooling.
+            data class Row(val id: Long, val last: Long, val uses: Int, val tier: Int, val text: String)
+            val rows = ArrayList<Row>()
+            w.rawQuery(
+                "SELECT id, last_access, uses, tier, text FROM nodes WHERE importance < ? AND tier < 2 LIMIT 5000",
+                arrayOf(protect.toString())
+            ).use { c -> while (c.moveToNext()) rows.add(Row(c.getLong(0), c.getLong(1), c.getInt(2), c.getInt(3), c.getString(4))) }
+            for (row in rows) {
+                val age = (now - row.last).toDouble() / DAY
+                val effectiveAge = age / (1 + ln(1.0 + row.uses))
+                if (effectiveAge > coldDays) {
+                    val s = summarize(row.text)
+                    w.execSQL("INSERT OR REPLACE INTO archive(node, text) VALUES (?, ?)", arrayOf<Any>(row.id, row.text))
+                    w.execSQL("UPDATE nodes SET text = ?, summary = ?, tier = 2 WHERE id = ?", arrayOf<Any>(s, s, row.id))
+                    compressed++
+                } else if (effectiveAge > warmDays && row.tier == 0) {
+                    w.execSQL("UPDATE nodes SET tier = 1 WHERE id = ?", arrayOf<Any>(row.id))
+                }
+            }
+            w.setTransactionSuccessful()
+        } finally {
+            w.endTransaction()
+        }
+        if (compressed > 0) journal("Compressed $compressed unused memories (originals kept in the archive).")
+    }
+
+    private fun ids(w: SQLiteDatabase, sql: String, vararg args: String): List<Long> =
+        w.rawQuery(sql, arrayOf(*args)).use { c ->
+            val out = ArrayList<Long>()
+            while (c.moveToNext()) out.add(c.getLong(0))
+            out
+        }
+
+    fun summarize(text: String): String {
+        val first = text.trim().split(Regex("(?<=[.!?])\\s+")).firstOrNull() ?: text
+        val keys = Text.terms(text).groupingBy { it }.eachCount().entries
+            .sortedByDescending { it.value }.take(5).joinToString(", ") { it.key }
+        return Text.clip(first, 140) + if (keys.isNotEmpty()) "  [$keys]" else ""
+    }
+
+    // ------------------------------------------------------------------ self-knowledge
+
+    private fun count(sql: String, vararg args: String): Long =
+        db.readableDatabase.rawQuery(sql, arrayOf(*args)).use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
+
+    fun tierCounts(): Triple<Long, Long, Long> = Triple(
+        count("SELECT COUNT(*) FROM nodes WHERE tier = 0"),
+        count("SELECT COUNT(*) FROM nodes WHERE tier = 1"),
+        count("SELECT COUNT(*) FROM nodes WHERE tier = 2"),
+    )
+
+    override fun fitness(): Double {
+        val q = store.getLong("queries")
+        val hit = if (q < 5) 0.5 else store.getDouble("hitRate", 0.5)
+        val hot = tierCounts().first
+        val pressure = min(1.0, hot / 5000.0)
+        return 0.8 * hit + 0.2 * (1 - pressure)
+    }
+
+    /** Locked self-test: genes make sense together, and recall still works. */
+    override fun selfTest(): Boolean {
+        if (genome.values().values.any { it.isNaN() }) return false
+        if (g("coldDays") <= g("warmDays")) return false
+        val probe = db.readableDatabase.rawQuery(
+            "SELECT text FROM nodes WHERE tier = 0 ORDER BY id DESC LIMIT 1", null
+        ).use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: return true
+        if (Text.terms(probe).isEmpty()) return true
+        return query(probe, 5, dryRun = true).isNotEmpty()
+    }
+
+    override fun validateSkill(type: String, spec: JSONObject): String? {
+        if (type != "guard") return "Memory only grows 'guard' skills"
+        val word = spec.optString("word")
+        if (Text.terms(word) != listOf(word) || word.length > 30) return "guard word must be one meaningful lowercase word"
+        return null
+    }
+
+    override fun summary(): String {
+        val (hot, warm, cold) = tierCounts()
+        val edges = count("SELECT COUNT(*) FROM edges")
+        val total = hot + warm + cold
+        if (total == 0L) return "No memories yet."
+        return "$total memories ($hot hot · $warm warm · $cold compressed), $edges links."
+    }
+
+    override fun detail(): JSONObject {
+        val (hot, warm, cold) = tierCounts()
+        return JSONObject().put("hot", hot).put("warm", warm).put("cold", cold)
+            .put("edges", count("SELECT COUNT(*) FROM edges"))
+            .put("queries", store.getLong("queries"))
+            .put("hitRate", store.getDouble("hitRate", 0.0))
+    }
+
+    // ------------------------------------------------------------------ growth
+
+    override suspend fun reflect(): List<JSONObject> {
+        val out = mutableListOf<JSONObject>()
+        val queries = store.getLong("queries")
+        val hit = store.getDouble("hitRate", 0.5)
+        if (queries >= 20 && hit < 0.5) {
+            genome.nudge("linkThreshold", -0.03)?.let {
+                out.add(Proposals.param(Seeds.MEMORY, "linkThreshold", it,
+                    "Only ${(hit * 100).toInt()}% of searches find something; denser links should help."))
+            }
+            genome.nudge("spreadDecay", 0.05)?.let {
+                out.add(Proposals.param(Seeds.MEMORY, "spreadDecay", it, "Let activation travel further through the web."))
+            }
+        }
+        if (tierCounts().first > 3000) {
+            genome.nudge("coldDays", -5.0)?.let {
+                out.add(Proposals.param(Seeds.MEMORY, "coldDays", it, "Over 3,000 memories are fully active; compress sooner."))
+            }
+        }
+
+        // Capability growth for a sibling: topics you keep coming back to → Knowledge watches them.
+        val since = System.currentTimeMillis() - 7 * DAY
+        val frequent = ArrayList<Pair<String, Int>>()
+        db.readableDatabase.rawQuery(
+            "SELECT t.term, COUNT(DISTINCT t.node) AS c FROM terms t JOIN nodes n ON n.id = t.node " +
+                "WHERE n.created > ? AND n.kind IN ('note', 'chat', 'mood') " +
+                "GROUP BY t.term HAVING c >= 5 ORDER BY c DESC LIMIT 3",
+            arrayOf(since.toString())
+        ).use { c -> while (c.moveToNext()) frequent.add(c.getString(0) to c.getInt(1)) }
+        for ((term, c) in frequent) {
+            proposeOnce(
+                "watch:$term",
+                Proposals.skill(
+                    Seeds.KNOWLEDGE,
+                    SkillDef("watch:$term", "watch", JSONObject().put("topic", term)),
+                    "'$term' came up in $c of your memories this week."
+                ),
+                out
+            )
+        }
+        return out
+    }
+
+    companion object {
+        const val DAY = 86_400_000L
+
+        /** Locked: memories containing these words are never compressed. */
+        val GUARDS = setOf(
+            "allergy", "allergic", "allergies", "anaphylaxis", "medication", "medications", "medicine",
+            "prescription", "prescribed", "dose", "dosage", "diagnosis", "diagnosed", "emergency",
+            "epipen", "asthma", "seizure", "seizures", "diabetes", "insulin", "surgery",
+        )
+    }
+}

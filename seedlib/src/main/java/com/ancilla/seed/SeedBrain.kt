@@ -1,0 +1,88 @@
+package com.ancilla.seed
+
+import android.content.Context
+import org.json.JSONObject
+
+/** Every seed app's Application class implements this so the shared runtime can find its brain. */
+interface SeedHost {
+    val brain: SeedBrain
+}
+
+/**
+ * The part of a seed that thinks. Each of the five apps provides one.
+ *
+ *  - genes:     the numbers this seed (and its siblings) may tune, with locked bounds
+ *  - skills:    capabilities it has grown, as data
+ *  - handle():  answer messages from other seeds
+ *  - tick():    regular background work (every ~30 minutes)
+ *  - reflect(): once a day, look at itself and its siblings and propose improvements
+ *  - fitness(): one number 0..1 that says how well it is doing its job; Core uses it
+ *               to decide whether a change is kept or rolled back
+ *  - selfTest(): locked sanity check run after every change
+ */
+abstract class SeedBrain(val ctx: Context) {
+    val store: SeedStore = SeedStore.get(ctx)
+    val skills = Skills(store)
+    abstract val displayName: String
+    abstract val genes: List<Gene>
+    val genome: Genome by lazy { Genome(store, genes) }
+
+    open suspend fun handle(msg: SeedMessage): JSONObject? = null
+    open suspend fun tick() {}
+    open suspend fun reflect(): List<JSONObject> = emptyList()
+    open fun fitness(): Double = 0.5
+    open fun selfTest(): Boolean = true
+
+    /** Return null if a proposed skill is acceptable, otherwise the reason it is not. */
+    open fun validateSkill(type: String, spec: JSONObject): String? = "$displayName does not grow skills yet"
+    open fun builtinSkills(): List<SkillDef> = emptyList()
+
+    /** One or two plain sentences about what this seed currently knows. Core reads this. */
+    open fun summary(): String = ""
+    open fun detail(): JSONObject = JSONObject()
+    open fun onReset() {}
+
+    fun ensureBuiltins() {
+        for (s in builtinSkills()) skills.add(s.id, s.type, s.spec, builtin = true)
+    }
+
+    fun g(key: String): Double = genome[key]
+    fun journal(text: String) = store.journal(text)
+
+    /** Propose once: remembers what it already proposed so it doesn't nag Core every day. */
+    fun proposeOnce(key: String, proposal: JSONObject, out: MutableList<JSONObject>, cooldownDays: Int = 7) {
+        val k = "proposed:$key"
+        val last = store.getLong(k, 0L)
+        val now = System.currentTimeMillis()
+        if (last > now || now - last < cooldownDays * 86_400_000L) return
+        store.putNum(k, now)
+        proposal.put("key", key)
+        out.add(proposal)
+        journal("Proposed to ${Seeds.name(proposal.optString("target"))}: ${Proposals.describe(proposal)}")
+    }
+}
+
+object Proposals {
+    fun param(target: String, key: String, value: Double, reason: String): JSONObject =
+        JSONObject()
+            .put("target", target)
+            .put("kind", "param")
+            .put("changes", JSONObject().put(key, value))
+            .put("reason", reason)
+
+    fun skill(target: String, def: SkillDef, reason: String): JSONObject =
+        JSONObject()
+            .put("target", target)
+            .put("kind", "skill")
+            .put("skill", JSONObject().put("id", def.id).put("type", def.type).put("spec", def.spec))
+            .put("reason", reason)
+
+    fun describe(p: JSONObject): String = when (p.optString("kind")) {
+        "param" -> {
+            val ch = p.optJSONObject("changes") ?: JSONObject()
+            ch.keys().asSequence().joinToString { k -> "$k → ${ch.opt(k)}" }
+        }
+        "skill" -> "new skill " + (p.optJSONObject("skill")?.optString("id") ?: "?")
+        else -> "unknown change"
+    }
+}

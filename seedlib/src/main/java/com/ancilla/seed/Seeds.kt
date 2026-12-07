@@ -1,0 +1,42 @@
+package com.ancilla.seed
+
+/** The five seeds. This list is part of the locked core: a seed can only ever talk to these. */
+object Seeds {
+    const val CORE = "com.ancilla.core"
+    const val MEMORY = "com.ancilla.memory"
+    const val BODY = "com.ancilla.body"
+    const val MIND = "com.ancilla.mind"
+    const val KNOWLEDGE = "com.ancilla.knowledge"
+
+    val ALL = listOf(CORE, MEMORY, BODY, MIND, KNOWLEDGE)
+
+    const val ACTION = "com.ancilla.SEED_MESSAGE"
+    const val PERMISSION = "com.ancilla.permission.SEED"
+
+    fun name(pkg: String): String = when (pkg) {
+        CORE -> "Core"
+        MEMORY -> "Memory"
+        BODY -> "Body"
+        MIND -> "Mind"
+        KNOWLEDGE -> "Knowledge"
+        else -> pkg
+    }
+}
+
+/** Message types spoken between seeds. */
+object Msg {
+    const val WAKE = "wake"           // Core -> any: start growing
+    const val HEARTBEAT = "heartbeat" // any -> Core: I'm alive, here is my state
+    const val STATUS = "status"       // ask a seed for its state (fitness, version, summary)
+    const val JOURNAL = "journal"     // ask a seed for its journal entries
+    const val QUERY = "query"         // ask Memory / Knowledge for information
+    const val RESULT = "result"       // a reply to any request
+    const val STORE = "store"         // any -> Memory: remember this
+    const val METRIC = "metric"       // Body -> Mind: daily body metrics
+    const val INSIGHT = "insight"     // any -> Core: something worth telling the person
+    const val PROPOSAL = "proposal"   // any -> Core: I suggest changing / growing a seed
+    const val APPLY = "apply"         // Core -> seed: apply an approved change
+    const val ROLLBACK = "rollback"   // Core -> seed: undo a change that made things worse
+    const val RESET = "reset"         // Core -> seed: return to the original seed
+    const val VERDICT = "verdict"     // Core -> proposer: what happened to your proposal
+}

@@ -1,0 +1,320 @@
+package com.ancilla.mind
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import com.ancilla.seed.Bus
+import com.ancilla.seed.Gene
+import com.ancilla.seed.Metrics
+import com.ancilla.seed.Msg
+import com.ancilla.seed.Proposals
+import com.ancilla.seed.SeedBrain
+import com.ancilla.seed.SeedMessage
+import com.ancilla.seed.SeedRuntime
+import com.ancilla.seed.Seeds
+import com.ancilla.seed.SkillDef
+import com.ancilla.seed.Text
+import org.json.JSONObject
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlin.math.abs
+
+class MindDb(ctx: Context) : SQLiteOpenHelper(ctx, "mind.db", null, 1) {
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, date TEXT NOT NULL, text TEXT NOT NULL)")
+        db.execSQL("CREATE TABLE mood (date TEXT PRIMARY KEY, score INTEGER NOT NULL, word TEXT, ts INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE metrics (date TEXT NOT NULL, key TEXT NOT NULL, value REAL NOT NULL, PRIMARY KEY (date, key))")
+        db.execSQL("CREATE TABLE places (ts INTEGER NOT NULL, date TEXT NOT NULL, hour INTEGER NOT NULL, cell TEXT NOT NULL)")
+        db.execSQL("CREATE INDEX idx_places_date ON places(date)")
+        db.execSQL("CREATE TABLE insights (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, rule TEXT NOT NULL, text TEXT NOT NULL)")
+    }
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+}
+
+/**
+ * Mind: your curiosities, moods and habits. It keeps a daily timeline of metrics
+ * (its own, plus Body's) and runs "rules" — skills that look for relationships,
+ * like "does more sleep go with a better mood for you?". New rules can be grown
+ * by Mind itself or proposed by its siblings; rules that never find anything fade away.
+ */
+class MindBrain(ctx: Context) : SeedBrain(ctx) {
+    override val displayName = "Mind"
+
+    override val genes = listOf(
+        Gene("minR", 0.4, 0.25, 0.8),         // how strong a relationship must be to mention it
+        Gene("windowDays", 30.0, 14.0, 90.0), // how far back to look for relationships
+    )
+
+    private val db = MindDb(ctx)
+    private val zone: ZoneId get() = ZoneId.systemDefault()
+
+    companion object {
+        const val MIN_PAIRS = 7 // locked: never claim a pattern from less than a week of data
+        val BODY_METRICS = setOf("sleep_h", "steps", "hr_avg", "rhr", "kcal", "protein_g", "exercise_min")
+        private val KEY = Regex("^[a-z_]{2,30}$")
+    }
+
+    private fun rule(a: String, b: String = "mood", lag: Int = 0) =
+        SkillDef("rule:$b~$a:$lag", "rule", JSONObject().put("a", a).put("b", b).put("lag", lag))
+
+    override fun builtinSkills() = listOf(
+        rule("sleep_h"), rule("steps"), rule("away_hours"), rule("social_min"), rule("screen_min"),
+    )
+
+    override fun validateSkill(type: String, spec: JSONObject): String? {
+        if (type != "rule") return "Mind only grows 'rule' skills"
+        val a = spec.optString("a")
+        val b = spec.optString("b")
+        if (!KEY.matches(a) || !KEY.matches(b) || a == b) return "rule needs two different metric names"
+        if (spec.optInt("lag", -1) !in 0..2) return "lag must be 0, 1 or 2 days"
+        return null
+    }
+
+    // ------------------------------------------------------------------ messages
+
+    override suspend fun handle(msg: SeedMessage): JSONObject? {
+        if (msg.type != Msg.METRIC) return null
+        val days = msg.payload.optJSONArray("days") ?: return null
+        for (i in 0 until days.length()) {
+            val d = days.optJSONObject(i) ?: continue
+            val date = d.optString("date")
+            val m = d.optJSONObject("metrics") ?: continue
+            for (k in m.keys()) if (KEY.matches(k)) putMetric(date, k, m.optDouble(k))
+        }
+        return SeedRuntime.ok()
+    }
+
+    // ------------------------------------------------------------------ records
+
+    fun putMetric(date: String, key: String, value: Double) {
+        if (value.isNaN()) return
+        val cv = ContentValues().apply { put("date", date); put("key", key); put("value", value) }
+        db.writableDatabase.insertWithOnConflict("metrics", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun metric(key: String, date: LocalDate): Double? =
+        db.readableDatabase.rawQuery("SELECT value FROM metrics WHERE key = ? AND date = ?", arrayOf(key, date.toString())).use { c ->
+            if (c.moveToFirst()) c.getDouble(0) else null
+        }
+
+    fun logMood(score: Int, word: String) {
+        val today = LocalDate.now(zone).toString()
+        val cv = ContentValues().apply {
+            put("date", today); put("score", score.coerceIn(1, 5)); put("word", word.take(60)); put("ts", System.currentTimeMillis())
+        }
+        db.writableDatabase.insertWithOnConflict("mood", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        putMetric(today, "mood", score.toDouble())
+        val text = "Mood $score/5" + if (word.isNotBlank()) ": $word" else ""
+        Bus.send(ctx, Seeds.MEMORY, Msg.STORE, JSONObject().put("kind", "mood").put("text", text).put("importance", 0.3))
+    }
+
+    fun addNote(text: String) {
+        val now = System.currentTimeMillis()
+        val cv = ContentValues().apply { put("ts", now); put("date", LocalDate.now(zone).toString()); put("text", text) }
+        db.writableDatabase.insert("notes", null, cv)
+        val important = text.trim().lowercase().let { it.startsWith("remember") || it.contains("important") }
+        Bus.send(
+            ctx, Seeds.MEMORY, Msg.STORE,
+            JSONObject().put("kind", "note").put("text", text).put("importance", if (important) 0.9 else 0.5)
+        )
+    }
+
+    fun todayMood(): Pair<Int, String>? =
+        db.readableDatabase.rawQuery("SELECT score, word FROM mood WHERE date = ?", arrayOf(LocalDate.now(zone).toString())).use { c ->
+            if (c.moveToFirst()) c.getInt(0) to (c.getString(1) ?: "") else null
+        }
+
+    fun recentInsights(n: Int): List<Pair<Long, String>> =
+        db.readableDatabase.rawQuery("SELECT ts, text FROM insights ORDER BY id DESC LIMIT ?", arrayOf(n.toString())).use { c ->
+            val out = ArrayList<Pair<Long, String>>()
+            while (c.moveToNext()) out.add(c.getLong(0) to c.getString(1))
+            out
+        }
+
+    // ------------------------------------------------------------------ ticking
+
+    override suspend fun tick() {
+        val now = System.currentTimeMillis()
+        val nowDate = LocalDate.now(zone)
+        Senses.currentCell(ctx)?.let { cell ->
+            val hour = java.time.LocalTime.now(zone).hour
+            val cv = ContentValues().apply { put("ts", now); put("date", nowDate.toString()); put("hour", hour); put("cell", cell) }
+            db.writableDatabase.insert("places", null, cv)
+        }
+        derive(nowDate)
+        derive(nowDate.minusDays(1))
+        db.writableDatabase.delete("places", "ts < ?", arrayOf((now - 120L * 86_400_000L).toString()))
+
+        if (store.get("rulesDate") != nowDate.toString()) {
+            store.put("rulesDate", nowDate.toString())
+            evaluateRules(nowDate)
+        }
+    }
+
+    private fun homeCell(): String? {
+        val since = LocalDate.now(zone).minusDays(14).toString()
+        val q = "SELECT cell, COUNT(*) c FROM places WHERE date >= ? AND hour <= 5 GROUP BY cell ORDER BY c DESC LIMIT 1"
+        db.readableDatabase.rawQuery(q, arrayOf(since)).use { c -> if (c.moveToFirst()) return c.getString(0) }
+        val q2 = "SELECT cell, COUNT(*) c FROM places WHERE date >= ? GROUP BY cell ORDER BY c DESC LIMIT 1"
+        return db.readableDatabase.rawQuery(q2, arrayOf(since)).use { c -> if (c.moveToFirst()) c.getString(0) else null }
+    }
+
+    /** Turn raw samples into daily metrics. away_hours is approximate (one sample ≈ one tick). */
+    private fun derive(date: LocalDate) {
+        val d = date.toString()
+        val cells = db.readableDatabase.rawQuery("SELECT cell FROM places WHERE date = ?", arrayOf(d)).use { c ->
+            val out = ArrayList<String>()
+            while (c.moveToNext()) out.add(c.getString(0))
+            out
+        }
+        if (cells.isNotEmpty()) {
+            putMetric(d, "places", cells.distinct().size.toDouble())
+            homeCell()?.let { home ->
+                putMetric(d, "away_hours", cells.count { it != home } * SeedRuntime.TICK_MINUTES / 60.0)
+            }
+        }
+        Senses.usage(ctx, date)?.let { (screen, social) ->
+            putMetric(d, "screen_min", screen)
+            putMetric(d, "social_min", social)
+        }
+        val notes = db.readableDatabase.rawQuery("SELECT COUNT(*) FROM notes WHERE date = ?", arrayOf(d)).use { c ->
+            if (c.moveToFirst()) c.getInt(0) else 0
+        }
+        putMetric(d, "notes", notes.toDouble())
+    }
+
+    private fun evaluateRules(today: LocalDate) {
+        val minR = g("minR")
+        val window = g("windowDays").toInt()
+        for (s in skills.list("rule")) {
+            val a = s.spec.optString("a")
+            val b = s.spec.optString("b")
+            val lag = s.spec.optInt("lag", 0)
+            val xs = ArrayList<Double>()
+            val ys = ArrayList<Double>()
+            for (i in 1..window) {
+                val d = today.minusDays(i.toLong())
+                val vb = metric(b, d) ?: continue
+                val va = metric(a, d.minusDays(lag.toLong())) ?: continue
+                xs.add(va); ys.add(vb)
+            }
+            if (xs.size < MIN_PAIRS) continue
+            val r = Text.pearson(xs, ys)
+            val useful = abs(r) >= minR
+            skills.recordUse(s.id, useful)
+            store.putNum("r:${s.id}", r)
+            if (!useful) continue
+
+            val lastSaid = store.getLong("said:${s.id}")
+            if (System.currentTimeMillis() - lastSaid < 7L * 86_400_000L) continue
+            store.putNum("said:${s.id}", System.currentTimeMillis())
+
+            val when_ = if (lag == 0) "on days with more ${Metrics.label(a)}" else "the day after more ${Metrics.label(a)}"
+            val text = "Over the last ${xs.size} days, $when_, your ${Metrics.label(b)} tended to be " +
+                (if (r > 0) "higher" else "lower") + String.format(" (correlation %.2f — a pattern, not proof).", r)
+            db.writableDatabase.insert("insights", null, ContentValues().apply {
+                put("ts", System.currentTimeMillis()); put("rule", s.id); put("text", text)
+            })
+            journal("Noticed: $text")
+            Bus.send(ctx, Seeds.CORE, Msg.INSIGHT, JSONObject().put("text", text).put("key", s.id))
+            Bus.send(ctx, Seeds.MEMORY, Msg.STORE, JSONObject().put("kind", "insight").put("text", text).put("importance", 0.6))
+        }
+    }
+
+    // ------------------------------------------------------------------ self-knowledge
+
+    override fun fitness(): Double {
+        val tried = skills.list("rule").filter { it.uses >= 7 }
+        if (tried.isEmpty()) return 0.5
+        return tried.count { it.useful > 0 }.toDouble() / tried.size
+    }
+
+    override fun summary(): String {
+        val sb = StringBuilder()
+        todayMood()?.let { (s, w) -> sb.append("Mood today: $s/5").append(if (w.isNotBlank()) " ($w)" else "").append(". ") }
+        val y = LocalDate.now(zone).minusDays(1)
+        val parts = listOf("places", "away_hours", "screen_min", "social_min")
+            .mapNotNull { k -> metric(k, y)?.let { "${Metrics.label(k)} ${Metrics.fmt(k, it)}" } }
+        if (parts.isNotEmpty()) sb.append("Yesterday: ").append(parts.joinToString(", ")).append(". ")
+        recentInsights(1).firstOrNull()?.let { sb.append("Latest pattern: ").append(it.second) }
+        return sb.toString().trim().ifBlank { "Nothing observed yet." }
+    }
+
+    // ------------------------------------------------------------------ growth
+
+    override suspend fun reflect(): List<JSONObject> {
+        val out = mutableListOf<JSONObject>()
+
+        // 1. Strong mood relationships → Body grows an alert for that metric.
+        for (s in skills.list("rule")) {
+            val a = s.spec.optString("a")
+            if (s.spec.optString("b") != "mood" || a !in BODY_METRICS) continue
+            val r = store.getDouble("r:${s.id}", 0.0)
+            if (abs(r) < g("minR")) continue
+            val dir = if (r > 0) "low" else "high"
+            proposeOnce(
+                "alert:$a:$dir",
+                Proposals.skill(
+                    Seeds.BODY,
+                    SkillDef("alert:$a:$dir", "alert", JSONObject().put("metric", a).put("direction", dir)),
+                    "Your ${Metrics.label(a)} seems linked to your mood, so an unusually $dir value is worth flagging."
+                ),
+                out
+            )
+        }
+
+        // 2. Any metric without a rule yet → Mind grows a rule for it.
+        val withRule = skills.list("rule", activeOnly = false).map { it.spec.optString("a") }.toSet()
+        val keys = db.readableDatabase.rawQuery("SELECT DISTINCT key FROM metrics", null).use { c ->
+            val o = ArrayList<String>()
+            while (c.moveToNext()) o.add(c.getString(0))
+            o
+        }
+        for (k in keys) {
+            if (k == "mood" || k in withRule) continue
+            proposeOnce("rule:mood~$k", Proposals.skill(Seeds.MIND, rule(k), "New data stream '${Metrics.label(k)}' — see if it relates to your mood."), out)
+        }
+
+        // 3. Curiosities you keep writing about → Knowledge watches them.
+        val since = System.currentTimeMillis() - 14L * 86_400_000L
+        val recentNotes = db.readableDatabase.rawQuery("SELECT text FROM notes WHERE ts > ?", arrayOf(since.toString())).use { c ->
+            val o = ArrayList<String>()
+            while (c.moveToNext()) o.add(c.getString(0))
+            o
+        }
+        val counts = HashMap<String, Int>()
+        for (n in recentNotes) for (t in Text.terms(n).distinct()) counts[t] = (counts[t] ?: 0) + 1
+        for ((term, c) in counts.entries.filter { it.value >= 3 }.sortedByDescending { it.value }.take(2)) {
+            proposeOnce(
+                "watch:$term",
+                Proposals.skill(Seeds.KNOWLEDGE, SkillDef("watch:$term", "watch", JSONObject().put("topic", term)),
+                    "You've written about '$term' in $c notes lately."),
+                out
+            )
+        }
+
+        // 4. Things you asked to remember → Memory guards those words forever.
+        for (n in recentNotes) {
+            val low = n.trim().lowercase()
+            if (!(low.startsWith("remember") || low.contains("important"))) continue
+            for (term in Text.terms(n).filter { it != "remember" && it != "important" }.take(2)) {
+                proposeOnce(
+                    "guard:$term",
+                    Proposals.skill(Seeds.MEMORY, SkillDef("guard:$term", "guard", JSONObject().put("word", term)),
+                        "You marked a note about '$term' as important."),
+                    out
+                )
+            }
+        }
+
+        // 5. Tune itself: if many rules have been tried and none found anything, listen more closely.
+        val tried = skills.list("rule").filter { it.uses >= 14 }
+        if (tried.size >= 4 && tried.none { it.useful > 0 }) {
+            genome.nudge("minR", -0.05)?.let {
+                out.add(Proposals.param(Seeds.MIND, "minR", it, "No patterns found in ${tried.size} rules; look for subtler ones."))
+            }
+        }
+        return out
+    }
+}

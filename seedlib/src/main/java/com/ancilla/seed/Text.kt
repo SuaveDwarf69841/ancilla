@@ -1,0 +1,91 @@
+package com.ancilla.seed
+
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.sqrt
+
+/** Human names and formatting for the daily metrics the seeds share. */
+object Metrics {
+    private val LABELS = mapOf(
+        "steps" to "steps",
+        "sleep_h" to "sleep",
+        "hr_avg" to "average heart rate",
+        "rhr" to "resting heart rate",
+        "kcal" to "calories eaten",
+        "protein_g" to "protein",
+        "exercise_min" to "exercise time",
+        "mood" to "mood",
+        "away_hours" to "time away from home",
+        "places" to "places visited",
+        "screen_min" to "screen time",
+        "social_min" to "time in social & messaging apps",
+        "notes" to "notes written",
+    )
+
+    fun label(key: String): String = LABELS[key] ?: key.replace('_', ' ')
+
+    fun fmt(key: String, v: Double): String = when (key) {
+        "steps" -> String.format("%,d steps", v.toLong())
+        "sleep_h" -> String.format("%.1f h", v)
+        "hr_avg", "rhr" -> String.format("%d bpm", v.toLong())
+        "kcal" -> String.format("%,d kcal", v.toLong())
+        "protein_g" -> String.format("%d g", v.toLong())
+        "exercise_min", "screen_min", "social_min" -> String.format("%d min", v.toLong())
+        "away_hours" -> String.format("%.1f h", v)
+        "mood" -> String.format("%.0f/5", v)
+        else -> String.format("%.1f", v)
+    }
+}
+
+object Text {
+    private val SPLIT = Regex("[^\\p{L}\\p{N}]+")
+
+    private val STOP = setOf(
+        "the", "and", "for", "are", "but", "not", "you", "all", "any", "can", "had", "her", "was", "one",
+        "our", "out", "day", "get", "has", "him", "his", "how", "man", "new", "now", "old", "see", "two",
+        "way", "who", "boy", "did", "its", "let", "put", "say", "she", "too", "use", "that", "with", "have",
+        "this", "will", "your", "from", "they", "know", "want", "been", "good", "much", "some", "time",
+        "very", "when", "come", "here", "just", "like", "long", "make", "many", "more", "only", "over",
+        "such", "take", "than", "them", "well", "were", "what", "into", "also", "then", "there", "these",
+        "would", "could", "should", "about", "which", "their", "other", "after", "where", "while", "being",
+        "because", "today", "yesterday", "really", "think", "thing", "things", "something", "maybe",
+        "still", "even", "back", "going", "doing", "does", "dont", "didnt", "cant", "ive", "im", "isnt",
+        "wasnt", "youre", "theyre", "thats", "whats", "lets", "got", "gonna", "yeah", "okay", "asked",
+        "answer", "tell", "said", "says",
+    )
+
+    /** Meaningful lowercase words from a piece of text. */
+    fun terms(s: String): List<String> =
+        s.lowercase(Locale.ROOT).replace("'", "").split(SPLIT)
+            .filter { it.length >= 3 && it !in STOP && !it.all(Char::isDigit) }
+
+    fun clip(s: String, n: Int): String = if (s.length <= n) s else s.take(n - 1).trimEnd() + "…"
+
+    fun ago(ts: Long): String {
+        if (ts <= 0) return "never"
+        val m = (System.currentTimeMillis() - ts) / 60_000
+        return when {
+            m < 1 -> "just now"
+            m < 60 -> "${m}m ago"
+            m < 60 * 24 -> "${m / 60}h ago"
+            else -> "${m / 1440}d ago"
+        }
+    }
+
+    fun stamp(ts: Long): String = SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(Date(ts))
+
+    fun pearson(xs: List<Double>, ys: List<Double>): Double {
+        val n = xs.size
+        if (n < 3 || n != ys.size) return 0.0
+        val mx = xs.average()
+        val my = ys.average()
+        var sxy = 0.0; var sxx = 0.0; var syy = 0.0
+        for (i in 0 until n) {
+            val dx = xs[i] - mx; val dy = ys[i] - my
+            sxy += dx * dy; sxx += dx * dx; syy += dy * dy
+        }
+        if (sxx == 0.0 || syy == 0.0) return 0.0
+        return sxy / sqrt(sxx * syy)
+    }
+}

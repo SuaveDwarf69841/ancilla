@@ -1,0 +1,34 @@
+// The shared seed library: message bus, genome, skills, governance protocol,
+// background ticking and the basic screen every seed uses.
+plugins {
+    id("com.android.library")
+    id("org.jetbrains.kotlin.android")
+}
+
+android {
+    namespace = "com.ancilla.seed"
+    compileSdk = 36
+
+    defaultConfig {
+        minSdk = 29
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
+dependencies {
+    api("androidx.core:core-ktx:1.13.1")
+    api("androidx.activity:activity-ktx:1.9.3")
+    api("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    api("androidx.work:work-runtime-ktx:2.9.1")
+    api("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+}

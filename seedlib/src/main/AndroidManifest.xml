@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+        The seed link. protectionLevel="signature" means ONLY apps signed with the
+        same key as the seeds can hold this permission, so no other app on the
+        phone can send messages to a seed or receive messages from one.
+    -->
+    <permission
+        android:name="com.ancilla.permission.SEED"
+        android:label="Ancilla seed link"
+        android:protectionLevel="signature" />
+
+    <uses-permission android:name="com.ancilla.permission.SEED" />
+
+    <!-- The seeds may only see each other. -->
+    <queries>
+        <package android:name="com.ancilla.core" />
+        <package android:name="com.ancilla.memory" />
+        <package android:name="com.ancilla.body" />
+        <package android:name="com.ancilla.mind" />
+        <package android:name="com.ancilla.knowledge" />
+    </queries>
+
+    <application>
+        <receiver
+            android:name="com.ancilla.seed.SeedReceiver"
+            android:exported="true"
+            android:permission="com.ancilla.permission.SEED">
+            <intent-filter>
+                <action android:name="com.ancilla.SEED_MESSAGE" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
