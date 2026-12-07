@@ -66,6 +66,65 @@ object Voice {
 
     fun budsName(ctx: Context): String? = buds(ctx)?.productName?.toString()
 
+    // ---- choosing the voice (all offline voices already on the phone)
+
+    data class VoiceOption(val name: String, val label: String, val male: Boolean?)
+
+    /** Google's offline English voices that are male, by their short code. */
+    private val GOOGLE_MALE = setOf("iol", "iom", "tpd", "gbb", "gbd", "rjs", "aub", "aud")
+    private val GOOGLE_FEMALE = setOf("iob", "iog", "sfg", "tpc", "tpf", "gba", "gbc", "gbg", "aua", "auc")
+
+    private fun guessMale(name: String): Boolean? {
+        val n = name.lowercase()
+        Regex("-x-([a-z]{3})-").find(n)?.groupValues?.get(1)?.let { code ->
+            if (code in GOOGLE_MALE) return true
+            if (code in GOOGLE_FEMALE) return false
+        }
+        if (Regex("smtm\\d").containsMatchIn(n) || n.contains("male") && !n.contains("female")) return true
+        if (Regex("smtf\\d").containsMatchIn(n) || n.contains("female")) return false
+        return null
+    }
+
+    private fun region(l: Locale): String = when (l.country.uppercase()) {
+        "AU" -> "Australian"; "GB" -> "British"; "US" -> "American"; "IN" -> "Indian"; "NG" -> "Nigerian"
+        "IE" -> "Irish"; "ZA" -> "South African"; "NZ" -> "New Zealand"; else -> l.displayCountry.ifBlank { "English" }
+    }
+
+    /** Offline English voices installed on the phone; male ones first. Calls back on the main thread. */
+    fun voices(ctx: Context, cb: (List<VoiceOption>) -> Unit) {
+        ensureTts(ctx) {
+            val all = try { tts?.voices?.toList() ?: emptyList() } catch (e: Exception) { emptyList() }
+            val usable = all.filter { v ->
+                v.locale.language == "en" && !v.isNetworkConnectionRequired &&
+                    !(v.features?.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) ?: false)
+            }
+            val opts = usable.map { v ->
+                val m = guessMale(v.name)
+                val code = Regex("-x-([a-z]{3})-").find(v.name.lowercase())?.groupValues?.get(1) ?: v.name.takeLast(6)
+                val who = when (m) { true -> "male"; false -> "female"; null -> "voice" }
+                VoiceOption(v.name, "${region(v.locale)} · $who · $code", m)
+            }.distinctBy { it.name }
+                .sortedWith(compareBy<VoiceOption>({ if (it.male == true) 0 else if (it.male == null) 1 else 2 }, { it.label }))
+            cb(opts)
+        }
+    }
+
+    fun chosen(ctx: Context): String? = store(ctx).get("voice:name")
+    fun choose(ctx: Context, name: String?) = if (name == null) store(ctx).delete("voice:name") else store(ctx).put("voice:name", name)
+    fun pitch(ctx: Context): Float = store(ctx).getDouble("voice:pitch", 1.0).toFloat()
+    fun setPitch(ctx: Context, p: Float) = store(ctx).putNum("voice:pitch", p.coerceIn(0.6f, 1.4f))
+    fun rate(ctx: Context): Float = store(ctx).getDouble("voice:rate", 1.0).toFloat()
+    fun setRate(ctx: Context, r: Float) = store(ctx).putNum("voice:rate", r.coerceIn(0.7f, 1.5f))
+
+    private fun applyChoice(ctx: Context) {
+        val t = tts ?: return
+        try {
+            chosen(ctx)?.let { name -> t.voices?.firstOrNull { it.name == name }?.let { t.voice = it } }
+            t.setPitch(pitch(ctx))
+            t.setSpeechRate(rate(ctx))
+        } catch (e: Exception) { }
+    }
+
     private fun ensureTts(ctx: Context, then: () -> Unit) {
         if (tts != null && ttsReady) { then(); return }
         if (tts == null) {
@@ -73,6 +132,7 @@ object Voice {
                 ttsReady = status == TextToSpeech.SUCCESS
                 if (ttsReady) {
                     tts?.language = Locale.getDefault()
+                    applyChoice(ctx)
                     main.post(then)
                 }
             }
@@ -91,6 +151,7 @@ object Voice {
         val device = buds(ctx) ?: run { done?.invoke(); return }
         onDone = done
         ensureTts(ctx) {
+            applyChoice(ctx)
             val file = File(ctx.cacheDir, "leaf-voice.wav")
             tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) {}

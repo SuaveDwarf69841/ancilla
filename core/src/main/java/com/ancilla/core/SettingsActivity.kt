@@ -108,6 +108,21 @@ class SettingsActivity : ComponentActivity() {
         col.button("Test Leaf's voice") {
             if (!Voice.sayIfBuds(this, "This is Leaf. You'll only ever hear me through your Buds.")) toast("Your Buds aren't connected, so Leaf stays silent.")
         }
+        col.button("Choose Leaf's voice") { pickVoice() }
+        col.row().apply {
+            rowButton("Deeper") { Voice.setPitch(this@SettingsActivity, Voice.pitch(this@SettingsActivity) - 0.1f); sample(); refreshVoice() }
+            rowButton("Normal pitch") { Voice.setPitch(this@SettingsActivity, 1f); sample(); refreshVoice() }
+            rowButton("Lighter") { Voice.setPitch(this@SettingsActivity, Voice.pitch(this@SettingsActivity) + 0.1f); sample(); refreshVoice() }
+        }
+        col.row().apply {
+            rowButton("Slower") { Voice.setRate(this@SettingsActivity, Voice.rate(this@SettingsActivity) - 0.1f); sample(); refreshVoice() }
+            rowButton("Normal speed") { Voice.setRate(this@SettingsActivity, 1f); sample(); refreshVoice() }
+            rowButton("Faster") { Voice.setRate(this@SettingsActivity, Voice.rate(this@SettingsActivity) + 0.1f); sample(); refreshVoice() }
+        }
+        col.text("Want more voices? Settings → General management → Text-to-speech → Preferred engine: Speech Services by Google → ⚙ → Install voice data → English (Australia, UK or US). Each has male voices that work offline.", 12f)
+        col.button("Open text-to-speech settings") {
+            try { startActivity(Intent("com.android.settings.TTS_SETTINGS")) } catch (e: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        }
         val anyHs = CheckBox(this).apply {
             text = "Also treat other Bluetooth headphones as my Buds"
             isChecked = Voice.anyHeadset(this@SettingsActivity)
@@ -271,7 +286,9 @@ class SettingsActivity : ComponentActivity() {
         val mic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         val buds = Voice.budsName(this)
         voiceView.text = (if (buds != null) "Buds connected: $buds. Leaf will speak only to them." else "Buds not connected: Leaf stays silent and answers in text.") +
-            "\nMicrophone: " + (if (mic) "allowed (only while you Talk, or while Leaf speaks to hear \"Leaf, stop\")" else "not allowed")
+            "\nMicrophone: " + (if (mic) "allowed (only while you Talk, or while Leaf speaks to hear \"Leaf, stop\")" else "not allowed") +
+            "\nVoice: " + (Voice.chosen(this) ?: "phone's default") +
+            String.format(" · pitch %.1f · speed %.1f", Voice.pitch(this), Voice.rate(this))
     }
 
     private fun showJournals() {
@@ -300,6 +317,26 @@ class SettingsActivity : ComponentActivity() {
                 val pw = e.text.toString()
                 if (pw.length < 8) toast("Use at least 8 characters.") else then(pw)
             }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun sample() {
+        if (!Voice.sayIfBuds(this, "This is how Leaf sounds now.")) toast("Connect your Buds to hear it. Leaf never speaks from the phone.")
+    }
+
+    private fun pickVoice() {
+        Voice.voices(this) { list ->
+            if (list.isEmpty()) { alert("No offline English voices are installed. Use \"Open text-to-speech settings\" to add some."); return@voices }
+            val labels = (listOf("Phone's default voice") + list.map { it.label }).toTypedArray()
+            val cur = Voice.chosen(this)
+            val checked = list.indexOfFirst { it.name == cur }.let { if (it < 0) 0 else it + 1 }
+            AlertDialog.Builder(this).setTitle("Leaf's voice")
+                .setSingleChoiceItems(labels, checked) { _, which ->
+                    Voice.choose(this, if (which == 0) null else list[which - 1].name)
+                    sample()
+                }
+                .setPositiveButton("Done") { _, _ -> refreshVoice() }
+                .show()
+        }
     }
 
     private fun alert(s: String) = AlertDialog.Builder(this).setMessage(s).setPositiveButton("OK", null).show()
