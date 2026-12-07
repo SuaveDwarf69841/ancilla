@@ -12,11 +12,13 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
+import com.ancilla.seed.Ai
 import com.ancilla.seed.Bus
 import com.ancilla.seed.Feedback
 import com.ancilla.seed.Msg
 import com.ancilla.seed.Proposals
 import com.ancilla.seed.SeedActivity
+import com.ancilla.seed.SeedRuntime
 import com.ancilla.seed.Seeds
 import com.ancilla.seed.Text
 import com.ancilla.seed.button
@@ -83,7 +85,12 @@ class MainActivity : SeedActivity() {
     private fun open(cls: Class<*>) = startActivity(Intent(this, cls))
     private fun openPart(cls: String) = startActivity(Intent().setClassName(this, cls))
 
+    private lateinit var setupBox: LinearLayout
+
     override fun buildDomain(col: LinearLayout) {
+        setupBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(setupBox, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            .apply { topMargin = (14 * resources.displayMetrics.density).toInt() })
         col.heading("Talk")
         modeView = col.text("", 13f)
         col.row().apply {
@@ -241,10 +248,42 @@ class MainActivity : SeedActivity() {
                     chat.joinToString("\n\n") { (_, role, t) -> (if (role == "user") "You: " else "Leaf: ") + t }
             }
             setMode(mode)
+            buildSetup()
             buildWaiting()
             buildJournal()
             seedsView.text = withContext(Dispatchers.IO) { seedsText() }
         }
+    }
+
+    /** First-run steps. Each one ticks itself off; the card disappears when all are done or hidden. */
+    private fun buildSetup() {
+        setupBox.removeAllViews()
+        setupBox.background = null; setupBox.setPadding(0, 0, 0, 0)
+        val st = core.store
+        if (st.get("setup:hidden") == "1") return
+        val steps = listOf(
+            Triple("Tap Start to wake the five parts", SeedRuntime.isStarted(this), null),
+            Triple("Load a thinking model", Ai.canThink(this), { open(SettingsActivity::class.java) }),
+            Triple("Load a meaning model (optional, better memory links)", Ai.canEmbed(this), { open(SettingsActivity::class.java) }),
+            Triple("Open Body and Mind once to allow health and usage data", st.get("setup:perms") == "1",
+                { st.put("setup:perms", "1"); openPart("com.ancilla.body.MainActivity") }),
+            Triple("Choose Leaf's voice for your Buds", Voice.chosen(this) != null, { open(SettingsActivity::class.java) }),
+            Triple("Add starter knowledge and study decks", st.get("setup:packs") == "1",
+                { st.put("setup:packs", "1"); openPart("com.ancilla.knowledge.MainActivity") }),
+        )
+        if (steps.all { it.second }) { setupBox.background = null; setupBox.setPadding(0, 0, 0, 0); return }
+        val pal = com.ancilla.seed.Look.p(this)
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        setupBox.background = com.ancilla.seed.Look.rounded(pal.surface, pad * 1.25f, pal.line, (resources.displayMetrics.density).toInt().coerceAtLeast(1))
+        setupBox.setPadding(pad, pad, pad, pad)
+        setupBox.heading("Getting started")
+        setupBox.text("${steps.count { it.second }} of ${steps.size} done.", 13f)
+        for ((label, done, go) in steps) {
+            if (done) setupBox.text("Done: $label", 13f)
+            else if (go == null) setupBox.text("Next: $label", 14f, true)
+            else setupBox.button(label) { go() }
+        }
+        setupBox.button("Hide this") { st.put("setup:hidden", "1"); buildSetup() }
     }
 
     private fun buildWaiting() {
