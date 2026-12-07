@@ -2,8 +2,8 @@ package com.ancilla.mind
 
 import android.content.ContentValues
 import android.content.Context
-import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteOpenHelper
+import net.zetetic.database.sqlcipher.SQLiteDatabase
+import com.ancilla.seed.SecureDb
 import com.ancilla.seed.Bus
 import com.ancilla.seed.Gene
 import com.ancilla.seed.Metrics
@@ -20,7 +20,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.abs
 
-class MindDb(ctx: Context) : SQLiteOpenHelper(ctx, "mind.db", null, 1) {
+class MindDb(ctx: Context) : SecureDb(ctx, "mind.db", 1) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, date TEXT NOT NULL, text TEXT NOT NULL)")
         db.execSQL("CREATE TABLE mood (date TEXT PRIMARY KEY, score INTEGER NOT NULL, word TEXT, ts INTEGER NOT NULL)")
@@ -266,7 +266,7 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
 
         // 2. Any metric without a rule yet → Mind grows a rule for it.
         val withRule = skills.list("rule", activeOnly = false).map { it.spec.optString("a") }.toSet()
-        val keys = db.readableDatabase.rawQuery("SELECT DISTINCT key FROM metrics", null).use { c ->
+        val keys = db.readableDatabase.rawQuery("SELECT DISTINCT key FROM metrics", arrayOf<String>()).use { c ->
             val o = ArrayList<String>()
             while (c.moveToNext()) o.add(c.getString(0))
             o

@@ -2,15 +2,14 @@ package com.ancilla.seed
 
 import android.content.ContentValues
 import android.content.Context
-import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteOpenHelper
+import net.zetetic.database.sqlcipher.SQLiteDatabase
 import org.json.JSONObject
 
 /**
  * Each part's own private store: settings (kv), genome history, skills and journal.
  * Lives in the app's private storage, excluded from every kind of backup.
  */
-class SeedStore private constructor(ctx: Context, file: String) : SQLiteOpenHelper(ctx, file, null, 1) {
+class SeedStore private constructor(ctx: Context, file: String) : SecureDb(ctx, file, 1) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT)")
@@ -78,7 +77,7 @@ class SeedStore private constructor(ctx: Context, file: String) : SQLiteOpenHelp
 
     // ---- genome ----
     fun latestGenome(): Pair<Int, JSONObject>? =
-        readableDatabase.rawQuery("SELECT version, json FROM genome ORDER BY version DESC LIMIT 1", null).use { c ->
+        readableDatabase.rawQuery("SELECT version, json FROM genome ORDER BY version DESC LIMIT 1", arrayOf<String>()).use { c ->
             if (c.moveToFirst()) c.getInt(0) to JSONObject(c.getString(1)) else null
         }
 
@@ -97,7 +96,7 @@ class SeedStore private constructor(ctx: Context, file: String) : SQLiteOpenHelp
     }
 
     fun clearGenome() {
-        writableDatabase.delete("genome", null, null)
+        writableDatabase.delete("genome", null, arrayOf<String>())
     }
 
     companion object {

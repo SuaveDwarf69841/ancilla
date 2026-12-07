@@ -1,8 +1,8 @@
 package com.ancilla.memory
 
 import android.content.Context
-import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteOpenHelper
+import net.zetetic.database.sqlcipher.SQLiteDatabase
+import com.ancilla.seed.SecureDb
 
 /**
  * The memory graph.
@@ -11,7 +11,7 @@ import android.database.sqlite.SQLiteOpenHelper
  *  edges:   weighted links between nodes (stored once, with a < b)
  *  archive: the full original text of compressed nodes, so nothing is ever truly lost
  */
-class MemoryDb(ctx: Context) : SQLiteOpenHelper(ctx, "memory.db", null, 1) {
+class MemoryDb(ctx: Context) : SecureDb(ctx, "memory.db", 1) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE nodes (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, text TEXT NOT NULL, " +

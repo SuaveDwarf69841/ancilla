@@ -9,8 +9,8 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteOpenHelper
+import net.zetetic.database.sqlcipher.SQLiteDatabase
+import com.ancilla.seed.SecureDb
 import android.os.Build
 import com.ancilla.seed.Bus
 import com.ancilla.seed.Gene
@@ -24,7 +24,7 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import java.time.LocalDate
 
-class CoreDb(ctx: Context) : SQLiteOpenHelper(ctx, "core.db", null, 1) {
+class CoreDb(ctx: Context) : SecureDb(ctx, "core.db", 1) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE insights (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, source TEXT NOT NULL, text TEXT NOT NULL)")
         db.execSQL("CREATE TABLE chat (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL)")

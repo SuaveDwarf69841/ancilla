@@ -2,7 +2,7 @@ package com.ancilla.memory
 
 import android.content.ContentValues
 import android.content.Context
-import android.database.sqlite.SQLiteDatabase
+import net.zetetic.database.sqlcipher.SQLiteDatabase
 import com.ancilla.seed.Gene
 import com.ancilla.seed.Msg
 import com.ancilla.seed.Proposals
@@ -331,7 +331,7 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
         if (genome.values().values.any { it.isNaN() }) return false
         if (g("coldDays") <= g("warmDays")) return false
         val probe = db.readableDatabase.rawQuery(
-            "SELECT text FROM nodes WHERE tier = 0 ORDER BY id DESC LIMIT 1", null
+            "SELECT text FROM nodes WHERE tier = 0 ORDER BY id DESC LIMIT 1", arrayOf<String>()
         ).use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: return true
         if (Text.terms(probe).isEmpty()) return true
         return query(probe, 5, dryRun = true).isNotEmpty()

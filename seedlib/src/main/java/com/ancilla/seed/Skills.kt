@@ -1,7 +1,7 @@
 package com.ancilla.seed
 
 import android.content.ContentValues
-import android.database.sqlite.SQLiteDatabase
+import net.zetetic.database.sqlcipher.SQLiteDatabase
 import org.json.JSONObject
 
 /**
@@ -86,11 +86,11 @@ class Skills(private val store: SeedStore) {
     }
 
     fun clearLearned() {
-        store.writableDatabase.delete("skills", "builtin = 0", null)
+        store.writableDatabase.delete("skills", "builtin = 0", arrayOf<String>())
     }
 
     fun count(): Int =
-        store.readableDatabase.rawQuery("SELECT COUNT(*) FROM skills WHERE active = 1", null).use { c ->
+        store.readableDatabase.rawQuery("SELECT COUNT(*) FROM skills WHERE active = 1", arrayOf<String>()).use { c ->
             if (c.moveToFirst()) c.getInt(0) else 0
         }
 }

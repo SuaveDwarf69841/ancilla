@@ -2,8 +2,8 @@ package com.ancilla.body
 
 import android.content.ContentValues
 import android.content.Context
-import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteOpenHelper
+import net.zetetic.database.sqlcipher.SQLiteDatabase
+import com.ancilla.seed.SecureDb
 import androidx.health.connect.client.HealthConnectClient
 import com.ancilla.seed.Bus
 import com.ancilla.seed.Gene
@@ -19,7 +19,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.sqrt
 
-class BodyDb(ctx: Context) : SQLiteOpenHelper(ctx, "body.db", null, 1) {
+class BodyDb(ctx: Context) : SecureDb(ctx, "body.db", 1) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE days (date TEXT NOT NULL, key TEXT NOT NULL, value REAL NOT NULL, PRIMARY KEY (date, key))")
     }

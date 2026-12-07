@@ -35,7 +35,9 @@ jobs:
           fi
           # Pasting into GitHub can add spaces or line breaks, so strip those first.
           if ! printf '%s' "$SEED_KEYSTORE_BASE64" | tr -d ' \r\n\t' | base64 -d > "$RUNNER_TEMP/seed.keystore" 2>/dev/null; then
-            echo "::error::SEED_KEYSTORE_BASE64 isn't valid. Paste the whole text of seed.keystore.base64.txt again (see SIGNING.md)."
+            CLEAN=$(printf '%s' "$SEED_KEYSTORE_BASE64" | tr -d ' \r\n\t')
+            BAD=$(printf '%s' "$CLEAN" | tr -d 'A-Za-z0-9+/=' | wc -c)
+            echo "::error::SEED_KEYSTORE_BASE64 isn't valid (it is ${#CLEAN} characters long, expected 4528, with $BAD characters that don't belong). Paste the whole text of seed.keystore.base64.txt again (see SIGNING.md)."
             exit 1
           fi
           if ! keytool -list -keystore "$RUNNER_TEMP/seed.keystore" -storepass "$SEED_STORE_PASSWORD" >/dev/null 2>&1; then

@@ -31,4 +31,7 @@ dependencies {
     api("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     api("androidx.work:work-runtime-ktx:2.9.1")
     api("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    // Encrypted databases (SQLCipher): everything Leaf stores is scrambled on disk.
+    api("net.zetetic:sqlcipher-android:4.21.0")
+    api("androidx.sqlite:sqlite:2.7.0")
 }

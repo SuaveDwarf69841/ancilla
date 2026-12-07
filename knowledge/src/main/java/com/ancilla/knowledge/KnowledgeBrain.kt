@@ -2,8 +2,8 @@ package com.ancilla.knowledge
 
 import android.content.ContentValues
 import android.content.Context
-import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteOpenHelper
+import net.zetetic.database.sqlcipher.SQLiteDatabase
+import com.ancilla.seed.SecureDb
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.ancilla.seed.Bus
@@ -18,7 +18,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.sqrt
 
-class KnowledgeDb(ctx: Context) : SQLiteOpenHelper(ctx, "knowledge.db", null, 1) {
+class KnowledgeDb(ctx: Context) : SecureDb(ctx, "knowledge.db", 1) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE docs (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, added INTEGER NOT NULL, chars INTEGER NOT NULL)")
         db.execSQL("CREATE VIRTUAL TABLE chunks USING fts4(doc_id, title, body)")
@@ -156,8 +156,8 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
         return found.sortedByDescending { it.score }.take(k.coerceIn(1, 10))
     }
 
-    fun docCount(): Long = db.readableDatabase.rawQuery("SELECT COUNT(*) FROM docs", null).use { c -> if (c.moveToFirst()) c.getLong(0) else 0 }
-    fun chunkCount(): Long = db.readableDatabase.rawQuery("SELECT COUNT(*) FROM chunks", null).use { c -> if (c.moveToFirst()) c.getLong(0) else 0 }
+    fun docCount(): Long = db.readableDatabase.rawQuery("SELECT COUNT(*) FROM docs", arrayOf<String>()).use { c -> if (c.moveToFirst()) c.getLong(0) else 0 }
+    fun chunkCount(): Long = db.readableDatabase.rawQuery("SELECT COUNT(*) FROM chunks", arrayOf<String>()).use { c -> if (c.moveToFirst()) c.getLong(0) else 0 }
 
     fun recentDocs(n: Int): List<String> =
         db.readableDatabase.rawQuery("SELECT title FROM docs ORDER BY id DESC LIMIT ?", arrayOf(n.toString())).use { c ->
@@ -172,7 +172,7 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
         val today = java.time.LocalDate.now().toString()
         if (store.get("watchDate") == today) return
         store.put("watchDate", today)
-        val sent = db.readableDatabase.rawQuery("SELECT chunk FROM sent", null).use { c ->
+        val sent = db.readableDatabase.rawQuery("SELECT chunk FROM sent", arrayOf<String>()).use { c ->
             val s = HashSet<Long>()
             while (c.moveToNext()) s.add(c.getLong(0))
             s
@@ -199,7 +199,7 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
     }
 
     override fun selfTest(): Boolean {
-        val probe = db.readableDatabase.rawQuery("SELECT body FROM chunks LIMIT 1", null).use { c ->
+        val probe = db.readableDatabase.rawQuery("SELECT body FROM chunks LIMIT 1", arrayOf<String>()).use { c ->
             if (c.moveToFirst()) c.getString(0) else null
         } ?: return true
         if (Text.terms(probe).isEmpty()) return true
