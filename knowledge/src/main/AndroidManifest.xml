@@ -8,5 +8,10 @@
             android:exported="false"
             android:label="Knowledge"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".LearnActivity"
+            android:exported="false"
+            android:label="Leaf · Learn"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>

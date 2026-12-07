@@ -20,7 +20,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.abs
 
-class MindDb(ctx: Context) : SecureDb(ctx, "mind.db", 1) {
+class MindDb(ctx: Context) : SecureDb(ctx, "mind.db", 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, date TEXT NOT NULL, text TEXT NOT NULL)")
         db.execSQL("CREATE TABLE mood (date TEXT PRIMARY KEY, score INTEGER NOT NULL, word TEXT, ts INTEGER NOT NULL)")
@@ -28,8 +28,15 @@ class MindDb(ctx: Context) : SecureDb(ctx, "mind.db", 1) {
         db.execSQL("CREATE TABLE places (ts INTEGER NOT NULL, date TEXT NOT NULL, hour INTEGER NOT NULL, cell TEXT NOT NULL)")
         db.execSQL("CREATE INDEX idx_places_date ON places(date)")
         db.execSQL("CREATE TABLE insights (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, rule TEXT NOT NULL, text TEXT NOT NULL)")
+        v2(db)
     }
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) v2(db)
+    }
+    private fun v2(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE focus (id INTEGER PRIMARY KEY, start INTEGER NOT NULL, minutes INTEGER NOT NULL, topic TEXT NOT NULL DEFAULT '', " +
+            "done INTEGER NOT NULL DEFAULT 0, actual INTEGER NOT NULL DEFAULT 0)")
+    }
 }
 
 /**
@@ -44,9 +51,10 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
     override val genes = listOf(
         Gene("minR", 0.4, 0.25, 0.8),         // how strong a relationship must be to mention it
         Gene("windowDays", 30.0, 14.0, 90.0), // how far back to look for relationships
+        Gene("scrollMinutes", 25.0, 15.0, 60.0), // unbroken social scrolling before a gentle interruption
     )
 
-    private val db = MindDb(ctx)
+    internal val db = MindDb(ctx)
     private val zone: ZoneId get() = ZoneId.systemDefault()
 
     companion object {
@@ -74,7 +82,12 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
     // ------------------------------------------------------------------ messages
 
     override suspend fun handle(msg: SeedMessage): JSONObject? {
+        when (msg.type) {
+            Msg.ACT -> return act(msg.payload.optString("tool"), msg.payload.optJSONObject("args") ?: JSONObject())
+            Msg.BRIEF -> return JSONObject().put("lines", org.json.JSONArray(briefLines(msg.payload.optString("kind"))))
+        }
         if (msg.type != Msg.METRIC) return null
+        if (msg.payload.has("app")) { onAppData(msg.payload); return SeedRuntime.ok() }
         val days = msg.payload.optJSONArray("days") ?: return null
         for (i in 0 until days.length()) {
             val d = days.optJSONObject(i) ?: continue
@@ -145,6 +158,8 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
         derive(nowDate)
         derive(nowDate.minusDays(1))
         db.writableDatabase.delete("places", "ts < ?", arrayOf((now - 120L * 86_400_000L).toString()))
+
+        try { Habits.checkDoomscroll(this) } catch (e: Exception) { }
 
         if (store.get("rulesDate") != nowDate.toString()) {
             store.put("rulesDate", nowDate.toString())
@@ -229,6 +244,80 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
         if (tried.isEmpty()) return 0.5
         return tried.count { it.useful > 0 }.toDouble() / tried.size
     }
+
+    override fun detail(): JSONObject = JSONObject()
+        .put("wake", store.get("wake") ?: "")
+        .put("focusToday", Focus.minutesOn(ctx, LocalDate.now(zone)))
+
+    override suspend fun overnight() {
+        Habits.learnWakeTime(ctx)?.let {
+            val t = String.format("%02d:%02d", it.hour, it.minute)
+            if (store.get("wake") != t) journal("Your mornings usually start around $t.")
+            store.put("wake", t)
+        }
+    }
+
+    private fun act(tool: String, a: JSONObject): JSONObject? = when (tool) {
+        "log_mood" -> {
+            val score = a.optInt("score", 0)
+            if (score !in 1..5) JSONObject().put("message", "Mood needs a score from 1 to 5.")
+            else { logMood(score, a.optString("word")); JSONObject().put("message", "Logged mood $score/5.") }
+        }
+        "start_focus" -> JSONObject().put("message", Focus.start(ctx, a.optInt("minutes", 25), a.optString("topic")))
+        else -> null
+    }
+
+    private fun briefLines(kind: String): List<String> {
+        val out = ArrayList<String>()
+        val today = LocalDate.now(zone)
+        when (kind) {
+            "morning" -> {
+                metric("mood", today.minusDays(1))?.let { out.add("Yesterday's mood: ${it.toInt()}/5.") }
+                metric("screen_min", today.minusDays(1))?.let { out.add("Screen time yesterday: ${Metrics.fmt("screen_min", it)}.") }
+            }
+            "evening" -> {
+                val f = Focus.minutesOn(ctx, today)
+                if (f > 0) out.add("Focused for $f minutes today.")
+                Senses.usage(ctx, today)?.let { (screen, social) ->
+                    out.add("Screen ${screen.toInt()} min today, ${social.toInt()} of it social.")
+                }
+                if (todayMood() == null) out.add("No mood logged today.")
+            }
+            "review" -> {
+                var f = 0
+                for (i in 0..6) f += Focus.minutesOn(ctx, today.minusDays(i.toLong()))
+                out.add("Focus this week: $f minutes.")
+                recentInsights(1).firstOrNull()?.let { out.add("Pattern: ${it.second}") }
+            }
+        }
+        return out
+    }
+
+    /** Numbers your apps share (Daily Log's mood, habits, journal counts) join Mind's timeline. */
+    private fun onAppData(p: JSONObject) {
+        val app = p.optString("app")
+        val data = p.optJSONObject("data") ?: return
+        val today = LocalDate.now(zone).toString()
+        for (k in data.keys()) {
+            val v = data.opt(k)
+            if (v is Number) {
+                val key = "${app}_$k".lowercase().replace(Regex("[^a-z_]"), "_").take(30)
+                if (KEY.matches(key)) putMetric(today, key, v.toDouble())
+            }
+        }
+    }
+
+    fun playbookLine(topic: String): String? =
+        com.ancilla.seed.Playbook.lines(this)
+            .firstOrNull { it.lowercase().startsWith("$topic:") }?.substringAfter(':')?.trim()?.takeIf { it.isNotBlank() }
+
+    override fun starterPlaybook() = listOf(
+        "interrupt: You've been scrolling for about {min} minutes. Still choosing this, or drifting?",
+        "Point at patterns, never diagnose. Say 'tends to', not 'causes'.",
+        "Back off when a nudge is ignored twice in a row.",
+        "Suggest a focus block when they say they're stuck or putting something off.",
+        "Notice good days as well as bad ones.",
+    )
 
     override fun summary(): String {
         val sb = StringBuilder()

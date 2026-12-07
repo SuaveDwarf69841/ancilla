@@ -35,6 +35,9 @@ class MainActivity : SeedActivity() {
     }
 
     override fun buildDomain(col: LinearLayout) {
+        col.button("📚  Learn: review cards, paths, teach-back, projects") {
+            startActivity(android.content.Intent(this, LearnActivity::class.java))
+        }
         col.heading("Add to the library")
         col.text(
             "Import .txt, .md or .html files. To add a Wikipedia article or web page, open it in your browser, " +

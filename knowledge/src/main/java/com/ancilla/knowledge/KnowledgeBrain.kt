@@ -18,13 +18,28 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.sqrt
 
-class KnowledgeDb(ctx: Context) : SecureDb(ctx, "knowledge.db", 1) {
+class KnowledgeDb(ctx: Context) : SecureDb(ctx, "knowledge.db", 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE docs (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, added INTEGER NOT NULL, chars INTEGER NOT NULL)")
         db.execSQL("CREATE VIRTUAL TABLE chunks USING fts4(doc_id, title, body)")
         db.execSQL("CREATE TABLE sent (chunk INTEGER PRIMARY KEY)")
+        v2(db)
     }
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) v2(db)
+    }
+    private fun v2(db: SQLiteDatabase) {
+        // Tutor: review cards scheduled with FSRS.
+        db.execSQL("CREATE TABLE cards (id INTEGER PRIMARY KEY AUTOINCREMENT, front TEXT NOT NULL, back TEXT NOT NULL, topic TEXT NOT NULL DEFAULT '', " +
+            "created INTEGER NOT NULL, due INTEGER NOT NULL, stability REAL NOT NULL DEFAULT 0, difficulty REAL NOT NULL DEFAULT 0, " +
+            "reps INTEGER NOT NULL DEFAULT 0, lapses INTEGER NOT NULL DEFAULT 0, last INTEGER NOT NULL DEFAULT 0)")
+        db.execSQL("CREATE TABLE reviews (ts INTEGER NOT NULL, card INTEGER NOT NULL, grade INTEGER NOT NULL)")
+        // Learning paths: an ordered set of steps toward something you want to understand.
+        db.execSQL("CREATE TABLE paths (id INTEGER PRIMARY KEY AUTOINCREMENT, topic TEXT NOT NULL, steps TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL)")
+        // Hobby projects: what you're making, where it's at, and the next step.
+        db.execSQL("CREATE TABLE projects (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active', " +
+            "next_step TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', updated INTEGER NOT NULL)")
+    }
 }
 
 /**
@@ -41,7 +56,8 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
         Gene("digestPerTopic", 2.0, 1.0, 5.0),
     )
 
-    private val db = KnowledgeDb(ctx)
+    internal val db = KnowledgeDb(ctx)
+    val tutor by lazy { Tutor(this) }
 
     data class Passage(val rowid: Long, val title: String, val text: String, val score: Double)
 
@@ -55,6 +71,19 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
     // ------------------------------------------------------------------ messages
 
     override suspend fun handle(msg: SeedMessage): JSONObject? {
+        when (msg.type) {
+            Msg.ACT -> {
+                val a = msg.payload.optJSONObject("args") ?: JSONObject()
+                if (msg.payload.optString("tool") != "add_card") return null
+                val front = a.optString("front").trim()
+                val back = a.optString("back").trim()
+                if (front.isBlank() || back.isBlank()) return JSONObject().put("message", "A card needs a question and an answer.")
+                tutor.add(front, back, a.optString("topic"))
+                return JSONObject().put("message", "Added a review card: \"${Text.clip(front, 60)}\". It will come up tomorrow.")
+            }
+            Msg.BRIEF -> return JSONObject().put("lines", org.json.JSONArray(briefLines(msg.payload.optString("kind"))))
+            Msg.METRIC -> { onAppData(msg.payload); return null }
+        }
         if (msg.type != Msg.QUERY) return null
         val hits = search(msg.payload.optString("text"), msg.payload.optInt("k", 3))
         store.ema("hitRate", if (hits.isEmpty()) 0.0 else 1.0)
@@ -169,6 +198,8 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
     // ------------------------------------------------------------------ ticking
 
     override suspend fun tick() {
+        tutor.nudgeIfDue()
+        Projects.checkStale(this)
         val today = java.time.LocalDate.now().toString()
         if (store.get("watchDate") == today) return
         store.put("watchDate", today)
@@ -229,4 +260,51 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
         }
         return out
     }
+
+    // ------------------------------------------------------------------ briefings, apps, playbook
+
+    private fun briefLines(kind: String): List<String> {
+        val out = ArrayList<String>()
+        val due = tutor.dueCount()
+        when (kind) {
+            "morning" -> {
+                if (due > 0) out.add("$due review card${if (due == 1) "" else "s"} ready (about ${tutor.minutesFor(due)} min).")
+                Projects.active(this).firstOrNull { it.next.isNotBlank() }?.let { out.add("Next on ${it.name}: ${it.next}") }
+                Paths.current(this)?.let { (topic, step) -> out.add("Learning $topic, next step: $step") }
+            }
+            "evening" -> {
+                val n = tutor.reviewedToday()
+                if (n > 0) out.add("You reviewed $n card${if (n == 1) "" else "s"} today.")
+            }
+            "review" -> {
+                out.add("Cards reviewed this week: ${tutor.reviewedSince(System.currentTimeMillis() - 7L * 86_400_000L)}; retention ${tutor.retentionText()}.")
+                val a = Projects.active(this)
+                if (a.isNotEmpty()) out.add("Projects on the go: " + a.joinToString(", ") { it.name } + ".")
+            }
+        }
+        return out
+    }
+
+    /** Rock & Gem Guide finds arrive here: each new find becomes a card, so you learn your own collection. */
+    private fun onAppData(p: JSONObject) {
+        if (p.optString("app") != "rockgem") return
+        val finds = p.optJSONObject("data")?.optJSONArray("recent_finds") ?: return
+        for (i in 0 until finds.length()) {
+            val f = finds.optJSONObject(i) ?: continue
+            val name = f.optString("name").trim()
+            val key = "find:" + f.optString("id", name)
+            if (name.isBlank() || store.get(key) != null) continue
+            store.put(key, "1")
+            val clues = listOf("hardness", "lustre", "streak", "colour", "where").mapNotNull { k -> f.optString(k).takeIf { it.isNotBlank() }?.let { "$k: $it" } }
+            if (clues.isNotEmpty()) tutor.add("Which of your finds: ${clues.joinToString(", ")}?", name, "rocks")
+        }
+    }
+
+    override fun starterPlaybook() = listOf(
+        "Teach hint-first: give the smallest useful hint, then a bigger one, then the answer only if asked.",
+        "Keep review sessions short; ten cards a day beats fifty once a week.",
+        "Tie new ideas to something they already know or own (their tools, their finds, their work).",
+        "Suggest a teach-back when a topic has been studied three times.",
+        "Projects need one concrete next step, small enough to start in ten minutes.",
+    )
 }

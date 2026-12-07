@@ -19,11 +19,17 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.sqrt
 
-class BodyDb(ctx: Context) : SecureDb(ctx, "body.db", 1) {
+class BodyDb(ctx: Context) : SecureDb(ctx, "body.db", 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE days (date TEXT NOT NULL, key TEXT NOT NULL, value REAL NOT NULL, PRIMARY KEY (date, key))")
+        v2(db)
     }
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) v2(db)
+    }
+    private fun v2(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE log (ts INTEGER NOT NULL, date TEXT NOT NULL, kind TEXT NOT NULL, amount REAL NOT NULL, note TEXT NOT NULL DEFAULT '')")
+    }
 }
 
 /**
@@ -37,9 +43,119 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
     override val genes = listOf(
         Gene("lookbackDays", 7.0, 3.0, 30.0),
         Gene("alertK", 1.5, 1.0, 3.0), // how many standard deviations from your normal counts as unusual
+        Gene("windDownMin", 45.0, 20.0, 90.0), // how long before bed the wind-down nudge comes
     )
 
     private val db = BodyDb(ctx)
+    val coach by lazy { Coach(this) }
+    internal fun dbw() = db.writableDatabase
+    internal fun dbr() = db.readableDatabase
+
+    fun historyOf(key: String, from: LocalDate, to: LocalDate) = history(key, from, to)
+
+    /** Your sleep need: what you set, else 7.5 h. */
+    fun sleepNeed(): Double = store.getDouble("sleepNeed", 7.5)
+
+    fun recentWorkoutMinutes(days: Int): Int {
+        val today = LocalDate.now()
+        var m = 0.0
+        for (i in 0 until days) {
+            val d = today.minusDays(i.toLong())
+            m += maxOf(day(d.toString())["exercise_min"] ?: 0.0, Logs.total(this, "workout", d))
+        }
+        return m.toInt()
+    }
+
+    fun playbookLine(topic: String): String? =
+        com.ancilla.seed.Playbook.lines(this).firstOrNull { it.lowercase().startsWith("$topic:") }
+            ?.substringAfter(':')?.trim()?.takeIf { it.isNotBlank() }
+
+    override fun starterPlaybook() = listOf(
+        "hard: A good day to push: intervals, a heavy lift, or a long session.",
+        "normal: A normal session. Train as planned and keep an eye on how it feels.",
+        "easy: Keep it easy today: a walk, mobility, or light technique work.",
+        "rest: Rest day. Sleep and food will do more for you than training today.",
+        "winddown: Bed at {bed}. Time to start winding down: screens dimmer, lights lower.",
+        "After a night under 6 hours, never suggest a hard session.",
+        "Compare with their own normal, never with population averages.",
+    )
+
+    override suspend fun handle(msg: com.ancilla.seed.SeedMessage): JSONObject? {
+        val p = msg.payload
+        return when (msg.type) {
+            Msg.ACT -> {
+                val a = p.optJSONObject("args") ?: JSONObject()
+                when (p.optString("tool")) {
+                    "log_water" -> {
+                        val g = a.optDouble("glasses", 1.0).takeIf { !it.isNaN() && it > 0 && it <= 20 } ?: 1.0
+                        Logs.add(this, "water", g, "")
+                        val t = Logs.total(this, "water", LocalDate.now())
+                        JSONObject().put("message", "Logged ${fmtNum(g)} glass${if (g == 1.0) "" else "es"} of water (${fmtNum(t)} today).")
+                    }
+                    "log_workout" -> {
+                        val m = a.optDouble("minutes", 0.0).takeIf { !it.isNaN() && it > 0 && it <= 600 }
+                            ?: return JSONObject().put("message", "How many minutes was it?")
+                        val kind = a.optString("kind").ifBlank { "workout" }
+                        Logs.add(this, "workout", m, (kind + " " + a.optString("note")).trim())
+                        Bus.send(ctx, Seeds.MEMORY, Msg.STORE, JSONObject().put("kind", "body")
+                            .put("text", "Workout: ${fmtNum(m)} min $kind. ${a.optString("note")}".trim()).put("importance", 0.3))
+                        JSONObject().put("message", "Logged ${fmtNum(m)} minutes of $kind.")
+                    }
+                    else -> null
+                }
+            }
+            Msg.BRIEF -> JSONObject().put("lines", JSONArray(briefLines(p.optString("kind"))))
+            Msg.METRIC -> { onAppData(p); null }
+            else -> null
+        }
+    }
+
+    private fun fmtNum(d: Double) = if (d == d.toLong().toDouble()) d.toLong().toString() else String.format("%.1f", d)
+
+    private fun briefLines(kind: String): List<String> {
+        val out = ArrayList<String>()
+        val today = LocalDate.now()
+        when (kind) {
+            "morning" -> {
+                day(today.toString())["sleep_h"]?.let { out.add("Slept ${Metrics.fmt("sleep_h", it)}.") }
+                coach.readiness()?.let { out.add("Readiness ${it.score}/100 (${it.why}). ${it.plan}") }
+            }
+            "evening" -> {
+                day(today.toString())["steps"]?.let { out.add("Steps today: ${Metrics.fmt("steps", it)}.") }
+                val w = Logs.total(this, "water", today)
+                if (w > 0) out.add("Water: ${fmtNum(w)} glasses.")
+                out.add("Bed tonight: ${coach.bedtime()} (wind-down ${coach.windDownMinutes()} min before).")
+            }
+            "review" -> {
+                val nights = (0..6).mapNotNull { day(today.minusDays(it.toLong()).toString())["sleep_h"] }
+                if (nights.isNotEmpty()) out.add(String.format("Sleep this week: %.1f h average over %d nights.", nights.average(), nights.size))
+                out.add("Training this week: ${recentWorkoutMinutes(7)} minutes.")
+            }
+        }
+        return out
+    }
+
+    /** Nightwise shares last night and tonight's plan; Daily Log shares water and workouts. */
+    private fun onAppData(p: JSONObject) {
+        val data = p.optJSONObject("data") ?: return
+        val today = LocalDate.now().toString()
+        when (p.optString("app")) {
+            "nightwise" -> {
+                data.optString("tonight_bedtime").takeIf { Regex("^\\d{1,2}:\\d{2}$").matches(it) }?.let {
+                    store.put("app:bedtime", it.padStart(5, '0')); store.put("app:bedtimeDate", today)
+                }
+                data.optDouble("sleep_need_h").takeIf { !it.isNaN() && it in 5.0..11.0 }?.let { store.putNum("sleepNeed", it) }
+                data.optDouble("last_sleep_h").takeIf { !it.isNaN() && it in 0.0..16.0 }?.let {
+                    if (day(today)["sleep_h"] == null) save(today, mapOf("sleep_h" to it))
+                }
+            }
+            "dailylog" -> {
+                for (k in listOf("water_glasses", "workout_min", "weight_kg")) {
+                    data.optDouble(k).takeIf { !it.isNaN() }?.let { save(today, mapOf("dl_$k" to it)) }
+                }
+            }
+        }
+    }
 
     companion object {
         val METRICS = listOf("sleep_h", "steps", "hr_avg", "rhr", "kcal", "protein_g", "exercise_min")
@@ -126,8 +242,13 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
     // ------------------------------------------------------------------ ticking
 
     override suspend fun tick() {
-        sync()
+        if (com.ancilla.seed.Policy.allowed(ctx, Seeds.BODY, com.ancilla.seed.Policy.HEALTH)) {
+            sync()
+            com.ancilla.seed.Seen.log(ctx, Seeds.BODY, "Health Connect", "read sleep, steps and heart rate")
+        }
         evaluateAlerts()
+        coach.awardRest()
+        coach.tick()
     }
 
     private fun evaluateAlerts() {
@@ -189,6 +310,7 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
 
     override fun detail(): JSONObject = JSONObject()
         .put("today", JSONObject(day(LocalDate.now().toString())))
+        .put("bedtime", coach.bedtime().toString())
         .put("lastSync", store.getLong("lastSync"))
 
     // ------------------------------------------------------------------ growth

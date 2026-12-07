@@ -60,6 +60,9 @@ object Policy {
         Seeds.CORE to setOf(MICROPHONE, CAMERA, YOUR_APPS),
     )
 
+    /** Leaf-wide settings (in Core's encrypted store). */
+    fun store(ctx: Context): SeedStore = s(ctx)
+
     fun allowed(ctx: Context, part: String, source: String): Boolean {
         val v = s(ctx).get("allow:$part:$source") ?: return source in (DEFAULTS[part] ?: emptySet())
         return v == "1"

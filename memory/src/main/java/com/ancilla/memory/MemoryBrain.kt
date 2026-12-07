@@ -77,6 +77,12 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
                 val hits = query(p.optString("text"), p.optInt("k", 6))
                 JSONObject().put("results", JSONArray(hits.map { it.toJson() }))
             }
+            Msg.ACT -> if (p.optString("tool") == "remember") {
+                val t = p.optJSONObject("args")?.optString("text")?.trim().orEmpty()
+                if (t.isBlank()) JSONObject().put("message", "What should I remember?")
+                else { remember("note", t, 0.8, "You"); JSONObject().put("message", "I'll remember that.") }
+            } else null
+            Msg.BRIEF -> JSONObject().put("lines", JSONArray(briefLines(p.optString("kind"))))
             else -> null
         }
     }
@@ -432,6 +438,37 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
         if (Text.terms(word) != listOf(word) || word.length > 30) return "guard word must be one meaningful lowercase word"
         return null
     }
+
+    /** One year ago today, and the most important thing from last week, for the briefings. */
+    private fun briefLines(kind: String): List<String> {
+        val out = ArrayList<String>()
+        val zone = java.time.ZoneId.systemDefault()
+        when (kind) {
+            "morning" -> {
+                val d = java.time.LocalDate.now(zone).minusYears(1)
+                val from = d.atStartOfDay(zone).toInstant().toEpochMilli()
+                val to = d.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+                db.readableDatabase.rawQuery(
+                    "SELECT text FROM nodes WHERE created >= ? AND created < ? AND kind IN ('note','journal','insight') ORDER BY importance DESC LIMIT 1",
+                    arrayOf(from.toString(), to.toString())
+                ).use { c -> if (c.moveToFirst()) out.add("A year ago today: " + com.ancilla.seed.Text.clip(c.getString(0), 160)) }
+            }
+            "review" -> {
+                val since = System.currentTimeMillis() - 7L * 86_400_000L
+                db.readableDatabase.rawQuery(
+                    "SELECT text FROM nodes WHERE created >= ? ORDER BY importance DESC, created DESC LIMIT 2", arrayOf(since.toString())
+                ).use { c -> while (c.moveToNext()) out.add("Kept this week: " + com.ancilla.seed.Text.clip(c.getString(0), 160)) }
+            }
+        }
+        return out
+    }
+
+    override fun starterPlaybook() = listOf(
+        "Anything they say to remember is kept forever and never faded.",
+        "Prefer what they said themselves over what was inferred.",
+        "When two memories disagree, keep both and note the newer one.",
+        "Other people's details stay in the people list, never in memories.",
+    )
 
     override fun summary(): String {
         val (hot, warm, cold) = tierCounts()

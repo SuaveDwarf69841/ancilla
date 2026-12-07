@@ -86,7 +86,7 @@ object Senses {
     )
     private val IGNORE = setOf("com.android.systemui", "com.sec.android.app.launcher", "com.google.android.apps.nexuslauncher")
 
-    private fun isSocial(ctx: Context, pkg: String): Boolean {
+    fun isSocial(ctx: Context, pkg: String): Boolean {
         if (SOCIAL_PREFIXES.any { pkg.startsWith(it) }) return true
         return try {
             ctx.packageManager.getApplicationInfo(pkg, 0).category == ApplicationInfo.CATEGORY_SOCIAL
