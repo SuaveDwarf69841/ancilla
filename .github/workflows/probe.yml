@@ -1,0 +1,21 @@
+name: Probe library APIs
+on: push
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - run: |
+          set -x
+          B=https://dl.google.com/dl/android/maven2/com/google/ai/edge/litertlm/litertlm-android
+          curl -sL $B/maven-metadata.xml
+          V=$(curl -sL $B/maven-metadata.xml | sed -n 's:.*<release>\(.*\)</release>.*:\1:p')
+          curl -sL -o l.aar $B/$V/litertlm-android-$V.aar
+          curl -sL $B/$V/litertlm-android-$V.pom
+          mkdir x && cd x && unzip -q ../l.aar && ls -R | head -50 && unzip -q classes.jar -d cls
+          find cls -name '*.class' | sed 's/^cls\///; s/\.class$//' | grep -v '\$[0-9]' | sort > ../classes.txt
+          wc -l ../classes.txt; cat ../classes.txt | head -200
+          for c in $(grep -E 'litertlm/[A-Za-z]+$' ../classes.txt); do javap -cp cls "${c//\//.}"; done
+          for c in $(grep -E 'litertlm/(Backend|Content|InputData|Message|Contents)\$' ../classes.txt); do javap -cp cls "${c//\//.}"; done
+          cat AndroidManifest.xml
