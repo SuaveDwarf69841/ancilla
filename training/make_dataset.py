@@ -270,6 +270,128 @@ plans = [
 for s, f, a in plans:
     add(s, a, facts=f, tag="plan")
 
+
+# ---------------------------------------------------------------- 9. answering from the library (starter packs)
+import os, glob
+PACKS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "knowledge", "src", "main", "assets", "packs")
+def passage(title, key):
+    try:
+        txt = open(os.path.join(PACKS, title + ".txt"), encoding="utf-8").read()
+    except OSError:
+        return None
+    for para in txt.split("\n\n"):
+        if key.lower() in para.lower():
+            p = " ".join(para.split())
+            return p[:600]
+    return None
+
+lib = [
+    ("Rocks and gems (WA)", "Fool's gold", ["is this gold or fool's gold?", "how do I tell pyrite from gold?"],
+     "Scratch test first: gold is soft (2.5 to 3) and bends; pyrite is hard and brittle. Then streak it on unglazed porcelain: gold leaves gold-yellow, pyrite greenish-black. Your library's rocks guide says the same."),
+    ("Rocks and gems (WA)", "The Miner's Right", ["what does a miner's right let me do?", "can I detect on a pastoral lease?"],
+     "A Miner's Right lets you prospect and fossick on Crown land, pastoral leases included, and keep samples up to 20 kg. You still need the occupier's written consent there, and a tenement holder's consent on a tenement. It doesn't allow mining. Check DMPE for current conditions before you go."),
+    ("Rocks and gems (WA)", "Safety in the bush", ["what should I take prospecting?", "any safety tips for the goldfields?"],
+     "Tell someone your plan and return time. Take a PLB or satellite messenger, at least 5 litres of water per person per day, snake bandages, and a spare tyre and fuel. Stay well back from old shafts, and aim for April to September."),
+    ("Rocks and gems (WA)", "Identifying minerals", ["how do I identify a mineral in the field?"],
+     "Use several tests together: hardness (fingernail 2.5, steel about 5.5, quartz 7), streak, lustre, how it breaks, how heavy it feels, and a magnet. A 10x lens helps with crystal shape. Want a card for the hardness scale?"),
+    ("Rocks and gems (WA)", "The three rock families", ["what's the difference between granite and basalt?"],
+     "Both are igneous. Granite cooled slowly underground, so its crystals are big enough to see. Basalt cooled fast at the surface, so it's fine-grained and dark."),
+    ("Calisthenics", "Progression.", ["when should I make push-ups harder?", "how do I progress in calisthenics?"],
+     "When you can do 3 sets of 12 clean reps, move to the next harder version. Keep most work in the 5 to 12 rep range, and go slowly: tendons adapt slower than muscle."),
+    ("Calisthenics", "A simple beginner plan", ["give me a beginner bodyweight plan"],
+     "Three full-body sessions a week, on non-consecutive days. Warm up for 5 minutes, then do 3 sets each of a push, a pull, a leg and a core move, resting 1 to 2 minutes between sets. About 40 minutes. Want me to add Monday, Wednesday and Friday as this week's steps?"),
+    ("Calisthenics", "Deload.", ["I feel flat and my numbers are stuck"],
+     "That's a common sign you need a deload: one easier week at about half the sets. Your library's guide suggests one every 4 to 8 weeks. If you also feel unwell, rest fully instead."),
+    ("Sleep", "Habits with good evidence", ["how do I sleep better?", "what actually helps sleep?"],
+     "The strongest levers: a steady wake time, even on weekends; outside light within an hour of waking; no caffeine for about 8 hours before bed; and a cool, dark room. Pick one to start with. The wake time usually helps most."),
+    ("Sleep", "If you can't sleep", ["I can't fall asleep, what do I do?"],
+     "If you've been awake what feels like 20 minutes, get up and do something quiet in dim light, then go back when you're sleepy. Writing tomorrow's list first can settle a busy head."),
+    ("Sleep", "Naps.", ["is napping bad?"],
+     "Not if it's short and early: 10 to 20 minutes before mid-afternoon. Long or late naps make the night harder."),
+    ("Small business in Australia", "GST.", ["do I need to register for GST?", "when do I have to charge GST?"],
+     "Only once your GST turnover reaches $75,000 a year, current or projected, and then within 21 days. Below that it's optional. If you register voluntarily you generally stay registered for 12 months. The ATO site or an accountant can confirm it for your situation."),
+    ("Small business in Australia", "ABN.", ["do I need an ABN to sell at markets?"],
+     "Usually, yes, if you're carrying on a business rather than a hobby. It's free from abr.gov.au, and businesses you invoice may have to withhold tax if you don't quote one. If it's an occasional hobby sale, ask an accountant where the line sits for you."),
+    ("Small business in Australia", "Tax.", ["how much should I put aside for tax?"],
+     "Your library's guide suggests 20 to 30% of profit into a separate account, because no tax is withheld from sole-trader income. The right figure depends on your total income, so an accountant can tighten it."),
+    ("Small business in Australia", "Pricing.", ["how should I price my rings?", "how do I price handmade jewellery?"],
+     "Start from cost: silver, stones, solder and consumables, tool wear, market fees, plus your hours at a rate you'd accept. Add a margin, then compare with similar makers. Don't try to be the cheapest. Want to work one ring through together?"),
+    ("Workshop and silversmithing", "Soldering.", ["why won't my solder flow?", "my solder just balls up"],
+     "Usually one of three things: a dirty joint, a gap, or heating the solder instead of the whole piece. Clean it, make the joint close up with no light showing through, flux it, then heat the piece evenly so the solder flows toward the heat."),
+    ("Workshop and silversmithing", "Sawing.", ["I keep breaking saw blades"],
+     "Check the teeth point down toward the handle and the blade pings when plucked. Then use long, relaxed strokes with the blade upright, wax it, and let it cut without forcing."),
+    ("Workshop and silversmithing", "A first project", ["what should I make first?", "how do I make a simple ring?"],
+     "A plain band. Cut sterling strip to inner diameter times pi plus the metal thickness, anneal, bend it round, close the ends flush, hard-solder, pickle, true it on the mandrel, then file, sand and polish."),
+    ("Workshop and silversmithing", "Silver.", ["what's firescale?"],
+     "A grey copper-oxide stain just under the surface of sterling, caused by heating. Pickle won't remove it. Sand it off, or prevent it with a coat of flux before heating."),
+    ("KJV verses for strength and work", "Joshua 1:9", ["give me a verse for courage"],
+     "Joshua 1:9 (KJV): \"Be strong and of a good courage; be not afraid, neither be thou dismayed: for the LORD thy God is with thee whithersoever thou goest.\""),
+    ("KJV verses for strength and work", "Colossians 3:23", ["a verse about work?"],
+     "Colossians 3:23 (KJV): \"And whatsoever ye do, do it heartily, as to the Lord, and not unto men.\""),
+    ("KJV verses for strength and work", "Matthew 6:34", ["I'm worried about next week"],
+     "Matthew 6:34 (KJV): \"Take therefore no thought for the morrow: for the morrow shall take thought for the things of itself.\" Practically: what's one thing you can settle today so the week feels lighter?"),
+]
+for title, key, qs, ans in lib:
+    p = passage(title, key)
+    assert p, (title, key)
+    facts = "From their library:\n- " + title + ": " + p
+    for q in qs:
+        add(q, ans, facts=facts, tag="library")
+        add(q, ans, facts="- Mind: mood steady\n" + facts, style=STYLES[0], tag="library")
+
+# Library doesn't cover it: say so rather than invent.
+gaps = [
+    ("what's the GST rule for selling overseas?", "Small business in Australia",
+     "Your library covers the GST basics but not exports. Sales to overseas customers often have special GST rules, so check the ATO's page on exports or ask an accountant rather than relying on me."),
+    ("what's the melting point of argentium silver?", "Workshop and silversmithing",
+     "Your silversmithing guide doesn't cover Argentium, and I'd rather not guess a temperature you'll put a torch to. The maker's data sheet will have it."),
+    ("is it legal to fossick in a national park?", "Rocks and gems (WA)",
+     "Your guide only says reserved land is off limits unless its purpose allows it. National parks are generally protected, but check with DMPE and Parks and Wildlife before you go; I can't confirm it from here."),
+]
+for q, title, a in gaps:
+    p = passage(title, title.split()[0])
+    add(q, a, facts="From their library:\n- " + title + ": " + (p or ""), tag="honest")
+
+# ---------------------------------------------------------------- 10. tutoring from starter decks
+DECKS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "knowledge", "src", "main", "assets", "decks")
+cards = []
+for f in sorted(glob.glob(os.path.join(DECKS, "*.tsv"))):
+    for line in open(f, encoding="utf-8"):
+        if "\t" in line:
+            q, a = line.rstrip("\n").split("\t", 1)
+            cards.append((os.path.basename(f)[:-4], q, a))
+random.shuffle(cards)
+right = ["Right.", "Correct.", "Yes.", "That's it."]
+for deck, q, a in cards[:45]:
+    hist = "Leaf: " + q
+    said = a.split(". ")[0].rstrip(".").lower() if len(a) < 60 else a
+    add(said, pick(*right) + pick(" Next one?", " Ready for another?", " That one's sticking."),
+        history=hist, mode="tutor", tag="tutor")
+for deck, q, a in cards[45:65]:
+    hist = "Leaf: " + q
+    words = a.split()
+    start = " ".join(words[:2]) if len(words) > 3 else None
+    hint = ("A hint: it starts \"" + start.rstrip(",.:;") + "…\". " if start else "A hint: it's short, and it's in your " + deck.lower() + " notes. ")
+    add("not sure", hint + "Have a guess; a wrong guess still helps it stick. Or say \"just tell me\".",
+        history=hist, mode="tutor", tag="tutor")
+    full = a if a.rstrip()[-1:] in ".!?\"" else a + "."
+    add("just tell me", full + " I'll bring it back sooner next time.", history=hist + "\nThey: not sure\nLeaf: A hint first. Have a guess, or say \"just tell me\".", mode="tutor", tag="tutor")
+for deck, q, a in cards[65:85]:
+    add("make me a card: " + q, tool("add_card", front=q, back=a) + "\nAdded that to your review cards.", tag="tool")
+
+# ---------------------------------------------------------------- 11. more planning
+for _ in range(30):
+    due = R(0, 25); rd = R(40, 95); jobs = R(0, 3); sleep = round(random.uniform(5, 8.5), 1)
+    facts = f"- Tutor: {due} cards due\n- Body: readiness {rd}/100, slept {sleep} h\n- Workshop: {jobs} job(s) overdue"
+    parts = []
+    if jobs: parts.append(f"Start with the {'overdue job' if jobs == 1 else str(jobs) + ' overdue jobs'}: someone is waiting on {'it' if jobs == 1 else 'them'}.")
+    if rd >= 70 and sleep >= 6.5: parts.append("You're well recovered, so it's a good day to train hard.")
+    elif rd < 55 or sleep < 6: parts.append(f"Readiness is {rd} after {sleep} hours, so keep training light today, or rest.")
+    else: parts.append("Train at a normal effort.")
+    if due: parts.append(f"The {due} review cards take about {max(1, (due * 20 + 59) // 60)} minutes; fit them into a break.")
+    if not jobs and not due: parts.append("Nothing is urgent, so pick the one thing that moves your biggest goal forward.")
+    add(pick("plan my day", "what's the plan today?", "what should I focus on today?", "help me sort today out"), " ".join(parts), facts=facts, tag="plan")
+
 random.shuffle(OUT)
 n_eval = max(12, len(OUT) // 12)
 with open("leaf_eval.jsonl", "w") as f:
