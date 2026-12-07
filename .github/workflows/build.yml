@@ -28,6 +28,7 @@ jobs:
         env:
           SEED_KEYSTORE_BASE64: ${{ secrets.SEED_KEYSTORE_BASE64 }}
           SEED_STORE_PASSWORD: ${{ secrets.SEED_STORE_PASSWORD }}
+        shell: bash
         run: |
           if [ -z "$SEED_KEYSTORE_BASE64" ]; then
             echo "::warning::The seed key secrets are not set yet (see SIGNING.md). Checking that the apps build, but not publishing them."
@@ -43,16 +44,26 @@ jobs:
             echo "::error::SEED_KEYSTORE_BASE64 isn't valid (it is ${#CLEAN} characters long, expected 4528, with $BAD characters that don't belong). Paste the whole text of seed.keystore.base64.txt again (see SIGNING.md)."
             exit 1
           fi
-          if ! keytool -list -keystore "$RUNNER_TEMP/seed.keystore" -storepass "$SEED_STORE_PASSWORD" >/dev/null 2>&1; then
-            echo "::error::The key file opened, but SEED_STORE_PASSWORD doesn't unlock it, or the key text was cut short. Check both secrets (see SIGNING.md)."
+          # The password secret may hold just the password, or the whole note it came from
+          # ("Store password: ..."). Try the text as it is, then the part after each colon.
+          FOUND=""
+          while IFS= read -r CAND; do
+            CAND=$(printf '%s' "$CAND" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+            [ -z "$CAND" ] && continue
+            if keytool -list -keystore "$RUNNER_TEMP/seed.keystore" -storepass "$CAND" >/dev/null 2>&1; then
+              FOUND="$CAND"; break
+            fi
+          done < <(printf '%s\n' "$SEED_STORE_PASSWORD"; printf '%s\n' "$SEED_STORE_PASSWORD" | sed -n 's/.*:[[:space:]]*//p')
+          if [ -z "$FOUND" ]; then
+            echo "::error::The key file opened, but SEED_STORE_PASSWORD doesn't unlock it. Put only the password itself in that secret (see SIGNING.md)."
             exit 1
           fi
+          echo "::add-mask::$FOUND"
+          echo "SEED_STORE_PASSWORD=$FOUND" >> "$GITHUB_ENV"
           echo "SEED_STORE_FILE=$RUNNER_TEMP/seed.keystore" >> "$GITHUB_ENV"
           echo "HAS_SEED_KEY=1" >> "$GITHUB_ENV"
 
       - name: Build Leaf
-        env:
-          SEED_STORE_PASSWORD: ${{ secrets.SEED_STORE_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon :app:assembleRelease
