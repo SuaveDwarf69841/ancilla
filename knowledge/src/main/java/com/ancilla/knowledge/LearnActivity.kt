@@ -41,6 +41,9 @@ class LearnActivity : ComponentActivity() {
         cardBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(cardBox)
         col.button("Start today's review") { startReview() }
+        col.button("Add a starter deck") {
+            chooseAndAdd("Starter decks", Packs.decks(this), { Packs.addDeck(this, kb, it) }) { toast(it); showCardsSummary() }
+        }
         col.text("Add a card", 15f, true)
         val f = col.input("Question")
         val b = col.input("Answer")
@@ -239,5 +242,23 @@ class LearnActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun chooseAndAdd(title: String, names: List<String>, add: (String) -> String, done: (String) -> Unit) {
+        if (names.isEmpty()) return
+        val picked = BooleanArray(names.size)
+        android.app.AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMultiChoiceItems(names.toTypedArray(), picked) { _, i, on -> picked[i] = on }
+            .setPositiveButton("Add") { _, _ ->
+                val chosen = names.filterIndexed { i, _ -> picked[i] }
+                if (chosen.isEmpty()) return@setPositiveButton
+                lifecycleScope.launch {
+                    val msgs = withContext(Dispatchers.IO) { chosen.map { n -> try { add(n) } catch (e: Exception) { "Failed: ${e.message}" } } }
+                    done(msgs.joinToString("\n"))
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 }

@@ -107,7 +107,14 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
         } ?: return "Couldn't open $name."
         val lower = name.lowercase()
         val text = if (lower.endsWith(".html") || lower.endsWith(".htm") || raw.trimStart().startsWith("<")) stripHtml(raw) else raw
-        val title = name.substringBeforeLast('.')
+        return importText(name.substringBeforeLast('.'), text)
+    }
+
+    fun hasDoc(title: String): Boolean =
+        db.readableDatabase.rawQuery("SELECT 1 FROM docs WHERE title = ?", arrayOf(title)).use { it.moveToFirst() }
+
+    fun importText(title: String, text: String): String {
+        val name = title
         val chunks = chunk(text)
         if (chunks.isEmpty()) return "$name had no readable text."
 

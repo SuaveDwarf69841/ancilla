@@ -1,0 +1,23 @@
+Running a small business in Australia: the basics
+
+This pack is general information, not financial or tax advice. Rules and thresholds change; check ato.gov.au and business.gov.au, and talk to a registered tax agent or accountant for your situation.
+
+Structures. A sole trader is the simplest: you and the business are the same legal person, you use your own tax file number, and business income goes on your personal tax return. You are personally liable for debts. A company is a separate legal entity with more setup cost and paperwork. Partnerships and trusts are other options. Most people start as a sole trader.
+
+ABN. An Australian Business Number identifies your business. Apply free at abr.gov.au. You need one to invoice other businesses properly; without it, they may have to withhold tax from payments to you. Register a business name with ASIC if you trade under any name other than your own.
+
+GST. You must register for GST when your GST turnover is $75,000 or more (current or projected over 12 months), within 21 days of reaching it. Taxi and ride-sourcing drivers must register regardless of turnover. Registering below the threshold is optional; once registered you generally stay registered for at least 12 months. If registered, you add 10% GST to prices, lodge a BAS (business activity statement), and can claim GST credits on business purchases.
+
+Tax. As a sole trader you pay income tax at personal rates on profit (income minus allowable business expenses). No tax is withheld from your business income, so set aside money for tax as you go; many people put 20 to 30% of profit into a separate account. After your first year with business income the ATO may put you on PAYG instalments.
+
+Records. Keep records for 5 years: invoices, receipts, bank statements, and a logbook if you claim car expenses. Keep business and personal money in separate bank accounts; it makes everything easier.
+
+Pricing. Work out your costs first: materials, tools wearing out, fees, travel, and your time at an hourly rate you would accept. Price = costs plus time plus margin. Then compare with similar sellers. Don't compete only on being cheapest; quality, story and service matter.
+
+Selling handmade goods. Markets, your own website, and marketplace sites each take fees; include them in your price. Product safety and consumer law (the Australian Consumer Law) apply: describe items honestly, and customers have rights to refunds for faults. Jewellery that claims a metal (for example sterling silver, 925) must actually be that metal.
+
+Insurance. Public liability insurance is often required by markets. Product liability matters if you make things people use or wear.
+
+Cash flow. Profit on paper can still leave you short of cash. Track money in and out each month, invoice promptly, and keep a buffer.
+
+Help. business.gov.au has free guides and a hotline. Small Business Development Corporation (SBDC) in WA offers free advice.

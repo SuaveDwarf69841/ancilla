@@ -58,7 +58,27 @@ abstract class SeedBrain(val ctx: Context) {
     fun ensureBuiltins() {
         for (s in builtinSkills()) skills.add(s.id, s.type, s.spec, builtin = true)
         val pb = starterPlaybook()
-        if (pb.isNotEmpty()) skills.add(Playbook.id(seedId), "playbook", JSONObject().put("lines", org.json.JSONArray(pb)), builtin = true)
+        if (pb.isEmpty()) return
+        val id = Playbook.id(seedId)
+        val seen = try { org.json.JSONArray(store.get("starterSeen") ?: "[]") } catch (e: Exception) { org.json.JSONArray() }
+        val seenSet = (0 until seen.length()).map { seen.getString(it) }.toMutableSet()
+        if (skills.add(id, "playbook", JSONObject().put("lines", org.json.JSONArray(pb)), builtin = true)) {
+            seenSet.addAll(pb)
+        } else {
+            // A newer version added starter lines: append the ones never offered before.
+            // Lines the person or the council removed stay removed, because they are in seenSet.
+            val fresh = pb.filter { it !in seenSet }
+            val cur = skills.get(id)
+            if (fresh.isNotEmpty() && cur != null) {
+                val lines = cur.spec.optJSONArray("lines") ?: org.json.JSONArray()
+                val have = (0 until lines.length()).map { lines.getString(it) }.toSet()
+                for (l in fresh) if (l !in have) lines.put(l)
+                skills.update(id, JSONObject(cur.spec.toString()).put("lines", lines), "new starter lines")
+                journal("Added ${fresh.size} new starter playbook lines.")
+            }
+            seenSet.addAll(pb)
+        }
+        store.put("starterSeen", org.json.JSONArray(seenSet.toList()).toString())
     }
 
     fun g(key: String): Double = genome[key]

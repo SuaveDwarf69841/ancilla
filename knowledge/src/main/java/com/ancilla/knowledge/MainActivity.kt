@@ -47,6 +47,9 @@ class MainActivity : SeedActivity() {
         col.button("Import files") {
             pick.launch(arrayOf("text/*", "application/xhtml+xml", "application/octet-stream"))
         }
+        col.button("Add starter knowledge") {
+            chooseAndAdd("Starter knowledge", Packs.packs(this), { Packs.addPack(this, kb, it) }) { importStatus.text = it; refresh() }
+        }
         importStatus = col.text("", 13f)
 
         col.heading("Search the library")
@@ -60,5 +63,23 @@ class MainActivity : SeedActivity() {
             }
         }
         results = col.text("", 14f)
+    }
+
+    private fun chooseAndAdd(title: String, names: List<String>, add: (String) -> String, done: (String) -> Unit) {
+        if (names.isEmpty()) return
+        val picked = BooleanArray(names.size)
+        android.app.AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMultiChoiceItems(names.toTypedArray(), picked) { _, i, on -> picked[i] = on }
+            .setPositiveButton("Add") { _, _ ->
+                val chosen = names.filterIndexed { i, _ -> picked[i] }
+                if (chosen.isEmpty()) return@setPositiveButton
+                lifecycleScope.launch {
+                    val msgs = withContext(Dispatchers.IO) { chosen.map { n -> try { add(n) } catch (e: Exception) { "Failed: ${e.message}" } } }
+                    done(msgs.joinToString("\n"))
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 }
