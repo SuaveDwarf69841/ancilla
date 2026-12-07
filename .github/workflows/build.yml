@@ -27,9 +27,10 @@ jobs:
           SEED_KEYSTORE_BASE64: ${{ secrets.SEED_KEYSTORE_BASE64 }}
         run: |
           if [ -z "$SEED_KEYSTORE_BASE64" ]; then
-            echo "::error::The SEED_KEYSTORE_BASE64 secret is missing. See SIGNING.md."
-            exit 1
+            echo "::warning::The seed key secrets are not set yet (see SIGNING.md). Checking that the apps build, but not publishing them."
+            exit 0
           fi
+          echo "HAS_SEED_KEY=1" >> "$GITHUB_ENV"
           echo "$SEED_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/seed.keystore"
           echo "SEED_STORE_FILE=$RUNNER_TEMP/seed.keystore" >> "$GITHUB_ENV"
 
@@ -53,11 +54,13 @@ jobs:
           ls -la apks
 
       - uses: actions/upload-artifact@v4
+        if: env.HAS_SEED_KEY == '1'
         with:
           name: ancilla-seeds
           path: apks/
 
       - name: Publish to the Releases page
+        if: env.HAS_SEED_KEY == '1'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
