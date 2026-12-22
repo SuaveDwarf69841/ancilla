@@ -14,7 +14,7 @@
         android:allowBackup="false"
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/no_extraction"
-        android:icon="@drawable/ic_seed"
+        android:icon="@mipmap/ic_launcher"
         android:label="Leaf"
         android:theme="@style/Theme.Leaf"
         tools:targetApi="31" />

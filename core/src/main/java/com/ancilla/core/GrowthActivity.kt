@@ -65,7 +65,7 @@ class GrowthActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        lifecycleScope.launch { text = withContext(Dispatchers.IO) { GrowthReport.build(this@GrowthActivity, core) }; draw() }
+        lifecycleScope.launch { text = withContext(Dispatchers.IO) { GrowthReport.build(core.ctx, core) }; draw() }
     }
 
     /** The report is plain text: a line ending in ":" starts a card, "•" lines fill it. */

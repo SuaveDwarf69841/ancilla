@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Monochrome leaf for notifications and quick-settings tiles. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp" android:height="24dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FFFFFFFF" android:pathData="M30,80C24,50 44,26 82,20C88,54 68,80 36,84Z" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M22,94L34,76L37,79L26,96Z" />
+<!-- Leaf's five parts around one light. For notifications and quick-settings tiles. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFF" android:fillAlpha="1" android:pathData="M12.00,12.00C8.19,9.31 8.64,4.38 12.00,0.80C15.36,4.38 15.81,9.31 12.00,12.00Z" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="1" android:pathData="M12.00,12.00C13.19,8.17 17.34,7.23 21.16,9.02C19.12,12.72 15.21,14.40 12.00,12.00Z" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="1" android:pathData="M12.00,12.00C16.38,11.94 18.76,15.94 18.19,20.52C13.65,19.65 10.59,16.15 12.00,12.00Z" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="1" android:pathData="M12.00,12.00C13.29,15.80 10.49,19.00 6.34,19.79C5.81,15.60 7.99,11.95 12.00,12.00Z" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="1" android:pathData="M12.00,12.00C8.49,14.62 4.22,12.79 1.99,8.75C6.17,6.78 10.70,7.81 12.00,12.00Z" />
 </vector>
