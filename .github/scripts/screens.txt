@@ -1,0 +1,2 @@
+home|com.ancilla.core.MainActivity||2
+settings|com.ancilla.core.SettingsActivity||0
