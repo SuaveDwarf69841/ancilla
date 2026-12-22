@@ -6,6 +6,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.workDataOf
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
@@ -42,7 +43,8 @@ object SeedRuntime {
     fun start(ctx: Context) {
         val b = brain(ctx)
         b.ensureBuiltins()
-        if (b.store.get("started") == null) {
+        val first = b.store.get("started") == null
+        if (first) {
             b.store.putNum("started", System.currentTimeMillis())
             b.journal("${b.displayName} seed planted.")
         }
@@ -52,13 +54,19 @@ object SeedRuntime {
             ExistingPeriodicWorkPolicy.KEEP,
             PeriodicWorkRequestBuilder<SeedWorker>(TICK_MINUTES, TimeUnit.MINUTES).build()
         )
-        wm.enqueueUniqueWork("seed-now", ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<SeedWorker>().build())
+        // Waking a part that is already running normally needs nothing more, and must never cancel a run in progress.
+        val idle = System.currentTimeMillis() - b.store.getLong("lastTick")
+        if (first || idle > 2 * TICK_MINUTES * 60_000L) tickSoon(ctx, ExistingWorkPolicy.KEEP)
     }
 
-    /** Run one tick right away (e.g. after the person grants a permission). */
-    fun tickNow(ctx: Context) {
-        WorkManager.getInstance(ctx)
-            .enqueueUniqueWork("seed-now", ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<SeedWorker>().build())
+    /** Give this part a turn right away (e.g. after the person grants a permission). */
+    fun tickNow(ctx: Context) = tickSoon(ctx, ExistingWorkPolicy.APPEND_OR_REPLACE)
+
+    /** One extra turn for this part alone. */
+    private fun tickSoon(ctx: Context, policy: ExistingWorkPolicy) {
+        val id = seedOf(ctx)
+        WorkManager.getInstance(ctx).enqueueUniqueWork("seed-now-${Seeds.short(id)}", policy,
+            OneTimeWorkRequestBuilder<SeedWorker>().setInputData(workDataOf(SeedWorker.PART to id)).build())
     }
 
     fun statusPayload(b: SeedBrain): JSONObject = JSONObject()

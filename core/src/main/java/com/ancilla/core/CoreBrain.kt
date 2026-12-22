@@ -9,16 +9,22 @@ import com.ancilla.seed.Msg
 import com.ancilla.seed.Nudge
 import com.ancilla.seed.Playbook
 import com.ancilla.seed.Proposals
+import com.ancilla.seed.Rhythm
 import com.ancilla.seed.SeedBrain
 import com.ancilla.seed.SeedMessage
 import com.ancilla.seed.SeedRuntime
 import com.ancilla.seed.Seeds
 import com.ancilla.seed.Seen
 import com.ancilla.seed.Text
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.util.UUID
 
 /**
@@ -88,16 +94,29 @@ class CoreBrain(ctx: Context) : SeedBrain(ctx) {
         try { Connect.check(ctx, this) } catch (e: Exception) { journal("App check problem: ${e.message}") }
     }
 
-    override suspend fun overnight() {
-        Seen.prune(ctx)
-        val edits = mutableListOf<JSONObject>()
-        Playbooks.propose(this, edits)
-        for (p in edits) governor.consider(Seeds.CORE, p)
-        tuneStyle()
-        governor.council()
-        Daily.overnight(ctx, this)
+    /**
+     * The night's work, in order. Each step is finished before it is ticked off, so a night that is cut
+     * short carries on at the step it was on. Long steps ask the sitting before each piece.
+     */
+    fun nightSteps(night: LocalDate): List<NightStep> {
+        fun quick(key: String, run: suspend () -> Unit) = NightStep(key) { run(); true }
+        val steps = ArrayList<NightStep>()
+        for (id in listOf(Seeds.MEMORY, Seeds.BODY, Seeds.MIND, Seeds.KNOWLEDGE)) steps.add(quick(Seeds.short(id)) {
+            if (SeedRuntime.isStarted(SeedRuntime.seedContext(ctx, id))) SeedRuntime.brain(ctx, id).overnight()
+        })
+        steps.add(quick("tidy") { Seen.prune(ctx) })
+        steps.add(quick("day") { Daily.rememberDay(this, night) })
+        for (id in Seeds.ALL) steps.add(quick("playbook-${Seeds.short(id)}") {
+            Playbooks.propose(this, id)?.let { governor.consider(Seeds.CORE, it) }
+        })
+        steps.add(quick("style") { tuneStyle() })
+        steps.add(NightStep("council") { governor.council(night, it::go) })
+        steps.add(quick("morning") {
+            if (Daily.enabled(this, "morning") && Rhythm.morningStillComing(night, LocalDateTime.now())) Daily.draftMorning(ctx, this, night.plusDays(1))
+        })
         // After an update or a new model, ask the fixed sample questions once and record how it did.
-        if (SelfCheck.due(ctx, this)) try { SelfCheck.run(ctx, this) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { journal("Self-check problem: ${e.message}") }
+        steps.add(NightStep("self-check") { if (SelfCheck.due(ctx, this)) SelfCheck.run(ctx, this, it::go) else true })
+        return steps
     }
 
     fun heartbeat(id: String): JSONObject? = store.get("hb:$id")?.let { try { JSONObject(it) } catch (e: Exception) { null } }
@@ -272,9 +291,10 @@ class Governor(private val core: CoreBrain) {
 
     /**
      * The council: every part reviews each proposal once, on its own, without seeing the
-     * others' votes. Three of five must agree. Runs overnight.
+     * others' votes. Three of five must agree. Runs overnight. A proposal stays in the queue until it is
+     * decided, so none is lost if the night is cut short. Returns false if [go] ended the sitting early.
      */
-    suspend fun council() {
+    suspend fun council(night: LocalDate, go: suspend () -> Boolean): Boolean {
         // Changes the council already passed go first, without a second vote.
         val now = System.currentTimeMillis()
         for ((k, v) in store.withPrefix("approved:")) {
@@ -283,38 +303,54 @@ class Governor(private val core: CoreBrain) {
                 store.delete(k); core.journal("Dropped ${Seeds.name(p.optString("target"))}: ${Proposals.describe(p)} — passed, but no free slot within a week.")
                 continue
             }
-            if (redundant(p.also { store.delete(k) }) != null) continue
-            if (applyNow(p).startsWith("Busy")) store.put(k, p.toString())
-        }
-
-        val queued = store.withPrefix("council:")
-        if (queued.isEmpty()) return
-        val tally = StringBuilder()
-        val seen = HashSet<String>()
-        for ((k, v) in queued) {
-            store.delete(k)
-            val p = try { JSONObject(v) } catch (e: Exception) { continue }
-            val sig = signature(p)
-            if (!seen.add(sig)) continue // the same change queued twice gets one vote
-            val votes = Seeds.ALL.map { voter -> voter to vote(voter, p) }
-            val yes = votes.count { it.second }
-            val targetYes = votes.firstOrNull { it.first == p.optString("target") }?.second ?: false
-            val line = "${Seeds.name(p.optString("target"))}: ${Proposals.describe(p)} — $yes of 5 for (" +
-                votes.joinToString(", ") { "${Seeds.name(it.first)} ${if (it.second) "yes" else "no"}" } + ")"
-            tally.append(line).append("\n")
-            // Three of five must agree, and the part being changed must be one of them.
-            if (yes >= MAJORITY && targetYes) {
-                if (applyNow(p).startsWith("Busy")) {
-                    store.put("approved:${UUID.randomUUID()}", p.put("approvedAt", System.currentTimeMillis()).toString())
-                }
-            } else {
-                store.putNum("tried:$sig", System.currentTimeMillis())
-                decline(p.optString("from"), p, if (!targetYes && yes >= MAJORITY) "${Seeds.name(p.optString("target"))} said no" else "council voted $yes of 5", retry = false)
+            withContext(NonCancellable) {
+                store.delete(k)
+                if (redundant(p) == null && applyNow(p).startsWith("Busy")) store.put(k, p.toString())
             }
         }
-        if (tally.isEmpty()) return
-        core.journal("Council:\n" + tally.toString().trim())
-        store.put("lastCouncil", tally.toString())
+
+        val tally = ArrayList<String>()
+        val passed = store.withPrefix("approved:").mapNotNull { (_, v) -> try { signature(JSONObject(v)) } catch (e: Exception) { null } }.toHashSet()
+        try {
+            for ((k, v) in store.withPrefix("council:")) {
+                val p = try { JSONObject(v) } catch (e: Exception) { store.delete(k); continue }
+                val sig = signature(p)
+                // The same change queued twice gets one vote, and one that was already decided isn't voted on again.
+                if (!passed.add(sig) || now - store.getLong("tried:$sig") < 30L * 86_400_000L) { store.delete(k); continue }
+                if (!go()) return false
+                val votes = Seeds.ALL.map { voter -> currentCoroutineContext().ensureActive(); voter to vote(voter, p) }
+                currentCoroutineContext().ensureActive()
+                // Once the votes are in, see it through: decided, applied and taken off the queue together.
+                withContext(NonCancellable) {
+                    tally.add(decide(p, sig, votes))
+                    store.delete(k)
+                }
+            }
+            return true
+        } finally {
+            if (tally.isNotEmpty()) {
+                core.journal("Council:\n" + tally.joinToString("\n"))
+                val earlier = store.get("lastCouncil")?.takeIf { store.get("lastCouncilNight") == night.toString() }?.trim()
+                store.put("lastCouncil", (listOfNotNull(earlier) + tally).joinToString("\n"))
+                store.put("lastCouncilNight", night.toString())
+            }
+        }
+    }
+
+    /** Three of five must agree, and the part being changed must be one of them. Returns the line for the record. */
+    private suspend fun decide(p: JSONObject, sig: String, votes: List<Pair<String, Boolean>>): String {
+        val yes = votes.count { it.second }
+        val targetYes = votes.firstOrNull { it.first == p.optString("target") }?.second ?: false
+        if (yes >= MAJORITY && targetYes) {
+            if (applyNow(p).startsWith("Busy")) {
+                store.put("approved:${UUID.randomUUID()}", p.put("approvedAt", System.currentTimeMillis()).toString())
+            }
+        } else {
+            store.putNum("tried:$sig", System.currentTimeMillis())
+            decline(p.optString("from"), p, if (!targetYes && yes >= MAJORITY) "${Seeds.name(p.optString("target"))} said no" else "council voted $yes of 5", retry = false)
+        }
+        return "${Seeds.name(p.optString("target"))}: ${Proposals.describe(p)} — $yes of 5 for (" +
+            votes.joinToString(", ") { "${Seeds.name(it.first)} ${if (it.second) "yes" else "no"}" } + ")"
     }
 
     /** One part's independent vote. Uses the thinking model when loaded, otherwise the part's own rule. */
@@ -443,34 +479,35 @@ class Governor(private val core: CoreBrain) {
 
 /** Overnight, each part's playbook gets one considered edit, based on your feedback and its journal. */
 object Playbooks {
-    fun propose(core: CoreBrain, out: MutableList<JSONObject>) {
-        if (!Ai.canThink(core.ctx)) return
-        for (id in Seeds.ALL) {
-            val b = SeedRuntime.brain(core.ctx, id)
-            val lines = Playbook.lines(b)
-            val journal = b.store.journalList(15).joinToString("\n") { it.second }
-            val liked = Feedback.score(core.ctx, id)
-            val prompt = buildString {
-                append("You maintain the ${b.displayName} part's playbook for Leaf, a private guide.\n")
-                append("Current playbook:\n")
-                lines.forEachIndexed { i, l -> append(i + 1).append(". ").append(l).append("\n") }
-                append("Recent journal:\n").append(journal).append("\n")
-                if (liked != null) append(String.format("Share of thumbs-up lately: %.0f%%\n", liked * 100))
-                append("Playbook lines are plain guidance on how to guide this one person (what to suggest, when, and how to say it). ")
-                append("They are not instructions for storing or tagging data, and they must not assume a job, boss or colleagues. ")
-                append("Don't repeat a line that's already there, and don't number lines. ")
-                append("Suggest at most ONE small edit that would make this part more useful to the person. ")
-                append("Reply with exactly one line in one of these forms, or NONE:\n")
-                append("ADD: <new line>\nCHANGE <number>: <new line>\nREMOVE <number>")
-            }
-            val a = Ai.generate(core.ctx, "Reply with one line only.", prompt, temperature = 0.4)?.trim()?.lineSequence()?.firstOrNull() ?: continue
-            val raw = parse(a) ?: continue
-            val edit = Triple(raw.first, Playbook.clean(raw.second), raw.third)
-            if (edit.first != "remove" && (edit.second.isBlank() || Playbook.unsuitable(edit.second) ||
-                    lines.withIndex().any { (i, l) -> i != edit.third && Playbook.similar(l, edit.second) })) continue
-            val p = Proposals.playbook(id, edit.first, edit.second, edit.third, "Overnight review of ${b.displayName}'s journal and your feedback.")
-            core.proposeOnce("playbook:${Seeds.short(id)}:${edit.first}:${Text.terms(edit.second).sorted().joinToString(" ").hashCode()}", p, out, cooldownDays = 30)
+    /** One suggested edit to part [id]'s playbook, or null if there's nothing worth changing. */
+    fun propose(core: CoreBrain, id: String): JSONObject? {
+        if (!Ai.canThink(core.ctx)) return null
+        val b = SeedRuntime.brain(core.ctx, id)
+        val lines = Playbook.lines(b)
+        val journal = b.store.journalList(15).joinToString("\n") { it.second }
+        val liked = Feedback.score(core.ctx, id)
+        val prompt = buildString {
+            append("You maintain the ${b.displayName} part's playbook for Leaf, a private guide.\n")
+            append("Current playbook:\n")
+            lines.forEachIndexed { i, l -> append(i + 1).append(". ").append(l).append("\n") }
+            append("Recent journal:\n").append(journal).append("\n")
+            if (liked != null) append(String.format("Share of thumbs-up lately: %.0f%%\n", liked * 100))
+            append("Playbook lines are plain guidance on how to guide this one person (what to suggest, when, and how to say it). ")
+            append("They are not instructions for storing or tagging data, and they must not assume a job, boss or colleagues. ")
+            append("Don't repeat a line that's already there, and don't number lines. ")
+            append("Suggest at most ONE small edit that would make this part more useful to the person. ")
+            append("Reply with exactly one line in one of these forms, or NONE:\n")
+            append("ADD: <new line>\nCHANGE <number>: <new line>\nREMOVE <number>")
         }
+        val a = Ai.generate(core.ctx, "Reply with one line only.", prompt, temperature = 0.4)?.trim()?.lineSequence()?.firstOrNull() ?: return null
+        val raw = parse(a) ?: return null
+        val edit = Triple(raw.first, Playbook.clean(raw.second), raw.third)
+        if (edit.first != "remove" && (edit.second.isBlank() || Playbook.unsuitable(edit.second) ||
+                lines.withIndex().any { (i, l) -> i != edit.third && Playbook.similar(l, edit.second) })) return null
+        val p = Proposals.playbook(id, edit.first, edit.second, edit.third, "Overnight review of ${b.displayName}'s journal and your feedback.")
+        val out = mutableListOf<JSONObject>()
+        core.proposeOnce("playbook:${Seeds.short(id)}:${edit.first}:${Text.terms(edit.second).sorted().joinToString(" ").hashCode()}", p, out, cooldownDays = 30)
+        return out.firstOrNull()
     }
 
     private fun parse(a: String): Triple<String, String, Int>? {

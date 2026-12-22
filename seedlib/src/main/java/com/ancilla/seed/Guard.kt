@@ -72,7 +72,11 @@ object Policy {
 
     // Pause everything (quick-settings tile).
     fun paused(ctx: Context): Boolean = s(ctx).get("paused") == "1"
-    fun setPaused(ctx: Context, on: Boolean) = s(ctx).put("paused", if (on) "1" else "0")
+    fun setPaused(ctx: Context, on: Boolean) {
+        s(ctx).put("paused", if (on) "1" else "0")
+        // Reminders that came due during the pause were kept; show them now.
+        if (!on) { val app = ctx.applicationContext; Thread { try { Later.check(app) } catch (e: Exception) { } }.start() }
+    }
 
     // Quiet hours and the shared daily nudge budget.
     fun quietStart(ctx: Context): Int = s(ctx).getLong("quietStart", 22).toInt()
@@ -152,6 +156,8 @@ object Nudge {
     fun post(
         ctx: Context, part: String, text: String, kind: String = "note", urgent: Boolean = false,
         actions: List<Pair<String, Intent>> = emptyList(), extras: Intent? = null,
+        /** Give the same number to replace an earlier notification instead of adding another. */
+        noteId: Int? = null,
     ): Boolean {
         val app = ctx.applicationContext
         val db = LeafDb.get(app).writableDatabase
@@ -172,7 +178,7 @@ object Nudge {
         val nm = app.getSystemService(NotificationManager::class.java) ?: return false
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Leaf", NotificationManager.IMPORTANCE_DEFAULT))
         nm.createNotificationChannel(NotificationChannel(URGENT_CHANNEL, "Leaf reminders and timers", NotificationManager.IMPORTANCE_HIGH))
-        val id = (System.currentTimeMillis() % 1_000_000).toInt()
+        val id = noteId ?: (System.currentTimeMillis() % 1_000_000).toInt()
         val b = Notification.Builder(app, if (urgent) URGENT_CHANNEL else CHANNEL)
             .setSmallIcon(R.drawable.ic_leaf_small)
             .setContentTitle(if (part == Seeds.CORE) "Leaf" else "Leaf · ${Seeds.name(part)}")

@@ -1,37 +1,33 @@
 package com.ancilla.core
 
 import android.content.Context
-import androidx.work.Constraints
-import androidx.work.CoroutineWorker
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
-import androidx.work.WorkerParameters
 import com.ancilla.seed.Bus
 import com.ancilla.seed.Msg
 import com.ancilla.seed.Nudge
-import com.ancilla.seed.SeedRuntime
+import com.ancilla.seed.Policy
+import com.ancilla.seed.Rhythm
 import com.ancilla.seed.Seeds
 import com.ancilla.seed.Text
+import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
-import java.util.concurrent.TimeUnit
 
 /**
  * The daily rhythm: morning briefing, evening wind-down recap, one journal question,
  * relationship nudges and the Sunday weekly review. Each can be switched off in Settings.
  */
 object Daily {
-    data class Job(val key: String, val label: String, val defaultTime: String)
+    /** [lateMinutes]: how long after its time a missed job is still worth doing. */
+    data class Job(val key: String, val label: String, val defaultTime: String, val lateMinutes: Int = 180)
 
     val JOBS = listOf(
-        Job("morning", "Morning briefing", "auto"),
+        Job("morning", "Morning briefing", "auto", lateMinutes = 300),
         Job("evening", "Evening wind-down recap", "auto"),
         Job("journal", "Journal question", "20:30"),
-        Job("people", "Relationship nudges", "18:00"),
-        Job("review", "Weekly review (Sundays)", "19:00"),
+        Job("people", "Relationship nudges", "18:00", lateMinutes = 240),
+        Job("review", "Weekly review (Sundays)", "19:00", lateMinutes = 240),
     )
 
     private fun s(core: CoreBrain) = core.store
@@ -60,7 +56,10 @@ object Daily {
 
     fun parse(s: String): LocalTime? = try { LocalTime.parse(s.trim().padStart(5, '0')) } catch (e: Exception) { null }
 
-    /** Called every ~30 minutes: run any job whose time has come today. */
+    /**
+     * Called every ~30 minutes: run any job whose time has come today. A job counts as done just before
+     * its words reach you, so one that Android cuts short while it is being written is tried again.
+     */
     suspend fun run(ctx: Context, core: CoreBrain) {
         val now = LocalTime.now()
         val today = LocalDate.now()
@@ -69,17 +68,46 @@ object Daily {
             if (job.key == "review" && today.dayOfWeek != DayOfWeek.SUNDAY) continue
             val doneKey = "job:${job.key}:done"
             if (s(core).get(doneKey) == today.toString()) continue
-            val at = timeFor(ctx, core, job.key)
-            if (now.isBefore(at) || now.isAfter(at.plusMinutes(90))) continue
-            s(core).put(doneKey, today.toString())
-            when (job.key) {
-                "morning" -> { briefing(ctx, core, "morning"); Business.daily(ctx) }
-                "evening" -> briefing(ctx, core, "evening")
-                "journal" -> journalQuestion(ctx, core)
-                "people" -> people(ctx, core)
-                "review" -> weeklyReview(ctx, core)
+            if (!Rhythm.due(now, timeFor(ctx, core, job.key), job.lateMinutes, Policy.isQuietNow(ctx, now))) continue
+
+            // Tries that never came back: Leaf was closed, most likely while the model was loading.
+            val triesKey = "job:${job.key}:tries"
+            val lost = s(core).get(triesKey)?.takeIf { it.startsWith("$today ") }?.substringAfter(' ')?.toIntOrNull() ?: 0
+            s(core).put(triesKey, "$today ${lost + 1}")
+            val done = { s(core).put(doneKey, today.toString()); s(core).delete(triesKey) }
+            try {
+                val simple = lost >= SIMPLE_AFTER
+                when (job.key) {
+                    "morning" -> { briefing(ctx, core, "morning", simple, done); Business.daily(ctx) }
+                    "evening" -> briefing(ctx, core, "evening", simple, done)
+                    "journal" -> journalQuestion(ctx, core, simple, done)
+                    "people" -> { done(); people(ctx, core) }
+                    "review" -> { if (simple) done(); weeklyReview(ctx, core); done() }
+                }
+            } catch (e: CancellationException) {
+                s(core).put(triesKey, "$today $lost") // Android stopped the run; that isn't the job's fault
+                throw e
+            } catch (e: Exception) {
+                core.journal("${job.label} problem: ${e.message ?: e.javaClass.simpleName}")
+                if (lost + 1 >= SIMPLE_AFTER) done()
             }
         }
+        keepDayFacts(core)
+    }
+
+    /** After this many lost tries a job is written without the thinking model. */
+    private const val SIMPLE_AFTER = 2
+
+    /**
+     * What the parts say about today, kept from the evening on. The day's summary is stored overnight,
+     * often after midnight, when the parts would already be talking about the new day.
+     */
+    private suspend fun keepDayFacts(core: CoreBrain) {
+        if (LocalTime.now().hour < 20) return
+        val kept = s(core).get("day:facts")?.let { try { JSONObject(it) } catch (e: Exception) { null } }
+        val now = System.currentTimeMillis()
+        if (kept != null && now - kept.optLong("ts") in 0 until 55 * 60_000L) return
+        s(core).put("day:facts", JSONObject().put("date", LocalDate.now().toString()).put("ts", now).put("text", facts(core, "evening")).toString())
     }
 
     // ------------------------------------------------------------------ briefings
@@ -112,13 +140,13 @@ object Daily {
         return null
     }
 
-    /** Draft tomorrow's morning briefing overnight, so it's instant at wake-up. */
-    suspend fun draftMorning(ctx: Context, core: CoreBrain) {
+    /** Draft the morning briefing for [date] overnight, as the fallback for when the model can't write it at wake-up. */
+    suspend fun draftMorning(ctx: Context, core: CoreBrain, date: LocalDate) {
         val f = facts(core, "morning")
         val text = Chat.compose(
             ctx, MORNING_TASK, f, 900
         ) ?: plain("Good morning.", f)
-        s(core).put("draft:morning", JSONObject().put("date", LocalDate.now().plusDays(1).toString()).put("text", text).toString())
+        s(core).put("draft:morning", JSONObject().put("date", date.toString()).put("text", text).toString())
     }
 
     private const val MORNING_TASK = "Write a spoken morning plan of at most 120 words. Start right after 'Good morning' with the top priority " +
@@ -128,18 +156,20 @@ object Daily {
     private fun plain(opening: String, f: String) =
         opening + " " + f.lines().take(6).joinToString(" ") { it.removePrefix("- ").trimEnd('.') + "." }
 
-    suspend fun briefing(ctx: Context, core: CoreBrain, kind: String) {
+    suspend fun briefing(ctx: Context, core: CoreBrain, kind: String, simple: Boolean = false, done: () -> Unit = {}) {
+        suspend fun write(task: String, f: String, max: Int) = if (simple) null else Chat.compose(ctx, task, f, max)
         val text = if (kind == "morning") {
             // Written fresh now, so last night's sleep and today's readiness are in it; the overnight draft is the fallback.
             val f = facts(core, "morning")
-            Chat.compose(ctx, MORNING_TASK, f, 900)
+            write(MORNING_TASK, f, 900)
                 ?: s(core).get("draft:morning")?.let { JSONObject(it) }?.takeIf { it.optString("date") == LocalDate.now().toString() }?.optString("text")
                 ?: plain("Good morning.", f)
         } else {
             val f = facts(core, "evening")
-            Chat.compose(ctx, "Write a calm spoken evening recap of at most 100 words: what went well today, what's set for tomorrow, and when wind-down starts. No guilt.", f)
+            write("Write a calm spoken evening recap of at most 100 words: what went well today, what's set for tomorrow, and when wind-down starts. No guilt.", f, 1200)
                 ?: plain("Evening recap.", f)
         }
+        done()
         core.db.addReview(kind, text)
         deliver(ctx, text, "briefing")
     }
@@ -162,10 +192,11 @@ object Daily {
         "What did you make or fix with your hands this week?",
     )
 
-    private suspend fun journalQuestion(ctx: Context, core: CoreBrain) {
-        val q = Chat.compose(ctx, "Ask one short, specific journal question for tonight based on their day. One sentence, a question.", facts(core, "evening"), 200)
+    private suspend fun journalQuestion(ctx: Context, core: CoreBrain, simple: Boolean, done: () -> Unit) {
+        val q = (if (simple) null else Chat.compose(ctx, "Ask one short, specific journal question for tonight based on their day. One sentence, a question.", facts(core, "evening"), 200))
             ?.lineSequence()?.firstOrNull { it.contains("?") }
             ?: QUESTIONS[LocalDate.now().dayOfYear % QUESTIONS.size]
+        done()
         s(core).put("journal:question", q)
         deliver(ctx, "Journal question: $q Answer in Leaf when you're ready.", "journal")
     }
@@ -205,42 +236,16 @@ object Daily {
 
     // ------------------------------------------------------------------ overnight
 
-    suspend fun overnight(ctx: Context, core: CoreBrain) {
-        // Each part's day becomes one memory, and tomorrow's briefing is prepared.
-        val f = facts(core, "evening")
-        if (f.isNotBlank()) {
-            Bus.send(core.ctx, Seeds.MEMORY, Msg.STORE, JSONObject().put("kind", "day").put("importance", 0.4)
-                .put("text", "Day summary ${LocalDate.now()}:\n$f"))
+    /** The day that ended with [night] becomes one memory. */
+    suspend fun rememberDay(core: CoreBrain, night: LocalDate) {
+        val kept = s(core).get("day:facts")?.let { try { JSONObject(it) } catch (e: Exception) { null } }
+        val f = when {
+            LocalDate.now() == night -> facts(core, "evening")
+            kept?.optString("date") == night.toString() -> kept.optString("text")
+            else -> "" // the day has gone and nothing was kept; a wrong summary is worse than none
         }
-        if (enabled(core, "morning")) draftMorning(ctx, core)
-    }
-}
-
-/** Heavy jobs wait until the phone is charging and idle, roughly once a night. */
-class NightWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
-    override suspend fun doWork(): Result {
-        val app = applicationContext
-        val hour = LocalTime.now().hour
-        if (hour in 9..20) return Result.success() // only at night
-        val core = SeedRuntime.brain(app, Seeds.CORE)
-        if (core.store.get("night:done") == LocalDate.now().toString()) return Result.success()
-        core.store.put("night:done", LocalDate.now().toString())
-        for (id in listOf(Seeds.MEMORY, Seeds.BODY, Seeds.MIND, Seeds.KNOWLEDGE, Seeds.CORE)) {
-            val ctx = SeedRuntime.seedContext(app, id)
-            if (!SeedRuntime.isStarted(ctx)) continue
-            val b = SeedRuntime.brain(ctx)
-            try { b.overnight() } catch (e: Exception) { b.journal("Overnight problem: ${e.message}") }
-        }
-        return Result.success()
-    }
-
-    companion object {
-        fun schedule(ctx: Context) {
-            val c = Constraints.Builder().setRequiresCharging(true).setRequiresDeviceIdle(true).build()
-            WorkManager.getInstance(ctx).enqueueUniquePeriodicWork(
-                "leaf-night", ExistingPeriodicWorkPolicy.KEEP,
-                PeriodicWorkRequestBuilder<NightWorker>(3, TimeUnit.HOURS).setConstraints(c).build()
-            )
-        }
+        if (f.isBlank()) return
+        Bus.send(core.ctx, Seeds.MEMORY, Msg.STORE, JSONObject().put("kind", "day").put("importance", 0.4)
+            .put("text", "Day summary $night:\n$f"))
     }
 }
