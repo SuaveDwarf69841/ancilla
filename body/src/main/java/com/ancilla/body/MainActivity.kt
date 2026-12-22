@@ -191,7 +191,7 @@ class MainActivity : SeedActivity() {
         training.card(pad = 8, top = 0) {
             val s = f.session
             val left = s?.items?.count { it.done == null } ?: 0
-            navRow(S.drawable.i_workout, when { s == null -> "Rest day"; left == 0 -> "All done for today"; s.light -> "A light session"; else -> "Today's session" },
+            navRow(S.drawable.i_workout, when { s == null -> "Rest day"; left == 0 -> "All done for today"; s.light -> "A light session"; s.deload -> "A lighter week"; else -> "Today's session" },
                 s?.items?.joinToString(", ") { it.rung.name }?.replaceFirstChar { it.uppercase() } ?: "You're low on rest, so let today be easy", hue) {
                 startActivity(Intent(this@MainActivity, TrainingActivity::class.java))
             }

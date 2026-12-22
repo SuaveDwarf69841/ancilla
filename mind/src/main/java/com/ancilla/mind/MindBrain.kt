@@ -250,6 +250,7 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
         .put("focusToday", Focus.minutesOn(ctx, LocalDate.now(zone)))
         .put("focusEnd", Focus.active(ctx)?.optLong("end") ?: 0L)
         .put("mood", todayMood()?.first ?: 0)
+        .put("habits", JSONArray(Routines.list(this).map { JSONObject().put("name", it.name).put("perWeek", it.perWeek).put("week", JSONArray(it.week)) }))
 
     override suspend fun overnight() {
         Habits.learnWakeTime(ctx)?.let {

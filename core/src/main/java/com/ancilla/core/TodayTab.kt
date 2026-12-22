@@ -24,6 +24,7 @@ import com.ancilla.seed.btn
 import com.ancilla.seed.btnRow
 import com.ancilla.seed.card
 import com.ancilla.seed.dp
+import com.ancilla.seed.habitRow
 import com.ancilla.seed.hideKeyboard
 import com.ancilla.seed.iconButton
 import com.ancilla.seed.input
@@ -93,6 +94,7 @@ class TodayTab(private val a: MainActivity) : Tab {
         waiting()
         today(s)
         mood(s)
+        habits(s)
         steps()
         next(s)
         question()
@@ -219,6 +221,25 @@ class TodayTab(private val a: MainActivity) : Tab {
         val m = s.detail(Seeds.MIND).optInt("mood")
         body.section(if (m == 0) "How are you today?" else "Today feels ${com.ancilla.seed.MOODS[m - 1].lowercase().replace("ok", "OK")}")
         body.card(pad = 8, top = 0) { moodPicker(m) { act(Seeds.MIND, "log_mood", JSONObject().put("score", it)) } }
+    }
+
+    private fun habits(s: Snapshot) {
+        val list = s.detail(Seeds.MIND).optJSONArray("habits") ?: return
+        if (list.length() == 0) return
+        val mind = { a.openPart("com.ancilla.mind.MainActivity") }
+        body.section("Habits", "All habits") { mind() }
+        body.card(top = 0) {
+            for (i in 0 until list.length()) {
+                val h = list.getJSONObject(i)
+                val w = h.optJSONArray("week") ?: continue
+                val week = (0 until w.length()).map { w.optBoolean(it) }
+                if (week.isEmpty()) continue
+                // Taking a tick back happens in Mind, so a stray tap here can't undo one.
+                habitRow(h.optString("name"), h.optInt("perWeek", 7), week, Look.part(a, Seeds.MIND)) {
+                    if (week.last()) mind() else act(Seeds.MIND, "habit_done", JSONObject().put("name", h.optString("name")))
+                }
+            }
+        }
     }
 
     private fun steps() {

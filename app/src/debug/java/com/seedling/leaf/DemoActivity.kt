@@ -90,6 +90,11 @@ class DemoActivity : Activity() {
         for (i in 1..13) m.putMetric(LocalDate.now().minusDays(i.toLong()).toString(), "mood", moods[i].toDouble())
         m.logMood(4, "steady")
         m.store.put("wake", "06:20")
+        fun days(vararg back: Long) = JSONArray(back.map { LocalDate.now().minusDays(it).toString() })
+        m.store.put("routines", JSONArray()
+            .put(JSONObject().put("name", "stretch").put("perWeek", 5).put("since", LocalDate.now().minusDays(20).toString()).put("done", days(0, 1, 3, 4)))
+            .put(JSONObject().put("name", "read 20 minutes").put("perWeek", 3).put("since", LocalDate.now().minusDays(20).toString()).put("done", days(2, 5)))
+            .put(JSONObject().put("name", "tidy the bench").put("perWeek", 1).put("since", LocalDate.now().minusDays(9).toString()).put("done", days(6))).toString())
         val db: MindDb = field(m, "db")
         for (t in listOf("On days after 7+ hours of sleep, your mood tends to be about a point higher.", "More steps tends to go with a better mood for you.")) {
             db.writableDatabase.insert("insights", null, ContentValues().apply { put("ts", System.currentTimeMillis() - DAY); put("rule", "demo"); put("text", t) })

@@ -25,6 +25,10 @@ import com.ancilla.seed.card
 import com.ancilla.seed.dp
 import com.ancilla.seed.hideKeyboard
 import com.ancilla.seed.input
+import com.ancilla.seed.habitRow
+import com.ancilla.seed.sheet
+import com.ancilla.seed.confirm
+import com.ancilla.seed.addField
 import com.ancilla.seed.label
 import com.ancilla.seed.lp
 import com.ancilla.seed.moodPicker
@@ -51,6 +55,7 @@ class MainActivity : SeedActivity() {
     private val mind get() = brain as MindBrain
     private lateinit var focusBox: LinearLayout
     private lateinit var moodBox: LinearLayout
+    private lateinit var habits: LinearLayout
     private lateinit var patterns: LinearLayout
     private lateinit var senses: LinearLayout
     private var minutes = 25
@@ -78,6 +83,7 @@ class MainActivity : SeedActivity() {
     override fun buildDomain(col: LinearLayout) {
         focusBox = col.box()
         moodBox = col.box()
+        habits = col.box()
         col.section("A thought or curiosity")
         col.card(top = 0) {
             val note = input("What's worth keeping?", lines = 3)
@@ -99,14 +105,15 @@ class MainActivity : SeedActivity() {
 
     override fun onRefreshed() {
         lifecycleScope.launch {
-            class Now(val end: Long, val start: Long, val topic: String, val today: Int, val mood: Int, val week: List<Pair<LocalDate, Double?>>, val found: List<Pair<Long, String>>)
+            class Now(val end: Long, val start: Long, val topic: String, val today: Int, val mood: Int, val week: List<Pair<LocalDate, Double?>>, val found: List<Pair<Long, String>>, val habits: List<Routines.Item>)
             val n = withContext(Dispatchers.IO) {
                 val f = Focus.active(this@MainActivity); val d = LocalDate.now()
                 Now(f?.optLong("end") ?: 0L, f?.optLong("start") ?: 0L, f?.optString("topic") ?: "", Focus.minutesOn(this@MainActivity, d), mind.todayMood()?.first ?: 0,
-                    (6 downTo 0).map { i -> d.minusDays(i.toLong()).let { it to mind.metric("mood", it) } }, mind.recentInsights(8))
+                    (6 downTo 0).map { i -> d.minusDays(i.toLong()).let { it to mind.metric("mood", it) } }, mind.recentInsights(8), Routines.list(mind))
             }
             if (n.end > 0) running(n.end, n.start, n.topic) else if (focusing != false) ready(n.today)
             drawMood(n.mood, n.week)
+            drawHabits(n.habits)
             drawPatterns(n.found)
             drawSenses()
         }
@@ -173,6 +180,32 @@ class MainActivity : SeedActivity() {
                 addView(Bars(context, hue, week.map { it.second }, week.map { it.first.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()) }) { MOODS[(it.toInt() - 1).coerceIn(0, 4)] },
                     lp(-1, dp(140), top = dp(12)))
         }
+    }
+
+    // ---- habits
+
+    private fun drawHabits(list: List<Routines.Item>) {
+        habits.removeAllViews()
+        habits.section("Habits")
+        habits.card(top = 0) {
+            if (list.isEmpty()) label("Something small you'd like to do more often. There are no streaks to lose.", 14.5f, Look.p(context).muted)
+            for (h in list) habitRow(h.name, h.perWeek, h.week, hue, onMore = { stopTracking(h.name) }) {
+                habit { if (h.doneToday) Routines.undo(mind, h.name) else Routines.done(mind, h.name) }
+            }
+            if (list.size < 8) addField("A habit, like \"stretch\"") { name -> hideKeyboard(); howOften(name) }
+        }
+    }
+
+    private fun howOften(name: String) = sheet(name.replaceFirstChar { it.uppercase() }, "How many days a week would feel good, not just possible?") { d ->
+        var days = "3"
+        segmented((1..7).map { "$it" to "$it" }, days) { days = it }
+        btn("Start", Btn.PRIMARY) { d.dismiss(); habit { Routines.add(mind, name, days.toInt()) } }
+    }
+
+    private fun stopTracking(name: String) = confirm("Stop tracking this?", "\"$name\" leaves your list. How often you did it is kept in Memory.", "Stop tracking") { habit { Routines.drop(mind, name) } }
+
+    private fun habit(change: () -> String) {
+        lifecycleScope.launch { toast(withContext(Dispatchers.IO) { change() }); refresh() }
     }
 
     private fun drawPatterns(found: List<Pair<Long, String>>) {
