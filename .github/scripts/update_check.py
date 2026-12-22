@@ -82,6 +82,7 @@ def crashed():
 
 
 adb("root"); time.sleep(3); adb("wait-for-device")
+adb("shell", "wm", "size", "1080x2340"); adb("shell", "wm", "density", "450")  # the swipes below assume a phone-sized screen
 adb("uninstall", PKG, check=False)
 adb("install", OLD)
 for p in ("POST_NOTIFICATIONS", "RECORD_AUDIO", "CAMERA"):
