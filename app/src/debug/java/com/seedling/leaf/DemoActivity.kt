@@ -79,6 +79,8 @@ class DemoActivity : Activity() {
             "hr_avg" to 72.0 + i % 4, "exercise_min" to listOf(35.0, 0.0, 50.0, 20.0)[i % 4], "kcal" to 2100.0 + i * 20, "protein_g" to 118.0 + i))
         b.store.put("hcState", "ok"); b.store.put("bedtime", "22:15"); b.store.putNum("lastSync", System.currentTimeMillis() - 600_000)
         com.ancilla.body.Logs.add(b, "water", 5.0, "")
+        for ((move, lv) in mapOf("push" to 3L, "pull" to 5L, "legs" to 2L, "core" to 1L)) b.store.putNum("prog:$move", lv)
+        com.ancilla.body.Program.log(b, "push", listOf(12, 11, 10))
     }
 
     private fun mind() {

@@ -52,6 +52,8 @@ class MainActivity : SeedActivity() {
     private val body get() = brain as BodyBrain
     private lateinit var facts: LinearLayout
     private lateinit var tonight: LinearLayout
+    private lateinit var training: LinearLayout
+    private var drawn = false
 
     private val askHealth = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) { granted ->
         if (granted.intersect(Health.READ).isNotEmpty()) {
@@ -72,6 +74,8 @@ class MainActivity : SeedActivity() {
 
     override fun buildDomain(col: LinearLayout) {
         facts = col.box()
+        col.section("Training")
+        training = col.box()
         col.section("Log something")
         col.card(top = 0) {
             btn("Add a glass of water", Btn.TONAL, S.drawable.i_water) { log("log_water", JSONObject().put("glasses", 1)) }
@@ -119,20 +123,24 @@ class MainActivity : SeedActivity() {
         }
     }
 
-    private class Facts(val today: Map<String, Double>, val nights: List<Pair<LocalDate, Double?>>, val ready: Coach.Readiness?, val water: Double, val last: Long, val connected: Boolean)
+    private class Facts(val today: Map<String, Double>, val nights: List<Pair<LocalDate, Double?>>, val ready: Coach.Readiness?, val water: Double, val last: Long, val connected: Boolean, val session: Program.Session?)
 
     override fun onRefreshed() {
         lifecycleScope.launch {
-            val f = withContext(Dispatchers.IO) {
+            // Health Connect can take seconds to answer, so show what Body already knows before asking it.
+            suspend fun gather(granted: Boolean) = withContext(Dispatchers.IO) {
                 val d = LocalDate.now()
                 val nights = (6 downTo 0).map { i -> d.minusDays(i.toLong()).let { it to body.day(it.toString())["sleep_h"] } }
-                val granted = try {
+                Facts(body.day(d.toString()), nights, body.coach.readiness(), Logs.total(body, "water", d), body.store.getLong("lastSync"), granted, Program.session(body))
+            }
+            if (!drawn) { drawn = true; draw(gather(granted = true)) }
+            val granted = withContext(Dispatchers.IO) {
+                try {
                     if (!Health.available(this@MainActivity)) false else
                         HealthConnectClient.getOrCreate(this@MainActivity).permissionController.getGrantedPermissions().intersect(Health.READ).isNotEmpty()
-                } catch (e: Exception) { false }
-                Facts(body.day(d.toString()), nights, body.coach.readiness(), Logs.total(body, "water", d), body.store.getLong("lastSync"), granted)
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { false }
             }
-            draw(f)
+            draw(gather(granted))
         }
     }
 
@@ -179,6 +187,16 @@ class MainActivity : SeedActivity() {
         if (extra.isNotEmpty() || f.last > 0) facts.label(
             (extra.entries.map { (k, v) -> "${Metrics.label(k).replaceFirstChar { it.uppercase() }} ${Metrics.fmt(k, v)}" } + "Synced ${Text.ago(f.last)}").joinToString(", "),
             13.5f, pal.muted).setPadding(dp(4), dp(12), dp(4), 0)
+
+        training.removeAllViews()
+        training.card(pad = 8, top = 0) {
+            val s = f.session
+            val left = s?.items?.count { it.done == null } ?: 0
+            navRow(S.drawable.i_workout, when { s == null -> "Rest day"; left == 0 -> "All done for today"; s.light -> "A light session"; else -> "Today's session" },
+                s?.items?.joinToString(", ") { it.rung.name }?.replaceFirstChar { it.uppercase() } ?: "You're low on rest, so let today be easy", hue) {
+                startActivity(Intent(this@MainActivity, TrainingActivity::class.java))
+            }
+        }
 
         tonight.removeAllViews()
         tonight.card(pad = 8, top = 0) {

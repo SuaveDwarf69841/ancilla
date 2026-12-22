@@ -41,8 +41,14 @@ object Program {
 
     fun rung(b: BodyBrain, move: String): Rung = LADDERS.getValue(move)[level(b, move)]
 
-    /** Today's session in one line, or null on a rest day. */
-    fun today(b: BodyBrain): String? {
+    /** One movement in today's session: which rung to do, how many sets, and the rep (or second) range. */
+    data class Item(val move: String, val index: Int, val rung: Rung, val sets: Int, val lo: Int, val hi: Int, val done: String?)
+
+    /** Today's session. [light] means every movement is a rung easier than usual. */
+    data class Session(val light: Boolean, val items: List<Item>)
+
+    /** Today's session from readiness, or null on a rest day. */
+    fun session(b: BodyBrain): Session? {
         val score = b.coach.readiness()?.score ?: 65
         val (sets, drop) = when {
             score >= 80 -> 4 to 0
@@ -50,32 +56,45 @@ object Program {
             score >= 40 -> 2 to 1
             else -> return null
         }
-        val done = b.store.get("prog:done") == LocalDate.now().toString()
-        val parts = LADDERS.keys.map { move ->
+        return Session(drop > 0, LADDERS.keys.map { move ->
             val lv = (level(b, move) - drop).coerceAtLeast(0)
             val r = LADDERS.getValue(move)[lv]
             val (lo, hi) = range(r)
-            "$sets×${if (r.timed) "${lo}–${hi} s" else "$lo–$hi"} ${r.name}"
-        }
-        val head = if (drop > 0) "Light session (a rung easier today)" else "Today's session"
-        return "$head: " + parts.joinToString(", ") + if (done) ". Already logged today." else ". Rest 1–2 minutes between sets."
+            Item(move, lv, r, sets, lo, hi, doneToday(b, move))
+        })
+    }
+
+    /** What was logged for this movement today, like "push-ups 12, 11, 10", or null. */
+    fun doneToday(b: BodyBrain, move: String): String? =
+        b.store.get("prog:done:$move")?.split("|", limit = 2)?.takeIf { it.size == 2 && it[0] == LocalDate.now().toString() }?.get(1)
+
+    /** Today's session in one line, or null on a rest day. */
+    fun today(b: BodyBrain): String? {
+        val s = session(b) ?: return null
+        val done = b.store.get("prog:done") == LocalDate.now().toString()
+        val head = if (s.light) "Light session (a rung easier today)" else "Today's session"
+        return "$head: " + s.items.joinToString(", ") { "${it.sets}×${it.lo}–${it.hi}${if (it.rung.timed) " s" else ""} ${it.rung.name}" } +
+            if (done) ". Already logged today." else ". Rest 1–2 minutes between sets."
     }
 
     /**
      * Log one movement's sets, e.g. move "push", reps "12,12,11". Moves up a rung when every set
-     * hits the top of the range (at least 3 sets). Returns a short message for Leaf to say.
+     * hits the top of the range (at least 3 sets). On a light day it is the easier rung that gets
+     * logged, and that never moves a pattern up. Returns a short message for Leaf to say.
      */
     fun log(b: BodyBrain, move: String, reps: List<Int>): String {
         val m = move.lowercase().trim().let { key -> LADDERS.keys.firstOrNull { key.startsWith(it) } } ?: return "Which pattern: push, pull, legs or core?"
         if (reps.isEmpty() || reps.any { it <= 0 || it > 300 }) return "How many reps (or seconds) in each set?"
-        val r = rung(b, m)
+        val lv = level(b, m)
+        val at = session(b)?.items?.firstOrNull { it.move == m }?.index ?: lv
+        val r = LADDERS.getValue(m)[at]
         val (_, hi) = range(r)
         Logs.add(b, "sets", reps.sum().toDouble(), "$m: ${r.name} ${reps.joinToString(",")}")
         b.store.put("prog:done", LocalDate.now().toString())
+        b.store.put("prog:done:$m", "${LocalDate.now()}|${r.name} ${reps.joinToString(", ")}${if (r.timed) " s" else ""}")
         Bus.send(b.ctx, Seeds.CORE, Msg.AWARD, JSONObject().put("stat", "strength").put("base", 0.4).put("why", "${r.name} session"))
         val ladder = LADDERS.getValue(m)
-        val lv = level(b, m)
-        if (reps.size >= 3 && reps.all { it >= hi } && lv < ladder.size - 1) {
+        if (at == lv && reps.size >= 3 && reps.all { it >= hi } && lv < ladder.size - 1) {
             b.store.putNum("prog:$m", (lv + 1).toLong())
             Bus.send(b.ctx, Seeds.CORE, Msg.AWARD, JSONObject().put("stat", "strength").put("base", 2.0).put("why", "progressed to ${ladder[lv + 1].name}"))
             Bus.send(b.ctx, Seeds.MEMORY, Msg.STORE, JSONObject().put("kind", "body").put("importance", 0.5)
@@ -84,6 +103,7 @@ object Program {
             return "Logged ${r.name}: ${reps.joinToString(", ")}. That's every set at $hi, so next time it's ${ladder[lv + 1].name}."
         }
         val unit = if (r.timed) " s" else ""
+        if (at < lv) return "Logged ${r.name}: ${reps.joinToString(", ") { "$it$unit" }}. A light day, so your level stays where it is."
         return "Logged ${r.name}: ${reps.joinToString(", ") { "$it$unit" }}. Aim for ${if (reps.size < 3) "3 sets" else "$hi$unit on every set"} to move up."
     }
 

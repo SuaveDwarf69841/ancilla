@@ -9,6 +9,7 @@ import android.content.Intent
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import android.util.SizeF
 import android.widget.RemoteViews
 import com.ancilla.seed.Nudge
 import com.ancilla.seed.Policy
@@ -73,8 +74,13 @@ class LeafWidget : AppWidgetProvider() {
             for (id in ids) mgr.updateAppWidget(id, views(ctx))
         }
 
-        private fun views(ctx: Context): RemoteViews {
-            val v = RemoteViews(ctx.packageName, R.layout.leaf_widget)
+        /** Android picks the layout that fits the size the widget has been given. */
+        private fun views(ctx: Context): RemoteViews =
+            if (Build.VERSION.SDK_INT < 31) views(ctx, small = false)
+            else RemoteViews(mapOf(SizeF(120f, 80f) to views(ctx, small = true), SizeF(210f, 130f) to views(ctx, small = false)))
+
+        fun views(ctx: Context, small: Boolean): RemoteViews {
+            val v = RemoteViews(ctx.packageName, if (small) R.layout.leaf_widget_small else R.layout.leaf_widget)
             val last = try { Nudge.recent(ctx, 1).firstOrNull()?.third } catch (e: Exception) { null }
             v.setTextViewText(R.id.leaf_widget_text, when {
                 Policy.paused(ctx) -> "Leaf is paused."
@@ -89,7 +95,7 @@ class LeafWidget : AppWidgetProvider() {
             val pause = PendingIntent.getBroadcast(ctx, 3,
                 Intent(ctx, LeafWidget::class.java).setAction(ACTION_PAUSE), PendingIntent.FLAG_IMMUTABLE)
             v.setOnClickPendingIntent(R.id.leaf_widget_talk, talk)
-            v.setOnClickPendingIntent(R.id.leaf_widget_text, home)
+            v.setOnClickPendingIntent(R.id.leaf_widget, home)
             v.setOnClickPendingIntent(R.id.leaf_widget_pause, pause)
             return v
         }
