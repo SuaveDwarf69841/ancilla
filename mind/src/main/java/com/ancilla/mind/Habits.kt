@@ -124,8 +124,7 @@ object Habits {
         return if (on) ((now - start) / 60_000L).toInt() else 0
     }
 
-    fun scrollMinutes(m: MindBrain): Int {
-        val now = System.currentTimeMillis()
+    fun scrollMinutes(m: MindBrain, now: Long = System.currentTimeMillis()): Int {
         val ev = events(m.ctx, now - 3 * 3_600_000L, now) ?: return 0
         val picked = ScrollApps.choices(m)
         val feeds = HashMap<String, Boolean>()

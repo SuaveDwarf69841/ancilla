@@ -42,8 +42,8 @@ def scroll():
     adb("shell", "cmd", "statusbar", "expand-notifications"); time.sleep(3)
 
 
-def record():
-    lines = [l for l in adb("logcat", "-d", "-s", "LeafDemo").splitlines() if "scroll break" in l]
+def record(words="scroll break"):
+    lines = [l for l in adb("logcat", "-d", "-s", "LeafDemo").splitlines() if words in l]
     return lines[-1] if lines else "nothing logged"
 
 
@@ -65,3 +65,16 @@ for _ in range(6):
     adb("shell", "input", "swipe", "540", "1700", "540", "700", "400"); time.sleep(1)
 print("BREAK switch after Turn off (should be false):", [n["checked"] for n in found])
 shot("scroll-break-off")
+
+# The real thing: a minute and a bit in one app, read back from the phone's own usage record.
+adb("shell", "appops", "set", PKG, "GET_USAGE_STATS", "allow")
+adb("shell", "am", "start", "-W", "-a", "android.settings.SETTINGS"); time.sleep(65)
+at = int(adb("shell", "date", "+%s")) * 1000 - 2000
+adb("shell", "am", "start", "-W", "-n", f"{PKG}/.DemoActivity", "--el", "scrolledAt", str(at)); time.sleep(5)
+print("BREAK real usage (should be 1 min, Settings counted):", record("scrolled for"))
+adb("shell", "am", "force-stop", PKG)
+adb("shell", "am", "start", "-W", "-n", f"{PKG}/com.ancilla.mind.MainActivity"); time.sleep(4)
+for _ in range(7): adb("shell", "input", "swipe", "540", "1700", "540", "700", "400"); time.sleep(0.6)
+tap("Interrupt long scrolling"); shot("scroll-break-options")
+for _ in range(3): adb("shell", "input", "swipe", "540", "1700", "540", "700", "400"); time.sleep(0.6)
+tap("Which apps count"); shot("scroll-break-apps")

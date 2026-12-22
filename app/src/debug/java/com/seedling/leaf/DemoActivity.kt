@@ -15,6 +15,7 @@ import com.ancilla.memory.MemoryBrain
 import com.ancilla.mind.Breaks
 import com.ancilla.mind.MindBrain
 import com.ancilla.mind.MindDb
+import com.ancilla.mind.ScrollApps
 import com.ancilla.seed.LeafDb
 import com.ancilla.seed.Offers
 import com.ancilla.seed.Policy
@@ -31,6 +32,16 @@ class DemoActivity : Activity() {
         super.onCreate(savedInstanceState)
         // "scroll" pretends they've been scrolling for half an hour, to check the scroll break.
         if (intent.getBooleanExtra("scroll", false)) { Thread { scrollBreak(); runOnUiThread { finish() } }.start(); return }
+        // "scrolledAt" reads the phone's real usage as it stood at that moment, with Android's Settings counted as scrolling.
+        intent.getLongExtra("scrolledAt", 0).takeIf { it > 0 }?.let { at ->
+            Thread {
+                val m = SeedRuntime.brain(this, Seeds.MIND) as MindBrain
+                ScrollApps.choose(m, "com.android.settings", true)
+                Log.i("LeafDemo", "scrolled for ${com.ancilla.mind.Habits.scrollMinutes(m, at)} min, listed: ${ScrollApps.list(m)}")
+                runOnUiThread { finish() }
+            }.start()
+            return
+        }
         Thread {
             // "fresh" wakes the parts and adds nothing, like someone's first day.
             for (step in if (intent.getBooleanExtra("fresh", false)) listOf(::core) else listOf(::core, ::body, ::mind, ::knowledge, ::memory, ::beats)) {
