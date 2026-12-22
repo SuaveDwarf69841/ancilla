@@ -15,6 +15,7 @@ import com.ancilla.seed.SeedRuntime
 import com.ancilla.seed.Seeds
 import com.ancilla.seed.SkillDef
 import com.ancilla.seed.Text
+import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
 import java.time.ZoneId
@@ -250,6 +251,7 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
         .put("focusToday", Focus.minutesOn(ctx, LocalDate.now(zone)))
         .put("focusEnd", Focus.active(ctx)?.optLong("end") ?: 0L)
         .put("mood", todayMood()?.first ?: 0)
+        .put("habits", JSONArray(Routines.list(this).map { JSONObject().put("name", it.name).put("perWeek", it.perWeek).put("week", JSONArray(it.week)) }))
 
     override suspend fun overnight() {
         Habits.learnWakeTime(ctx)?.let {

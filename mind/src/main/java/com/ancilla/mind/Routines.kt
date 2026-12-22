@@ -21,9 +21,12 @@ object Routines {
 
     private fun find(a: JSONArray, name: String): JSONObject? {
         val n = name.trim().lowercase()
-        return (0 until a.length()).map { a.getJSONObject(it) }.firstOrNull {
+        if (n.isEmpty()) return null
+        val all = (0 until a.length()).map { a.getJSONObject(it) }
+        // The exact name wins, so "read" never ticks off "read 20 minutes" when both are tracked.
+        return all.firstOrNull { it.optString("name").lowercase() == n } ?: all.firstOrNull {
             val h = it.optString("name").lowercase()
-            h == n || h.startsWith(n) || n.startsWith(h)
+            h.startsWith(n) || n.startsWith(h)
         }
     }
 
@@ -49,12 +52,36 @@ object Routines {
         val h = find(a, name) ?: return if (a.length() == 0) "No habits yet. Say which one you'd like to build." else
             "Which one? You're tracking: " + (0 until a.length()).joinToString { a.getJSONObject(it).optString("name") }
         val today = LocalDate.now()
+        if (today in days(h)) return "${h.optString("name")} is already ticked off today."
         val ds = (days(h) + today).distinct().filter { !it.isBefore(today.minusDays(56)) }.sorted()
         h.put("done", JSONArray(ds.map { it.toString() }))
+        val first = h.optString("awarded") != today.toString() // undoing and ticking again earns nothing extra
+        h.put("awarded", today.toString())
         save(m, a)
-        Bus.send(m.ctx, Seeds.CORE, Msg.AWARD, JSONObject().put("stat", "focus").put("base", 0.2).put("why", "kept a habit: ${h.optString("name")}"))
+        if (first) Bus.send(m.ctx, Seeds.CORE, Msg.AWARD, JSONObject().put("stat", "focus").put("base", 0.2).put("why", "kept a habit: ${h.optString("name")}"))
         val week = ds.count { !it.isBefore(today.minusDays(6)) }
         return "Noted: ${h.optString("name")}. That's $week of ${h.optInt("perWeek")} this week."
+    }
+
+    /** Takes back today's tick, for a tap by mistake. */
+    fun undo(m: MindBrain, name: String): String {
+        val a = load(m)
+        val h = find(a, name) ?: return "I'm not tracking that."
+        h.put("done", JSONArray(days(h).filter { it != LocalDate.now() }.map { it.toString() }))
+        save(m, a)
+        return "Taken back: ${h.optString("name")}."
+    }
+
+    /** A habit for the screen: [week] is the last seven days, oldest first, ending today. */
+    data class Item(val name: String, val perWeek: Int, val week: List<Boolean>) { val doneToday get() = week.last() }
+
+    fun list(m: MindBrain): List<Item> {
+        val a = load(m)
+        val today = LocalDate.now()
+        return (0 until a.length()).map { a.getJSONObject(it) }.map { h ->
+            val ds = days(h).toSet()
+            Item(h.optString("name"), h.optInt("perWeek", 7), (6 downTo 0).map { today.minusDays(it.toLong()) in ds })
+        }
     }
 
     fun drop(m: MindBrain, name: String): String {

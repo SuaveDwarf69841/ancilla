@@ -10,6 +10,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.text.Spannable
 import android.text.SpannableStringBuilder
 import android.text.TextUtils
@@ -428,6 +429,31 @@ fun LinearLayout.tickRow(title: String, sub: String = "", indent: Int = 0, hue: 
     if (sub.isNotEmpty()) words.label(sub, 13f, pal.muted)
     r.addView(words, lp(0, WRAP, 1f))
     if (onMore != null) r.addView(context.iconButton(R.drawable.i_close, "Drop: $title", pal.muted) { onMore() }, lp(context.dp(44), context.dp(44)))
+    addView(r, lp(MATCH, WRAP))
+}
+
+/** A habit: a round tick for today, and a dot for each of the last seven days. [week] ends today. */
+fun LinearLayout.habitRow(name: String, perWeek: Int, week: List<Boolean>, hue: Int, onMore: (() -> Unit)? = null, onTap: () -> Unit) {
+    val pal = Look.p(context)
+    val done = week.last()
+    val sub = "${week.count { it }} of $perWeek day${if (perWeek == 1) "" else "s"} this week"
+    val r = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL; minimumHeight = context.dp(60) }
+    r.addView(ImageButton(context).apply {
+        contentDescription = if (done) "$name, done today" else "Mark $name done today"
+        background = InsetDrawable(Look.pressable(context, if (done) hue else Look.wash(hue, pal.surface, 0.14f), context.dp(18).toFloat()), context.dp(6))
+        setImageDrawable(context.icon(R.drawable.i_check, if (done) pal.surface else Look.wash(hue, pal.surface, 0.55f)))
+        setPadding(context.dp(14), context.dp(14), context.dp(14), context.dp(14)); scaleType = ImageView.ScaleType.CENTER_INSIDE
+        setOnClickListener { onTap() }
+    }, lp(context.dp(48), context.dp(48), start = context.dp(-6), end = context.dp(8)))
+    val words = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(0, context.dp(8), 0, context.dp(8)) }
+    words.label(name.replaceFirstChar { it.uppercase() }, 15.5f, face = Look.medium(context))
+    words.label(sub, 13f, pal.muted)
+    r.addView(words, lp(0, WRAP, 1f, end = context.dp(8)))
+    for (d in week) r.addView(View(context).apply {
+        background = Look.rounded(if (d) hue else Look.wash(hue, pal.surface, 0.18f), context.dp(4).toFloat())
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }, lp(context.dp(8), context.dp(8), start = context.dp(4)))
+    if (onMore != null) r.addView(context.iconButton(R.drawable.i_close, "Stop tracking $name", pal.muted) { onMore() }, lp(context.dp(44), context.dp(44), start = context.dp(4)))
     addView(r, lp(MATCH, WRAP))
 }
 
