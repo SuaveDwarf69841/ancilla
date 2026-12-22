@@ -37,6 +37,8 @@ object Tools {
         Tool("set_alarm", Seeds.CORE, Level.ASK, "hour, minute, label", "set an alarm in the Clock app"),
         Tool("log_water", Seeds.BODY, Level.AUTO, "glasses", "log glasses of water"),
         Tool("log_workout", Seeds.BODY, Level.AUTO, "kind, minutes, note", "log a workout"),
+        Tool("log_sets", Seeds.BODY, Level.AUTO, "move (push|pull|legs|core), reps (e.g. \"10,9,8\")", "log today's bodyweight sets for one pattern; moves them up a progression when every set hits the top"),
+        Tool("set_level", Seeds.BODY, Level.AUTO, "move (push|pull|legs|core), exercise", "set where they are on a bodyweight ladder"),
         Tool("log_mood", Seeds.MIND, Level.AUTO, "score (1-5), word", "log today's mood"),
         Tool("start_focus", Seeds.MIND, Level.AUTO, "minutes, topic", "start a focus block"),
         Tool("add_todo", Seeds.CORE, Level.AUTO, "text", "add a step for today to the goal ladder"),
