@@ -79,6 +79,7 @@ def measure(apk):
         sh("input keyevent HOME")
         for t in (20, 100):
             time.sleep(t if t == 20 else 80); out[f"model_pss_{t}s_after_leaving_mb"] = pss_mb()
+        stop(); out.update(perf("follow", wait=900))
         return out
     def many(what, key, n):
         rs = []

@@ -1,6 +1,9 @@
 package com.seedling.leaf
 
+import android.app.Activity
 import android.app.Application
+import android.content.ComponentCallbacks2
+import android.os.Bundle
 import com.ancilla.body.BodyBrain
 import com.ancilla.core.Backup
 import com.ancilla.core.CoreBrain
@@ -9,6 +12,7 @@ import com.ancilla.core.NightWorker
 import com.ancilla.knowledge.KnowledgeBrain
 import com.ancilla.memory.MemoryBrain
 import com.ancilla.mind.MindBrain
+import com.ancilla.seed.Ai
 import com.ancilla.seed.SeedBrain
 import com.ancilla.seed.SeedContext
 import com.ancilla.seed.SeedHost
@@ -24,9 +28,27 @@ class LeafApp : Application(), SeedHost {
         // A restore you chose last time is swapped in before any database opens.
         try { Backup.finishPendingRestore(this) } catch (e: Exception) { }
         Nudge.openActivity = MainActivity::class.java
+        registerActivityLifecycleCallbacks(Showing())
         try {
             if (brain(Seeds.CORE).store.get("started") != null) NightWorker.schedule(this)
         } catch (e: Exception) { }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) Ai.giveBackMemory()
+    }
+
+    /** Tells the AI engine whether any of Leaf's screens are showing. */
+    private class Showing : ActivityLifecycleCallbacks {
+        private var count = 0
+        override fun onActivityStarted(a: Activity) { if (count++ == 0) Ai.setOnScreen(true) }
+        override fun onActivityStopped(a: Activity) { if (--count == 0) Ai.setOnScreen(false) }
+        override fun onActivityCreated(a: Activity, b: Bundle?) {}
+        override fun onActivityResumed(a: Activity) {}
+        override fun onActivityPaused(a: Activity) {}
+        override fun onActivitySaveInstanceState(a: Activity, b: Bundle) {}
+        override fun onActivityDestroyed(a: Activity) {}
     }
 
     override fun brain(seedId: String): SeedBrain = synchronized(brains) {

@@ -84,7 +84,7 @@ class TalkTab(private val a: MainActivity) : Tab {
             setPadding(a.dp(4), a.dp(12), a.dp(4), a.dp(12)); gravity = Gravity.CENTER_VERTICAL
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             doAfterTextChanged { drawGo() }
-            setOnFocusChangeListener { _, has -> if (has) toEnd() }
+            setOnFocusChangeListener { _, has -> if (has) { toEnd(); Ai.warm(a) } }
         }
         composer.addView(box, lp(0, -2, 1f))
         go = a.iconButton(S.drawable.i_mic, "Talk out loud", pal.onPrimary, pal.primary) { pressGo() }
@@ -236,6 +236,7 @@ class TalkTab(private val a: MainActivity) : Tab {
     }
 
     fun askAboutPhoto(f: File) {
+        Ai.warm(a)
         a.go(MainActivity.TALK)
         a.sheet("What's in the photo?") { d ->
             for (p in PHOTO_ASKS) navRow(null, p.name, p.what, arrow = false) {

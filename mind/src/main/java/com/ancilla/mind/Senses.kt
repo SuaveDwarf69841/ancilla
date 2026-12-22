@@ -40,7 +40,9 @@ object Senses {
     suspend fun currentCell(ctx: Context): String? {
         if (!hasLocation(ctx)) return null
         val lm = ctx.getSystemService(LocationManager::class.java) ?: return null
-        val loc = fresh(lm) ?: lastKnown(lm) ?: return null
+        // If the phone already worked out where it is in the last few minutes, use that instead of asking again.
+        val known = lastKnown(lm)?.takeIf { System.currentTimeMillis() - it.time < 10 * 60 * 1000L }
+        val loc = known ?: fresh(lm) ?: lastKnown(lm) ?: return null
         if (System.currentTimeMillis() - loc.time > 60 * 60 * 1000L) return null
         return cell(loc.latitude, loc.longitude)
     }

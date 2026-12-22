@@ -186,9 +186,11 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
 
     private fun save(date: String, m: Map<String, Double>) {
         val w = db.writableDatabase
-        for ((k, v) in m) {
-            val cv = ContentValues().apply { put("date", date); put("key", k); put("value", v) }
-            w.insertWithOnConflict("days", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        db.together {
+            for ((k, v) in m) {
+                val cv = ContentValues().apply { put("date", date); put("key", k); put("value", v) }
+                w.insertWithOnConflict("days", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+            }
         }
     }
 
@@ -209,8 +211,8 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
             out
         }
 
-    /** Pull the last few days from Health Connect. Works in the background only if allowed. */
-    suspend fun sync(): String {
+    /** Pull the last few days from Health Connect. Works in the background only if allowed. [everything] re-reads older days too. */
+    suspend fun sync(everything: Boolean = false): String {
         if (!Health.available(ctx)) return state("Health Connect isn't available on this phone.")
         val client = HealthConnectClient.getOrCreate(ctx)
         val granted = client.permissionController.getGrantedPermissions()
@@ -219,18 +221,23 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
         val days = JSONArray()
+        // Today and yesterday every time. Data for older days rarely arrives late, so those are re-read every six hours.
+        val now = System.currentTimeMillis()
+        val full = everything || now - store.getLong("lastFullSync") > 6 * 60 * 60 * 1000L
+        val lookback = g("lookbackDays").toInt()
         try {
-            for (i in 0 until g("lookbackDays").toInt()) {
+            for (i in 0 until if (full) lookback else minOf(2, lookback)) {
                 val d = today.minusDays(i.toLong())
                 val m = Health.readDay(client, granted, d, zone)
-                m[Health.SLEEP_ON]?.let { store.put("sleepOn:$d", it.toLong().toString()) }
+                m[Health.SLEEP_ON]?.toLong()?.toString()?.let { if (store.get("sleepOn:$d") != it) store.put("sleepOn:$d", it) }
                 save(d.toString(), m - Health.SLEEP_ON)
                 days.put(JSONObject().put("date", d.toString()).put("metrics", JSONObject(day(d.toString()))))
             }
         } catch (e: SecurityException) {
             return state("Background reading isn't allowed, so Body syncs whenever you open it. (Allow 'access data in background' in Health Connect to fix.)")
         }
-        store.putNum("lastSync", System.currentTimeMillis())
+        store.putNum("lastSync", now)
+        if (full) store.putNum("lastFullSync", now)
         Bus.send(ctx, Seeds.MIND, Msg.METRIC, JSONObject().put("days", days))
 
         val yesterday = today.minusDays(1).toString()
@@ -246,7 +253,7 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
     }
 
     private fun state(s: String): String {
-        store.put("hcState", s)
+        if (store.get("hcState") != s) store.put("hcState", s)
         return s
     }
 

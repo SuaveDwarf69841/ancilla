@@ -69,6 +69,8 @@ class MainActivity : SeedActivity() {
     private var photo: File? = null
     private var tallest = 0
     private var drawn = false
+    private var facts: Snapshot? = null
+    private val stale = HashSet<String>()
 
     companion object {
         const val TAB = "tab"
@@ -110,7 +112,7 @@ class MainActivity : SeedActivity() {
         window.navigationBarColor = pal.surface
         holder = FrameLayout(this)
         bar = LinearLayout(this).apply { setBackgroundColor(pal.surface); setPadding(dp(8), dp(6), dp(8), dp(6)) }
-        drawn = false
+        drawn = false; facts = null; stale.clear()
         tabs = linkedMapOf(TODAY to TodayTab(this), TALK to TalkTab(this), LIFE to LifeTab(this), LEAF to LeafTab(this))
         for ((_, t) in tabs) holder.addView(t.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         val root = LinearLayout(this).apply {
@@ -135,6 +137,15 @@ class MainActivity : SeedActivity() {
         if (tab != TALK) hideKeyboard()
         for ((k, t) in tabs) t.view.visibility = if (k == tab) View.VISIBLE else View.GONE
         drawBar()
+        renderCurrent()
+    }
+
+    /** New facts are drawn on the tab you're looking at now, and on the others when you open them. */
+    private fun show(s: Snapshot) { facts = s; stale.addAll(tabs.keys); renderCurrent() }
+
+    private fun renderCurrent() {
+        val s = facts ?: return
+        if (stale.remove(current)) tabs.getValue(current).render(s)
     }
 
     /** Straight into a conversation, with the keyboard up. */
@@ -207,9 +218,8 @@ class MainActivity : SeedActivity() {
     override fun refresh() {
         lifecycleScope.launch {
             // The parts can take seconds to answer after a cold start, so show what was last known first.
-            if (!drawn) { drawn = true; val quick = withContext(Dispatchers.IO) { remembered() }; for (t in tabs.values) t.render(quick) }
-            val s = withContext(Dispatchers.IO) { snapshot() }
-            for (t in tabs.values) t.render(s)
+            if (!drawn) { drawn = true; show(withContext(Dispatchers.IO) { remembered() }) }
+            show(withContext(Dispatchers.IO) { snapshot() })
         }
     }
 
