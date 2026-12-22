@@ -95,29 +95,46 @@ object Daily {
         val steps = core.db.goals().filter { it.level == "day" || it.level == "week" }.take(5)
         if (steps.isNotEmpty()) sb.append("- Goal ladder: ").append(steps.joinToString("; ") { it.title }).append("\n")
         sb.append(Connect.briefLines(core.ctx, kind))
+        if (kind == "morning") priority(sb.toString(), steps.firstOrNull()?.title)?.let { sb.insert(0, "- Top priority: $it\n") }
         return sb.toString().trim()
+    }
+
+    /**
+     * The one thing that matters most this morning, chosen by plain rules so it's predictable:
+     * something someone is waiting on, then a trip today, then today's goal step, then training.
+     */
+    fun priority(facts: String, goalStep: String?): String? {
+        val lines = facts.lines().map { it.removePrefix("- ").trim() }.filter { it.isNotBlank() }
+        lines.firstOrNull { it.contains("overdue", ignoreCase = true) }?.let { return it.substringAfter(": ").trimEnd('.') }
+        lines.firstOrNull { it.contains("Field trip today", ignoreCase = true) }?.let { return it.substringAfter(": ").trimEnd('.') }
+        goalStep?.let { return it }
+        lines.firstOrNull { it.contains("session:", ignoreCase = true) }?.let { return "today's training" }
+        return null
     }
 
     /** Draft tomorrow's morning briefing overnight, so it's instant at wake-up. */
     suspend fun draftMorning(ctx: Context, core: CoreBrain) {
         val f = facts(core, "morning")
         val text = Chat.compose(
-            ctx, "Write a spoken morning plan of at most 120 words: sleep, training, jobs and one thing to learn today. " +
-                "Plain sentences, no lists, no greetings beyond 'Good morning'.", f, 900
+            ctx, MORNING_TASK, f, 900
         ) ?: plain("Good morning.", f)
         s(core).put("draft:morning", JSONObject().put("date", LocalDate.now().plusDays(1).toString()).put("text", text).toString())
     }
+
+    private const val MORNING_TASK = "Write a spoken morning plan of at most 120 words. Start right after 'Good morning' with the top priority " +
+        "and why it comes first. Then sleep and today's training in a sentence, the next step on their goals, and one thing to learn. " +
+        "Plain sentences, no lists, no greetings beyond 'Good morning'. If a fact isn't given, leave it out rather than guess."
 
     private fun plain(opening: String, f: String) =
         opening + " " + f.lines().take(6).joinToString(" ") { it.removePrefix("- ").trimEnd('.') + "." }
 
     suspend fun briefing(ctx: Context, core: CoreBrain, kind: String) {
         val text = if (kind == "morning") {
-            val d = s(core).get("draft:morning")?.let { JSONObject(it) }
-            if (d != null && d.optString("date") == LocalDate.now().toString()) d.optString("text") else {
-                val f = facts(core, "morning")
-                Chat.compose(ctx, "Write a spoken morning plan of at most 120 words: sleep, training, jobs and one thing to learn.", f) ?: plain("Good morning.", f)
-            }
+            // Written fresh now, so last night's sleep and today's readiness are in it; the overnight draft is the fallback.
+            val f = facts(core, "morning")
+            Chat.compose(ctx, MORNING_TASK, f, 900)
+                ?: s(core).get("draft:morning")?.let { JSONObject(it) }?.takeIf { it.optString("date") == LocalDate.now().toString() }?.optString("text")
+                ?: plain("Good morning.", f)
         } else {
             val f = facts(core, "evening")
             Chat.compose(ctx, "Write a calm spoken evening recap of at most 100 words: what went well today, what's set for tomorrow, and when wind-down starts. No guilt.", f)

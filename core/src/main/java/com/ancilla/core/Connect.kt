@@ -190,6 +190,13 @@ object Connect {
         return sb.toString()
     }
 
+    /** The name of an action an app offers whose name contains [word] (e.g. "workout"), if it's connected. */
+    fun actionLike(ctx: Context, appId: String, word: String): String? {
+        val c = core(ctx).store.get("contract:$appId")?.let { JSONObject(it) } ?: return null
+        val a = c.optJSONArray("actions") ?: return null
+        return (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("name") }.firstOrNull { it.contains(word, ignoreCase = true) }
+    }
+
     // ------------------------------------------------------------------ writing (always ask first)
 
     /** Carry out an approved action in one of your apps. */

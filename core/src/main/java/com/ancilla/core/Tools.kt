@@ -12,6 +12,7 @@ import androidx.work.WorkerParameters
 import com.ancilla.seed.Bus
 import com.ancilla.seed.Feedback
 import com.ancilla.seed.LeafDb
+import com.ancilla.seed.Mascot
 import com.ancilla.seed.Msg
 import com.ancilla.seed.Nudge
 import com.ancilla.seed.Policy
@@ -174,9 +175,27 @@ object Tools {
             }
             else -> {
                 val r = Bus.request(core.ctx, t.part, Msg.ACT, JSONObject().put("tool", t.name).put("args", a), 10_000)
-                r?.optString("message")?.takeIf { it.isNotBlank() } ?: "${Seeds.name(t.part)} didn't answer."
+                val msg = r?.optString("message")?.takeIf { it.isNotBlank() } ?: "${Seeds.name(t.part)} didn't answer."
+                if (t.name == "log_sets" && r != null) offerToDailyLog(ctx, core, a)?.let { return "$msg $it" }
+                msg
             }
         }
+    }
+
+    /**
+     * After a bodyweight session is logged, offer once a day to copy it into Daily Log, if Daily Log is
+     * connected and has a workout action. It waits for your approval like any other write to your apps.
+     */
+    private fun offerToDailyLog(ctx: Context, core: CoreBrain, a: JSONObject): String? {
+        val action = Connect.actionLike(ctx, Mascot.DAILY_LOG, "workout") ?: return null
+        val today = java.time.LocalDate.now().toString()
+        if (core.store.get("dl:offered") == today) return null
+        core.store.put("dl:offered", today)
+        val t = ALL.first { it.name == "app_write" }
+        val args = JSONObject().put("app", "Daily Log").put("action", action)
+            .put("details", JSONObject().put("kind", "bodyweight").put("text", "Bodyweight session (${a.optString("move")} ${a.optString("reps")})"))
+        val id = queue(ctx, t, args)
+        return "I've also asked to add today's session to Daily Log (request #$id); approve it on the home screen if you want it there."
     }
 
     fun remind(ctx: Context, minutes: Long, text: String) {
