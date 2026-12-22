@@ -34,6 +34,8 @@ class TrainingActivity : ComponentActivity() {
     private val hue get() = Look.part(this, Seeds.BODY)
     private lateinit var list: LinearLayout
 
+    companion object { const val LOG = "log" }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         list = page("Training", "Four movements, each with its own ladder. Reach the top of the range on every set and you move up.", hue).box()
@@ -42,7 +44,12 @@ class TrainingActivity : ComponentActivity() {
     override fun onResume() { super.onResume(); refresh() }
 
     private fun refresh() {
-        lifecycleScope.launch { draw(withContext(Dispatchers.IO) { Program.session(body) }) }
+        lifecycleScope.launch {
+            val s = withContext(Dispatchers.IO) { Program.session(body) }
+            draw(s)
+            // Opened to log one movement straight away, like "push".
+            intent.getStringExtra(LOG)?.let { move -> intent.removeExtra(LOG); s?.items?.firstOrNull { it.move == move }?.let { logSets(it) } }
+        }
     }
 
     private fun draw(s: Program.Session?) {

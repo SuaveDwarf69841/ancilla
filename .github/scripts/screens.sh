@@ -30,7 +30,7 @@ for MODE in ${MODES:-no yes}; do
 done
 # The same key screens for someone who uses large text.
 adb shell settings put system font_scale 1.3
-grep -E "^(today|talk|life|body|mind|learn|goals|people|rhythm|actions|widget|training)\|" .github/scripts/screens.txt | while IFS='|' read -r NAME CLS EXTRA _; do
+grep -E "^(today|talk|life|body|mind|learn|goals|people|rhythm|actions|widget|training|log-sets)\|" .github/scripts/screens.txt | while IFS='|' read -r NAME CLS EXTRA _; do
   adb shell am force-stop $PKG </dev/null
   adb shell "am start -W -n $PKG/$CLS $EXTRA" </dev/null >/dev/null; sleep 4
   shot "$T-big-$NAME"

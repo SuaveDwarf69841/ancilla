@@ -53,6 +53,7 @@ class MainActivity : SeedActivity() {
     private lateinit var facts: LinearLayout
     private lateinit var tonight: LinearLayout
     private lateinit var training: LinearLayout
+    private var drawn = false
 
     private val askHealth = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) { granted ->
         if (granted.intersect(Health.READ).isNotEmpty()) {
@@ -126,16 +127,20 @@ class MainActivity : SeedActivity() {
 
     override fun onRefreshed() {
         lifecycleScope.launch {
-            val f = withContext(Dispatchers.IO) {
+            // Health Connect can take seconds to answer, so show what Body already knows before asking it.
+            suspend fun gather(granted: Boolean) = withContext(Dispatchers.IO) {
                 val d = LocalDate.now()
                 val nights = (6 downTo 0).map { i -> d.minusDays(i.toLong()).let { it to body.day(it.toString())["sleep_h"] } }
-                val granted = try {
-                    if (!Health.available(this@MainActivity)) false else
-                        HealthConnectClient.getOrCreate(this@MainActivity).permissionController.getGrantedPermissions().intersect(Health.READ).isNotEmpty()
-                } catch (e: Exception) { false }
                 Facts(body.day(d.toString()), nights, body.coach.readiness(), Logs.total(body, "water", d), body.store.getLong("lastSync"), granted, Program.session(body))
             }
-            draw(f)
+            if (!drawn) { drawn = true; draw(gather(granted = true)) }
+            val granted = withContext(Dispatchers.IO) {
+                try {
+                    if (!Health.available(this@MainActivity)) false else
+                        HealthConnectClient.getOrCreate(this@MainActivity).permissionController.getGrantedPermissions().intersect(Health.READ).isNotEmpty()
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { false }
+            }
+            draw(gather(granted))
         }
     }
 
