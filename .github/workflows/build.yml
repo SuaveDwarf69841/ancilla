@@ -67,6 +67,7 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon :seedlib:testDebugUnitTest
+          python3 -c "import json; q=json.load(open('core/src/main/assets/selfcheck/questions.json'))['questions']; assert len(q) >= 10 and len({x['id'] for x in q}) == len(q); print(len(q), 'self-check questions OK')"
 
       - name: Build Leaf
         run: |
