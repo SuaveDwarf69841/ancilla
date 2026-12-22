@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -27,6 +28,7 @@ import com.ancilla.seed.SeedRuntime
 import com.ancilla.seed.Seeds
 import com.ancilla.seed.asButton
 import com.ancilla.seed.dp
+import com.ancilla.seed.feel
 import com.ancilla.seed.hideKeyboard
 import com.ancilla.seed.icon
 import com.ancilla.seed.lp
@@ -130,10 +132,15 @@ class MainActivity : SeedActivity() {
     }
 
     fun go(tab: String) {
+        val moved = tab != current
         current = tab
         back.isEnabled = tab != TODAY
         if (tab != TALK) hideKeyboard()
         for ((k, t) in tabs) t.view.visibility = if (k == tab) View.VISIBLE else View.GONE
+        if (moved) tabs.getValue(tab).view.apply {
+            animate().cancel(); alpha = 0f; translationY = dp(10).toFloat()
+            animate().alpha(1f).translationY(0f).setDuration(180).setInterpolator(DecelerateInterpolator()).start()
+        }
         drawBar()
     }
 
@@ -150,7 +157,7 @@ class MainActivity : SeedActivity() {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
                 minimumHeight = dp(54); isSelected = on; contentDescription = name; asButton()
                 background = Look.pressable(this@MainActivity, Color.TRANSPARENT, dp(16).toFloat())
-                setOnClickListener { go(key) }
+                setOnClickListener { if (!on) feel(); go(key) }
             }
             cell.addView(ImageView(this).apply {
                 setImageDrawable(icon(icon, tint)); setPadding(dp(18), dp(4), dp(18), dp(4))
