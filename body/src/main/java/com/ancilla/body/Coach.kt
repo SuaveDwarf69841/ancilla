@@ -86,8 +86,10 @@ class Coach(private val b: BodyBrain) {
         if (minsToBed in 0..window.toLong() && b.store.get(key) == null) {
             b.store.put(key, "1")
             val line = b.playbookLine("winddown") ?: "Bed at {bed}. Time to start winding down: screens dimmer, lights lower."
+            WindDown.recordNudge(b, bedAt, window)
+            val hint = WindDown.nudgeHint(b, bed)
             Bus.send(ctx, Seeds.CORE, Msg.INSIGHT, JSONObject()
-                .put("text", line.replace("{bed}", bed.toString())).put("kind", "winddown").put("urgent", true))
+                .put("text", line.replace("{bed}", bed.toString()) + (hint?.let { " $it" } ?: "")).put("kind", "winddown").put("urgent", true))
             if (b.store.get("winddown:dnd") == "1") Dnd.on(ctx, "winddown")
         }
     }

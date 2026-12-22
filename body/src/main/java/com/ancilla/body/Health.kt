@@ -12,6 +12,7 @@ import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.request.AggregateRequest
+import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import java.time.Instant
 import java.time.LocalDate
@@ -31,6 +32,9 @@ object Health {
     private val RESTING = HealthPermission.getReadPermission(RestingHeartRateRecord::class)
     private val NUTRITION = HealthPermission.getReadPermission(NutritionRecord::class)
     private val EXERCISE = HealthPermission.getReadPermission(ExerciseSessionRecord::class)
+
+    /** Not a daily metric: minutes after 6pm the evening before that the night's main sleep began. */
+    const val SLEEP_ON = "sleep_on"
 
     val READ: Set<String> = setOf(STEPS, SLEEP, HEART, RESTING, NUTRITION, EXERCISE)
     val ALL: Set<String> = READ + BACKGROUND
@@ -79,6 +83,13 @@ object Health {
                 r[SleepSessionRecord.SLEEP_DURATION_TOTAL]?.let { d ->
                     if (!d.isZero) out["sleep_h"] = d.toMinutes() / 60.0
                 }
+                // When you fell asleep: the start of the night's longest session, as minutes after 6pm.
+                // Body keeps it apart from the daily metrics (see BodyBrain.sync) so the wind-down can learn from it.
+                try {
+                    val longest = client.readRecords(ReadRecordsRequest(SleepSessionRecord::class, TimeRangeFilter.between(sStart, sEnd)))
+                        .records.maxByOrNull { java.time.Duration.between(it.startTime, it.endTime) }
+                    if (longest != null) out[SLEEP_ON] = java.time.Duration.between(sStart, longest.startTime).toMinutes().toDouble()
+                } catch (e: Exception) { /* onset is a nice-to-have */ }
             }
         }
         return out

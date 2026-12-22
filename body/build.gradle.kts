@@ -31,4 +31,5 @@ kotlin {
 dependencies {
     implementation(project(":seedlib"))
     implementation("androidx.health.connect:connect-client:1.1.0")
+    testImplementation("junit:junit:4.13.2")
 }
