@@ -77,6 +77,7 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
                 val a = msg.payload.optJSONObject("args") ?: JSONObject()
                 when (msg.payload.optString("tool")) {
                     "plan_trip" -> return JSONObject().put("message", Trips.plan(this, a.optString("place"), a.optString("date")))
+                    "log_bench" -> return JSONObject().put("message", Workshop.log(this, a.optString("project"), a.optInt("minutes", 0), a.optString("done"), a.optString("next")))
                     "log_find" -> return JSONObject().put("message", Trips.logFind(this, a.optString("what"), a.optString("where"), a.optString("note")))
                     "quiz_me" -> return JSONObject().put("message", Quiz.start(this, a.optString("topic")))
                     "grade_card" -> return JSONObject().put("message", Quiz.grade(this, a.optString("result")))
@@ -308,7 +309,9 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
             "review" -> {
                 out.add("Cards reviewed this week: ${tutor.reviewedSince(System.currentTimeMillis() - 7L * 86_400_000L)}; retention ${tutor.retentionText()}.")
                 val a = Projects.active(this)
-                if (a.isNotEmpty()) out.add("Projects on the go: " + a.joinToString(", ") { it.name } + ".")
+                val bench = Workshop.weekLines(this)
+                if (bench.isNotEmpty()) out.addAll(bench)
+                else if (a.isNotEmpty()) out.add("Projects on the go: " + a.joinToString(", ") { it.name } + ".")
             }
         }
         return out

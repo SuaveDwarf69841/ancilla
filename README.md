@@ -6,6 +6,13 @@ Leaf is a private guide that lives only on your phone (built for a Galaxy S24 Ul
 
 ## What's new
 
+- **Habits:** a Habits list in Mind and on Today. Tick a habit done, undo a tick, add or drop one, or just tell Leaf ("add habit: read 20 minutes", "did my stretches"). The evening check-in mentions any still open, and the Sunday review says which days they stick best.
+- **Lighter weeks:** after six steady weeks of training, Leaf gives you a deload week with two sets of each exercise, so your body catches up. The Sunday review now includes your training week.
+- **"When did I last…?":** Leaf answers from your most recent matching memories, with dates.
+- **New starter knowledge:** bush first aid and cutting cabochons, each with a card deck to quiz on.
+
+### Earlier
+
 - **Training:** a bodyweight program with four ladders (push, pull, legs, core). Today's session follows how rested you are, and you move up a rung when every set hits the top. Log sets on the Training screen, or just tell Leaf ("push-ups 12, 11, 10").
 - **Learning:** say "quiz me on rocks" and Leaf asks your due cards in conversation, marks your answer and asks the next. "Teach me …" plans a learning path.
 - **Field trips:** tell Leaf where and when you're going. It sends the kit list and safety reminders the day before, and "found red jasper" logs a find.
