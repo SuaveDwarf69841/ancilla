@@ -265,6 +265,7 @@ class Governor(private val core: CoreBrain) {
     suspend fun decideApproval(key: String, yes: Boolean): String {
         val p = store.get(key)?.let { JSONObject(it) } ?: return "Already decided."
         store.delete(key)
+        Feedback.record(core.ctx, p.optString("from").ifBlank { Seeds.CORE }, "proposal", Proposals.describe(p), yes)
         if (!yes) { decline(p.optString("from"), p, "you said no", retry = false); return "Declined." }
         return applyNow(p)
     }
