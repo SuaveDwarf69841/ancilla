@@ -424,7 +424,7 @@ for _ in range(6):
 add("quiz me on rocks", tool("quiz_me", topic="rocks") + "\nHere's one from your rocks deck.", tag="tool")
 add("give me a few review questions", tool("quiz_me") + "\nStarting with your most overdue card.", tag="tool")
 add("teach me how to set a cabochon", tool("start_path", topic="setting a cabochon") + "\nI've laid out a path; we'll start with the first step.", tag="tool")
-for deck, q, a in cards[85:110]:
+for deck, q, a in cards[-25:]:
     waiting = f'A review question is waiting for their answer: "{q}" Correct answer: "{a}". If they\'ve answered, judge it and use grade_card (right, close or wrong).'
     right_ans = a.split(". ")[0].rstrip(".")
     add(right_ans.lower(), tool("grade_card", result="right") + "\n" + pick("Right.", "Correct.", "That's it."), facts=waiting, tag="tutor")
