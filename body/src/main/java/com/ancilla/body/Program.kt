@@ -45,7 +45,37 @@ object Program {
     data class Item(val move: String, val index: Int, val rung: Rung, val sets: Int, val lo: Int, val hi: Int, val done: String?)
 
     /** Today's session. [light] means every movement is a rung easier than usual. */
-    data class Session(val light: Boolean, val items: List<Item>)
+    data class Session(val light: Boolean, val items: List<Item>, val deload: Boolean = false)
+
+    /** Days with any sets logged, newest last (kept for ten weeks). */
+    fun trainingDays(b: BodyBrain): List<LocalDate> =
+        (b.store.get("prog:days") ?: "").split(",").mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }
+
+    private fun markDay(b: BodyBrain) {
+        val today = LocalDate.now()
+        val days = (trainingDays(b) + today).distinct().filter { !it.isBefore(today.minusDays(70)) }
+        b.store.put("prog:days", days.joinToString(","))
+        if (b.store.get("prog:blockStart") == null) b.store.put("prog:blockStart", today.toString())
+    }
+
+    /**
+     * An easier week every so often lets tendons and joints catch up. After six weeks of steady
+     * training (at least 12 sessions since the block began) the next week is a deload: same
+     * exercises, two sets each. Then a new block starts.
+     */
+    fun deloadWeek(b: BodyBrain): Boolean {
+        val today = LocalDate.now()
+        b.store.get("prog:deloadUntil")?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.let { until ->
+            if (!today.isAfter(until)) return true
+            b.store.put("prog:deloadUntil", ""); b.store.put("prog:blockStart", today.toString())
+        }
+        val start = b.store.get("prog:blockStart")?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return false
+        val sessions = trainingDays(b).count { !it.isBefore(start) }
+        if (start.plusWeeks(6).isAfter(today) || sessions < 12) return false
+        b.store.put("prog:deloadUntil", today.plusDays(6).toString())
+        b.journal("Program: six weeks of steady training, so this week is a deload (two sets each).")
+        return true
+    }
 
     /** Today's session from readiness, or null on a rest day. */
     fun session(b: BodyBrain): Session? {
@@ -56,12 +86,13 @@ object Program {
             score >= 40 -> 2 to 1
             else -> return null
         }
+        val deload = deloadWeek(b)
         return Session(drop > 0, LADDERS.keys.map { move ->
             val lv = (level(b, move) - drop).coerceAtLeast(0)
             val r = LADDERS.getValue(move)[lv]
             val (lo, hi) = range(r)
-            Item(move, lv, r, sets, lo, hi, doneToday(b, move))
-        })
+            Item(move, lv, r, if (deload) minOf(sets, 2) else sets, lo, hi, doneToday(b, move))
+        }, deload)
     }
 
     /** What was logged for this movement today, like "push-ups 12, 11, 10", or null. */
@@ -72,7 +103,11 @@ object Program {
     fun today(b: BodyBrain): String? {
         val s = session(b) ?: return null
         val done = b.store.get("prog:done") == LocalDate.now().toString()
-        val head = if (s.light) "Light session (a rung easier today)" else "Today's session"
+        val head = when {
+            s.deload -> "Deload week (two sets each, let your joints catch up)"
+            s.light -> "Light session (a rung easier today)"
+            else -> "Today's session"
+        }
         return "$head: " + s.items.joinToString(", ") { "${it.sets}×${it.lo}–${it.hi}${if (it.rung.timed) " s" else ""} ${it.rung.name}" } +
             if (done) ". Already logged today." else ". Rest 1–2 minutes between sets."
     }
@@ -91,6 +126,7 @@ object Program {
         val (_, hi) = range(r)
         Logs.add(b, "sets", reps.sum().toDouble(), "$m: ${r.name} ${reps.joinToString(",")}")
         b.store.put("prog:done", LocalDate.now().toString())
+        markDay(b)
         b.store.put("prog:done:$m", "${LocalDate.now()}|${r.name} ${reps.joinToString(", ")}${if (r.timed) " s" else ""}")
         Bus.send(b.ctx, Seeds.CORE, Msg.AWARD, JSONObject().put("stat", "strength").put("base", 0.4).put("why", "${r.name} session"))
         val ladder = LADDERS.getValue(m)
@@ -117,4 +153,14 @@ object Program {
     }
 
     fun summary(b: BodyBrain): String = "Bodyweight levels: " + LADDERS.keys.joinToString(", ") { "$it ${rung(b, it).name}" } + "."
+}
+
+/** Lines for the Sunday review: how training went this week. */
+fun Program.weekLines(b: BodyBrain): List<String> {
+    val since = LocalDate.now().minusDays(6)
+    val n = trainingDays(b).count { !it.isBefore(since) }
+    val out = ArrayList<String>()
+    out.add("Bodyweight sessions this week: $n" + if (n >= 3) " — steady." else if (n == 0) "." else ", aim for three.")
+    out.add(summary(b))
+    return out
 }

@@ -136,6 +136,7 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
                 val nights = (0..6).mapNotNull { day(today.minusDays(it.toLong()).toString())["sleep_h"] }
                 if (nights.isNotEmpty()) out.add(String.format("Sleep this week: %.1f h average over %d nights.", nights.average(), nights.size))
                 out.add("Training this week: ${recentWorkoutMinutes(7)} minutes.")
+                out.addAll(Program.weekLines(this))
             }
         }
         return out
