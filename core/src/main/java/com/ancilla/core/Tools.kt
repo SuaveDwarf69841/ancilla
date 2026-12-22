@@ -10,6 +10,7 @@ import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 import com.ancilla.seed.Bus
+import com.ancilla.seed.Feedback
 import com.ancilla.seed.LeafDb
 import com.ancilla.seed.Msg
 import com.ancilla.seed.Nudge
@@ -112,8 +113,11 @@ object Tools {
         LeafDb.get(ctx).writableDatabase.execSQL(
             "UPDATE actions SET status = ? WHERE id = ?", arrayOf<Any>(if (approve) "approved" else "declined", id)
         )
+        val t = ALL.firstOrNull { it.name == p.tool }
+        // Saying yes or no to what a part suggested is a verdict on that part, like Helpful / Not helpful.
+        Feedback.record(ctx, t?.part ?: Seeds.CORE, "action", p.tool, approve)
         if (!approve) return "Declined."
-        val t = ALL.firstOrNull { it.name == p.tool } ?: return "Unknown tool."
+        if (t == null) return "Unknown tool."
         return run(ctx, t, p.args)
     }
 
