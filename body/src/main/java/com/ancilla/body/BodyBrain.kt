@@ -44,6 +44,7 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
         Gene("lookbackDays", 7.0, 3.0, 30.0),
         Gene("alertK", 1.5, 1.0, 3.0), // how many standard deviations from your normal counts as unusual
         Gene("windDownMin", 45.0, 20.0, 90.0), // how long before bed the wind-down nudge comes
+        Gene("waterGlasses", 8.0, 4.0, 14.0), // glasses a day on rest days; training days add two
     )
 
     private val db = BodyDb(ctx)
@@ -260,6 +261,7 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
         evaluateAlerts()
         coach.awardRest()
         coach.tick()
+        try { Fuel.tick(this) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; journal("Fuel check-in problem: ${e.message}") }
     }
 
     private fun evaluateAlerts() {
