@@ -47,7 +47,7 @@ abstract class SeedActivity : ComponentActivity() {
             label("${brain.displayName} isn't awake yet", 17f, face = Look.semibold(context))
             label("Wake it and it starts learning, within the limits you set.", 14.5f, Look.p(context).muted)
             btn("Wake ${brain.displayName}", Btn.PRIMARY) { onStartPressed() }
-        }
+        }.apply { visibility = View.GONE } // shown only once we know the part is asleep
         buildDomain(col)
         col.divider()
         col.card(pad = 8, top = 16) {
@@ -74,13 +74,16 @@ abstract class SeedActivity : ComponentActivity() {
 
     open fun refresh() {
         lifecycleScope.launch {
+            // The part's own screen first; the growth details at the bottom can follow.
+            val awake = withContext(Dispatchers.IO) { SeedRuntime.isStarted(this@SeedActivity) }
+            startBox?.visibility = if (awake) View.GONE else View.VISIBLE
+            onRefreshed()
             class State(val started: Boolean, val fit: Double, val lines: List<Pair<String, String>>)
             val st = withContext(Dispatchers.IO) {
                 val b = brain
                 val fit = try { b.fitness() } catch (e: Exception) { 0.5 }
                 State(SeedRuntime.isStarted(this@SeedActivity), fit, growthLines(b))
             }
-            startBox?.visibility = if (st.started) View.GONE else View.VISIBLE
             growth?.apply {
                 removeAllViews()
                 if (st.started) {
@@ -92,11 +95,10 @@ abstract class SeedActivity : ComponentActivity() {
                     label(body, 13.5f, Look.p(context).muted).setTextIsSelectable(true)
                 }
             }
-            onRefreshed()
         }
     }
 
-    /** Called on the main thread after the shared status refreshes. */
+    /** Called on the main thread each time the screen should show fresh facts. */
     open fun onRefreshed() {}
 
     private fun growthLines(b: SeedBrain): List<Pair<String, String>> {
