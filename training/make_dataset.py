@@ -78,8 +78,8 @@ def add(said, answer, facts=None, mode="guide", history="", style=None, tag=""):
         {"role": "assistant", "content": answer.strip()},
     ]})
 
-def tool(name, **args):
-    return "<tool>" + json.dumps({"name": name, "args": args}) + "</tool>"
+def tool(_tool_name, **args):
+    return "<tool>" + json.dumps({"name": _tool_name, "args": args}) + "</tool>"
 
 R = random.randint
 def pick(*xs): return random.choice(xs)
