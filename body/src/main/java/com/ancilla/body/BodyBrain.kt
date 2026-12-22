@@ -54,6 +54,7 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
     fun historyOf(key: String, from: LocalDate, to: LocalDate) = history(key, from, to)
 
     /** Your sleep need: what you set, else 7.5 h. */
+    fun windDownMinutesNow(): Int = g("windDownMin").toInt()
     fun sleepNeed(): Double = store.getDouble("sleepNeed", 7.5)
 
     fun recentWorkoutMinutes(days: Int): Int {
@@ -131,12 +132,14 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
                 val w = Logs.total(this, "water", today)
                 if (w > 0) out.add("Water: ${fmtNum(w)} glasses.")
                 out.add("Bed tonight: ${coach.bedtime()} (wind-down ${coach.windDownMinutes()} min before).")
+                WindDown.eveningLine(this)?.let { out.add(it) }
             }
             "review" -> {
                 val nights = (0..6).mapNotNull { day(today.minusDays(it.toLong()).toString())["sleep_h"] }
                 if (nights.isNotEmpty()) out.add(String.format("Sleep this week: %.1f h average over %d nights.", nights.average(), nights.size))
                 out.add("Training this week: ${recentWorkoutMinutes(7)} minutes.")
                 out.addAll(Program.weekLines(this))
+                WindDown.reviewLine(this)?.let { out.add(it) }
             }
         }
         return out
@@ -220,7 +223,8 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
             for (i in 0 until g("lookbackDays").toInt()) {
                 val d = today.minusDays(i.toLong())
                 val m = Health.readDay(client, granted, d, zone)
-                save(d.toString(), m)
+                m[Health.SLEEP_ON]?.let { store.put("sleepOn:$d", it.toLong().toString()) }
+                save(d.toString(), m - Health.SLEEP_ON)
                 days.put(JSONObject().put("date", d.toString()).put("metrics", JSONObject(day(d.toString()))))
             }
         } catch (e: SecurityException) {
@@ -344,6 +348,7 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
                 out
             )
         }
+        WindDown.proposal(this)?.let { proposeOnce("winddown:lead", it, out, cooldownDays = 10) }
         if (store.getLong("lastSync") > 0 && fitness() < 0.5 && g("lookbackDays") < 14) {
             genome.nudge("lookbackDays", 7.0)?.let {
                 out.add(Proposals.param(Seeds.BODY, "lookbackDays", it, "Health data is arriving late or patchy; look further back when syncing."))
