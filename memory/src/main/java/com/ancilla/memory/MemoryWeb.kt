@@ -3,6 +3,7 @@ package com.ancilla.memory
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.View
 import com.ancilla.seed.Look
@@ -55,12 +56,30 @@ class MemoryWeb(ctx: Context, private val nodes: List<MemoryBrain.Hit>, private 
                 dx[i] -= vx * f; dy[i] -= vy * f; dx[j] += vx * f; dy[j] += vy * f
             }
             for (i in 0 until n) {
-                dx[i] += (w / 2 - x[i]) * 0.12f; dy[i] += (h / 2 - y[i]) * 0.2f
+                dx[i] += (w / 2 - x[i]) * 1.6f; dy[i] += (h / 2 - y[i]) * 2.2f
                 val len = max(1f, hypot(dx[i], dy[i])); val s = min(len, heat) / len
-                x[i] = (x[i] + dx[i] * s).coerceIn(18 * d, w - 18 * d); y[i] = (y[i] + dy[i] * s).coerceIn(18 * d, h - 26 * d)
+                x[i] += dx[i] * s; y[i] += dy[i] * s
             }
             heat *= 0.972f
         }
+        fit(x, 28 * d, w - 28 * d); fit(y, 24 * d, h - 34 * d)
+    }
+
+    /** Centres the finished web, stretching or shrinking it to use the space without distorting it much. */
+    private fun fit(v: FloatArray, from: Float, to: Float) {
+        val lo = v.minOrNull() ?: return; val hi = v.maxOrNull() ?: return
+        val scale = if (hi - lo < 1f) 1f else min((to - from) / (hi - lo), 1.8f)
+        for (i in v.indices) v[i] = (from + to) / 2 + (v[i] - (lo + hi) / 2) * scale
+    }
+
+    /** Up to five short names for the best-connected memories, using the words that set each one apart. */
+    private val names: List<Pair<Int, String>> = run {
+        val terms = nodes.map { Text.terms(it.text).distinct() }
+        val common = terms.flatten().groupingBy { it }.eachCount()
+        nodes.indices.filter { degree[it] > 0 }.sortedByDescending { degree[it] }.mapNotNull { i ->
+            val keep = terms[i].sortedBy { common[it] ?: 0 }.take(2).toSet()
+            terms[i].filter { it in keep }.joinToString(" ").takeIf { it.isNotBlank() }?.let { i to it }
+        }.distinctBy { it.second }
     }
 
     private fun size(i: Int) = (4f + 1.7f * sqrt(degree[i].toFloat())) * d
@@ -78,11 +97,17 @@ class MemoryWeb(ctx: Context, private val nodes: List<MemoryBrain.Hit>, private 
             dot.color = Look.wash(hue, pal.surface, when (nodes[i].tier) { 0 -> 1f; 1 -> 0.6f; else -> 0.32f })
             c.drawCircle(x[i], y[i], s, dot)
         }
-        // Name only the few best-connected memories, so the web stays readable.
-        for (i in nodes.indices.sortedByDescending { degree[it] }.take(4)) {
-            val name = Text.terms(nodes[i].text).take(2).joinToString(" ")
+        // Name only a few, and never one on top of another, so the web stays readable.
+        val taken = ArrayList<RectF>()
+        for ((i, name) in names) {
+            if (taken.size == 5) break
             val half = txt.measureText(name) / 2
-            c.drawText(name, x[i].coerceIn(half, width - half), y[i] + size(i) + 14 * d, txt)
+            val cx = x[i].coerceIn(half + 8 * d, max(half + 8 * d, width - half - 8 * d)); val base = y[i] + size(i) + 14 * d
+            val r = RectF(cx - half - 4 * d, base - 13 * d, cx + half + 4 * d, base + 5 * d)
+            if (taken.any { RectF.intersects(it, r) } || nodes.indices.any { it != i && r.contains(x[it], y[it]) }) continue
+            taken.add(r)
+            txt.style = Paint.Style.STROKE; txt.strokeWidth = 4 * d; txt.color = pal.surface; c.drawText(name, cx, base, txt)
+            txt.style = Paint.Style.FILL; txt.color = pal.ink; c.drawText(name, cx, base, txt)
         }
     }
 

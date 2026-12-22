@@ -70,7 +70,14 @@ class Bars(ctx: Context, private val hue: Int, private val values: List<Double?>
             box.set(x - bw / 2, bottom - h, x + bw / 2, bottom)
             bar.color = if (last) hue else Look.wash(hue, pal.surface, if (Look.dark(context)) 0.42f else 0.38f)
             c.drawRoundRect(box, 7 * d, 7 * d, bar)
-            if (last || values.size <= 7) c.drawText(fmt(v), x, bottom - h - 6 * d, txt)
+            if (last || values.size <= 7) {
+                // A halo in the card's colour keeps the number clear of the target line.
+                val ink = txt.color
+                txt.style = Paint.Style.STROKE; txt.strokeWidth = 5 * d; txt.color = pal.surface
+                c.drawText(fmt(v), x, bottom - h - 6 * d, txt)
+                txt.style = Paint.Style.FILL; txt.color = ink
+                c.drawText(fmt(v), x, bottom - h - 6 * d, txt)
+            }
         }
     }
 }

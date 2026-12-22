@@ -3,13 +3,13 @@ package com.ancilla.seed
 import android.app.Activity
 import android.app.Dialog
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.InsetDrawable
-import android.graphics.drawable.StateListDrawable
 import android.text.Spannable
 import android.text.SpannableStringBuilder
 import android.text.TextUtils
@@ -22,12 +22,12 @@ import android.view.Window
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
+import android.widget.CompoundButton
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.Switch
 import android.widget.TextView
 
 /** The building blocks of Leaf's screens, on top of the basics in Ui.kt. */
@@ -158,7 +158,17 @@ fun LinearLayout.btn(label: String, style: Btn = Btn.TONAL, icon: Int? = null, w
     return b
 }
 
-fun makeBtn(ctx: Context, label: String, style: Btn, icon: Int?, onClick: () -> Unit): Button = Button(ctx).apply {
+fun makeBtn(ctx: Context, label: String, style: Btn, icon: Int?, onClick: () -> Unit): Button = object : Button(ctx) {
+    /** Keeps the icon beside the words instead of stranded at the button's edge. */
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        val d = compoundDrawablesRelative[0] ?: return
+        val lines = layout ?: return
+        val words = (0 until lines.lineCount).maxOfOrNull { lines.getLineWidth(it) } ?: return
+        val free = (width - compoundPaddingLeft - compoundPaddingRight - words).coerceAtLeast(0f)
+        d.setBounds((free / 2).toInt(), 0, (free / 2).toInt() + ctx.dp(18), ctx.dp(18))
+    }
+}.apply {
     val pal = Look.p(ctx)
     val red = Look.part(ctx, Seeds.BODY)
     val (fill, ink) = when (style) {
@@ -217,16 +227,10 @@ fun badge(ctx: Context, icon: Int, hue: Int): ImageView = ctx.iconView(icon, hue
 }
 
 /** A setting that is on or off. */
-fun LinearLayout.toggle(title: String, sub: String = "", on: Boolean, onChange: (Boolean) -> Unit): Switch {
+fun LinearLayout.toggle(title: String, sub: String = "", on: Boolean, onChange: (Boolean) -> Unit): CompoundButton {
     val pal = Look.p(context)
-    val sw = Switch(context).apply {
-        isChecked = on; showText = false; background = null
-        fun track(c: Int) = GradientDrawable().apply { setColor(c); cornerRadius = context.dp(15).toFloat(); setSize(context.dp(50), context.dp(30)) }
-        fun thumb(c: Int) = InsetDrawable(GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(c); setSize(context.dp(22), context.dp(22)) }, context.dp(4))
-        val checked = intArrayOf(android.R.attr.state_checked)
-        trackDrawable = StateListDrawable().apply { addState(checked, track(pal.primary)); addState(intArrayOf(), track(if (Look.dark(context)) 0xFF33433C.toInt() else 0xFFBFCCC4.toInt())) }
-        thumbDrawable = StateListDrawable().apply { addState(checked, thumb(pal.onPrimary)); addState(intArrayOf(), thumb(if (Look.dark(context)) 0xFFB9C8C0.toInt() else Color.WHITE)) }
-        switchMinWidth = context.dp(50)
+    val sw = LeafSwitch(context).apply {
+        isChecked = on
         contentDescription = title
         setOnCheckedChangeListener { _, v -> onChange(v) }
     }
@@ -238,6 +242,26 @@ fun LinearLayout.toggle(title: String, sub: String = "", on: Boolean, onChange: 
     r.addView(sw, lp(WRAP, WRAP))
     addView(r, lp(MATCH, WRAP))
     return sw
+}
+
+/** An on/off switch drawn in Leaf's own shapes. The knob always stays inside its track. */
+class LeafSwitch(ctx: Context) : CompoundButton(ctx) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    init { background = null; buttonDrawable = null; isClickable = true; isFocusable = true; minWidth = 0; minHeight = 0; setPadding(0, 0, 0, 0) }
+
+    override fun getAccessibilityClassName(): CharSequence = "android.widget.Switch"
+
+    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(context.dp(50), context.dp(30))
+
+    override fun onDraw(c: Canvas) {
+        val pal = Look.p(context); val dark = Look.dark(context)
+        val r = height / 2f
+        paint.color = if (isChecked) pal.primary else if (dark) 0xFF33433C.toInt() else 0xFFBFCCC4.toInt()
+        c.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), r, r, paint)
+        paint.color = if (isChecked) pal.onPrimary else if (dark) 0xFFB9C8C0.toInt() else Color.WHITE
+        c.drawCircle(if (isChecked) width - r else r, r, r - context.dp(4), paint)
+    }
 }
 
 /** One choice out of a few, always visible. */

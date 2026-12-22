@@ -30,7 +30,7 @@ class LifeTab(private val a: MainActivity) : Tab {
     }
 
     private fun LinearLayout.area(icon: Int, hue: Int, name: String, fact: String, go: () -> Unit) {
-        val c = cardView(a, Look.wash(hue, pal.surface, if (Look.dark(a)) 0.10f else 0.07f), go, 16)
+        val c = cardView(a, Look.tint(a, hue), go, 16)
         c.minimumHeight = a.dp(148)
         c.addView(badge(a, icon, hue), lp(a.dp(44), a.dp(44)))
         c.addView(android.view.View(a), lp(1, 0, 1f))

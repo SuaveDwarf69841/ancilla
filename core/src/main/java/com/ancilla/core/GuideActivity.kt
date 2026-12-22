@@ -116,7 +116,7 @@ class GuideActivity : ComponentActivity() {
             tickRow(g.title, when_[g.level] ?: g.level, depth.coerceAtMost(3), onMore = { drop(g) }) { core.db.setGoalStatus(g.id, "done"); refresh() }
             for (c in open.filter { it.parent == g.id }.sortedBy { order.indexOf(it.level) }) steps(c, depth + 1)
         }
-        if (planning) ladder.card(Look.wash(pal.primary, pal.surface, 0.10f), top = 14) { label("Leaf is working out the steps", 15f, face = Look.medium(context)) }
+        if (planning) ladder.card(Look.tint(this, pal.primary), top = 14) { label("Leaf is working out the steps", 15f, face = Look.medium(context)) }
         for (g in trees.sortedBy { order.indexOf(it.level) }) ladder.card(top = 12) {
             label(when_[g.level] ?: g.level, 13f, pal.primary, Look.semibold(context))
             label(g.title, 20f, face = Look.medium(context)).apply { letterSpacing = -0.01f; setPadding(0, dp(2), 0, dp(6)) }
@@ -143,7 +143,7 @@ class GuideActivity : ComponentActivity() {
             val hue = if (due) Look.part(this, Seeds.MIND) else pal.primary
             peopleBox.card(top = 12) {
                 label(p.name, 19f, face = Look.medium(context))
-                label((if (days == 0L) "In touch today" else "$days day${if (days == 1L) "" else "s"} since you were in touch") + ", every ${p.everyDays}", 14f, pal.muted)
+                label((if (days == 0L) "In touch today" else "$days day${if (days == 1L) "" else "s"} since you were in touch") + ". Every ${p.everyDays} days.", 14f, pal.muted)
                 if (p.note.isNotBlank()) label(p.note.replaceFirstChar { it.uppercase() }, 14.5f).setPadding(0, dp(6), 0, 0)
                 addView(Track(context, hue, days.toFloat() / p.everyDays), lp(-1, dp(18), top = dp(6)))
                 btnRow(

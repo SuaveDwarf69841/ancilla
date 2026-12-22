@@ -121,7 +121,7 @@ class TalkTab(private val a: MainActivity) : Tab {
         small.mood = when { thinking -> LeafPresence.Mood.THINKING; s.paused || !s.started -> LeafPresence.Mood.ASLEEP; else -> LeafPresence.Mood.IDLE }
         state.text = when {
             thinking -> "Thinking"
-            !Ai.canThink(a) -> "No thinking model yet, so I can only look things up"
+            !Ai.canThink(a) -> "No thinking model yet"
             Voice.budsName(a) != null -> "Speaking through your Buds"
             else -> "On this phone only"
         }

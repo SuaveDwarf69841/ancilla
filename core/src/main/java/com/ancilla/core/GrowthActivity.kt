@@ -4,9 +4,11 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.Bundle
 import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
+import com.ancilla.seed.Ai
 import com.ancilla.seed.Btn
 import com.ancilla.seed.Bus
 import com.ancilla.seed.Look
@@ -34,14 +36,19 @@ import org.json.JSONObject
 class GrowthActivity : ComponentActivity() {
     private val core get() = SeedRuntime.brain(this, Seeds.CORE) as CoreBrain
     private lateinit var report: LinearLayout
+    private lateinit var checks: LinearLayout
     private lateinit var journals: LinearLayout
     private var text = ""
+    private var progress: TextView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val pal = Look.p(this)
         val col = page("How Leaf is growing", "Leaf tests each change for a few days and keeps it only if it clearly helps.")
         report = col.box()
+        col.section("Self-check")
+        checks = col.box()
+        drawChecks()
         col.section("The last council")
         col.card(top = 0) {
             label(core.store.get("lastCouncil")?.trim() ?: "The council hasn't met yet. The five parts vote overnight while your phone charges.", 14.5f, pal.muted).setTextIsSelectable(true)
@@ -83,6 +90,41 @@ class GrowthActivity : ComponentActivity() {
                     label(s, 14.5f, pal.muted).apply { setPadding(0, dp(4), 0, dp(4)); setTextIsSelectable(true) }
                 }
             }
+        }
+    }
+
+    /** The same sample questions after every update, so you can see whether Leaf got better or worse. */
+    private fun drawChecks(note: String? = null) {
+        val pal = Look.p(this)
+        checks.removeAllViews()
+        checks.card(top = 0) {
+            val rs = SelfCheck.last(core)
+            if (rs.isEmpty()) label("Leaf answers the same sample questions after each update, to see if it got better or worse. It runs overnight.", 14.5f, pal.muted)
+            else {
+                label("${rs.count { it.pass }} of ${rs.size} passed", 20f, face = Look.light(context))
+                for (r in rs.sortedBy { it.pass }) {
+                    label((if (r.pass) "Passed: " else "Failed: ") + r.id.replace('-', ' ').replace('_', ' '), 14.5f, if (r.pass) pal.muted else pal.ink, if (r.pass) Look.regular(context) else Look.medium(context)).setPadding(0, dp(6), 0, 0)
+                    if (!r.pass) label(r.why.replaceFirstChar { it.uppercase() }, 13.5f, pal.muted)
+                }
+            }
+            when {
+                note != null -> progress = label(note, 14.5f, pal.primary, Look.medium(context)).apply { setPadding(0, dp(12), 0, 0) }
+                !Ai.canThink(context) -> label("It needs a thinking model. Load one in Settings.", 14.5f, pal.muted).setPadding(0, dp(12), 0, 0)
+                else -> btn("Run it now", Btn.TONAL) { runChecks() }
+            }
+        }
+    }
+
+    private fun runChecks() {
+        drawChecks("Starting. This takes a few minutes; keep this screen open.")
+        lifecycleScope.launch {
+            val problem = try {
+                withContext(Dispatchers.IO) { SelfCheck.run(core.ctx, core) { i, n -> runOnUiThread { progress?.text = "Question $i of $n. Keep this screen open." } } }
+                null
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { e.message ?: "unknown problem" }
+            progress = null
+            drawChecks()
+            if (problem != null) toast("The self-check stopped: $problem")
         }
     }
 

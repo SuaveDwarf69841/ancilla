@@ -140,7 +140,7 @@ class MainActivity : SeedActivity() {
         val pal = Look.p(this)
         facts.removeAllViews()
         val none = f.today.isEmpty() && f.nights.all { it.second == null }
-        if (none && !f.connected) facts.card(Look.wash(hue, pal.surface, 0.10f), top = 14) {
+        if (none && !f.connected) facts.card(Look.tint(this, hue), top = 14) {
             label("Connect your health data", 19f, face = Look.medium(context))
             label("Body reads sleep, steps and heart rate from Health Connect, which Samsung Health fills in. It never writes anything.", 14.5f, pal.muted).setPadding(0, dp(4), 0, 0)
             btn("Connect", Btn.PRIMARY) { onStartPressed() }

@@ -37,10 +37,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.time.LocalDate
 import com.ancilla.seed.R as S
 
 /** What every part says about itself right now, gathered once per refresh. */
-class Snapshot(private val parts: Map<String, JSONObject>, val started: Boolean, val paused: Boolean) {
+class Snapshot(val parts: Map<String, JSONObject>, val started: Boolean, val paused: Boolean, val loading: Boolean = false) {
     fun fitness(id: String): Double = parts[id]?.optDouble("fitness", 0.5) ?: 0.5
     fun detail(id: String): JSONObject = parts[id]?.optJSONObject("detail") ?: JSONObject()
     fun summary(id: String): String = parts[id]?.optString("summary") ?: ""
@@ -67,9 +68,11 @@ class MainActivity : SeedActivity() {
     private var current = TODAY
     private var photo: File? = null
     private var tallest = 0
+    private var drawn = false
 
     companion object {
         const val TAB = "tab"
+        private const val REMEMBERED = "ui:snapshot"
         const val TODAY = "today"
         const val TALK = "talk"
         const val LIFE = "life"
@@ -107,6 +110,7 @@ class MainActivity : SeedActivity() {
         window.navigationBarColor = pal.surface
         holder = FrameLayout(this)
         bar = LinearLayout(this).apply { setBackgroundColor(pal.surface); setPadding(dp(8), dp(6), dp(8), dp(6)) }
+        drawn = false
         tabs = linkedMapOf(TODAY to TodayTab(this), TALK to TalkTab(this), LIFE to LifeTab(this), LEAF to LeafTab(this))
         for ((_, t) in tabs) holder.addView(t.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         val root = LinearLayout(this).apply {
@@ -202,6 +206,8 @@ class MainActivity : SeedActivity() {
 
     override fun refresh() {
         lifecycleScope.launch {
+            // The parts can take seconds to answer after a cold start, so show what was last known first.
+            if (!drawn) { drawn = true; val quick = withContext(Dispatchers.IO) { remembered() }; for (t in tabs.values) t.render(quick) }
             val s = withContext(Dispatchers.IO) { snapshot() }
             for (t in tabs.values) t.render(s)
         }
@@ -209,9 +215,19 @@ class MainActivity : SeedActivity() {
 
     private suspend fun snapshot(): Snapshot = coroutineScope {
         val c = core
+        val before = remembered().parts
         val parts = Seeds.ALL.map { id ->
-            async { id to if (id == Seeds.CORE) SeedRuntime.statusPayload(c) else Bus.request(c.ctx, id, Msg.STATUS, timeoutMs = 6_000) ?: JSONObject() }
+            async { id to if (id == Seeds.CORE) SeedRuntime.statusPayload(c) else Bus.request(c.ctx, id, Msg.STATUS, timeoutMs = 6_000) ?: before[id] ?: JSONObject() }
         }.associate { it.await() }
+        c.store.put(REMEMBERED, JSONObject().put("day", LocalDate.now().toString()).put("parts", JSONObject(parts)).toString())
         Snapshot(parts, c.store.get("started") != null, com.ancilla.seed.Policy.paused(this@MainActivity))
+    }
+
+    /** What the parts said last time today, or an empty "loading" snapshot. */
+    private fun remembered(): Snapshot {
+        val o = core.store.get(REMEMBERED)?.let { try { JSONObject(it) } catch (e: Exception) { null } }
+        val saved = o?.takeIf { it.optString("day") == LocalDate.now().toString() }?.optJSONObject("parts")
+        val parts = saved?.keys()?.asSequence()?.associateWith { saved.optJSONObject(it) ?: JSONObject() } ?: emptyMap()
+        return Snapshot(parts, core.store.get("started") != null, com.ancilla.seed.Policy.paused(this), loading = parts.isEmpty())
     }
 }

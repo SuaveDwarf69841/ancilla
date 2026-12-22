@@ -43,7 +43,7 @@ abstract class SeedActivity : ComponentActivity() {
     /** The whole screen. The home screen replaces this; the parts share it. */
     protected open fun buildScreen() {
         col = page(screenTitle, tagline, hue)
-        startBox = col.card(Look.wash(hue, Look.p(this).surface, 0.10f), top = 14) {
+        startBox = col.card(Look.tint(this, hue), top = 14) {
             label("${brain.displayName} isn't awake yet", 17f, face = Look.semibold(context))
             label("Wake it and it starts learning, within the limits you set.", 14.5f, Look.p(context).muted)
             btn("Wake ${brain.displayName}", Btn.PRIMARY) { onStartPressed() }

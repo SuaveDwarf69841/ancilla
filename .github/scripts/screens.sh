@@ -13,6 +13,7 @@ adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 adb logcat -c
 shot() { adb exec-out screencap -p </dev/null > "$OUT/$1.png"; }
 adb shell pm clear $PKG >/dev/null
+for P in RECORD_AUDIO CAMERA POST_NOTIFICATIONS; do adb shell pm grant $PKG android.permission.$P; done
 adb shell am start -W -n $PKG/com.ancilla.core.MainActivity >/dev/null; sleep 6; shot 00-first-run
 adb shell am start -W -n $PKG/.DemoActivity >/dev/null
 for _ in $(seq 60); do adb logcat -d -s LeafDemo | grep -q seeded && break; sleep 2; done

@@ -102,6 +102,7 @@ class TodayTab(private val a: MainActivity) : Tab {
     /** One sentence, from the parts' own numbers. */
     private fun headline(s: Snapshot, now: LocalTime): String {
         if (!s.started) return "Leaf is asleep. Wake it and it starts learning your days, only on this phone."
+        if (s.loading) return "One moment, gathering your day."
         if (s.paused) return "Leaf is paused. It isn't reading anything and won't nudge you."
         val b = s.detail(Seeds.BODY)
         val focusEnd = s.detail(Seeds.MIND).optLong("focusEnd")
@@ -134,7 +135,7 @@ class TodayTab(private val a: MainActivity) : Tab {
             Step("Sharpen its memory", "An optional meaning model links memories by what they mean, not just shared words.", "Load a meaning model", Ai.canEmbed(a)) { a.open(SettingsActivity::class.java, "models") },
         )
         val next = steps.firstOrNull { !it.done } ?: return
-        body.card(Look.wash(pal.primary, pal.surface, 0.10f), top = 14) {
+        body.card(Look.tint(a, pal.primary), top = 14) {
             label("Getting started, ${steps.count { it.done }} of ${steps.size} done", 13.5f, pal.muted, Look.medium(a))
             addView(Track(a, pal.primary, steps.count { it.done } / steps.size.toFloat()), lp(-1, a.dp(20), top = a.dp(2)))
             label(next.title, 20f, face = Look.medium(a)).setPadding(0, a.dp(8), 0, a.dp(2))
@@ -149,12 +150,12 @@ class TodayTab(private val a: MainActivity) : Tab {
     private fun waiting() {
         fun ask(from: String, title: String, why: String, yes: String, no: String, decide: suspend (Boolean) -> Unit) {
             val hue = Look.part(a, from)
-            body.card(Look.wash(hue, pal.surface, 0.10f), top = 10) {
+            body.card(Look.tint(a, hue), top = 10) {
                 label("${if (from == Seeds.CORE) "Leaf" else Seeds.name(from)} is asking", 13.5f, hue, Look.semibold(a))
                 label(title, 17.5f, face = Look.medium(a)).setPadding(0, a.dp(4), 0, 0)
                 if (why.isNotBlank()) label(why, 14f, pal.muted).setPadding(0, a.dp(4), 0, 0)
                 fun act(ok: Boolean) { a.lifecycleScope.launch { decide(ok); a.refresh() } }
-                btnRow(Triple(no, Btn.TONAL) { act(false) }, Triple(yes, Btn.PRIMARY) { act(true) })
+                btnRow(Triple(no, Btn.QUIET) { act(false) }, Triple(yes, Btn.PRIMARY) { act(true) })
             }
         }
         for (p in Tools.pending(a)) ask(Seeds.CORE, sentence(p), "", "Yes, do it", "No") { ok -> Tools.decide(a, p.id, ok).let { if (ok) a.tell(it) } }
@@ -180,6 +181,7 @@ class TodayTab(private val a: MainActivity) : Tab {
     // ---- your day
 
     private fun today(s: Snapshot) {
+        if (s.loading) return
         val d = s.detail(Seeds.BODY)
         val t = d.optJSONObject("today") ?: JSONObject()
         val hue = Look.part(a, Seeds.BODY)

@@ -98,7 +98,7 @@ class LearnActivity : ComponentActivity() {
         lifecycleScope.launch {
             val (due, total, recall) = withContext(Dispatchers.IO) { Triple(kb.tutor.dueCount(), kb.tutor.count(), kb.tutor.retentionText()) }
             cardBox.removeAllViews()
-            cardBox.card(Look.wash(hue, pal.surface, 0.10f), top = 14) {
+            cardBox.card(Look.tint(this@LearnActivity, hue), top = 14) {
                 label(when { due > 0 -> "$due card${if (due == 1) "" else "s"} ready"; total > 0 -> "All caught up"; else -> "Start with a deck" }, 30f, face = Look.light(context)).letterSpacing = -0.02f
                 label(if (total == 0) "Study cards come back just before you'd forget them." else "$total cards in all. Recall: $recall.", 14.5f, pal.muted).setPadding(0, dp(2), 0, dp(4))
                 if (due > 0) btn("Review now", Btn.PRIMARY, S.drawable.i_learn) { startReview() }
@@ -146,7 +146,7 @@ class LearnActivity : ComponentActivity() {
         review.removeAllViews()
         val card = queue.firstOrNull()
         if (card == null) {
-            review.card(Look.wash(hue, pal.surface, 0.10f), top = 14) {
+            review.card(Look.tint(this@LearnActivity, hue), top = 14) {
                 label(if (done > 0) "Done for now" else "Nothing due right now", 30f, face = Look.light(context)).letterSpacing = -0.02f
                 label(if (done > 0) "$done card${if (done == 1) "" else "s"} reviewed. They'll come back when you're about to forget them." else "Your cards come back when you're about to forget them.", 15f, pal.muted)
                 btn("Back to Learn", Btn.PRIMARY) { endReview() }

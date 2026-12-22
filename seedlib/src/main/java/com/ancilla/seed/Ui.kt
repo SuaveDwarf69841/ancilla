@@ -60,6 +60,9 @@ object Look {
         else -> if (dark) 0xFF86D9A8 else 0xFF1C6848
     }.toInt()
 
+    /** A card fill in a part's colour, strong enough to stand apart from the page in both themes. */
+    fun tint(ctx: Context, hue: Int): Int = wash(hue, p(ctx).surface, if (dark(ctx)) 0.10f else 0.15f)
+
     /** [color] laid thinly over [over], for quiet tinted backgrounds. */
     fun wash(color: Int, over: Int, amount: Float): Int {
         fun m(a: Int, b: Int) = (a * amount + b * (1 - amount)).toInt().coerceIn(0, 255)
