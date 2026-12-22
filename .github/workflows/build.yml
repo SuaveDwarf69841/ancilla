@@ -63,6 +63,11 @@ jobs:
           echo "SEED_STORE_FILE=$RUNNER_TEMP/seed.keystore" >> "$GITHUB_ENV"
           echo "HAS_SEED_KEY=1" >> "$GITHUB_ENV"
 
+      - name: Check Leaf's growth rules
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :seedlib:testDebugUnitTest
+
       - name: Build Leaf
         run: |
           chmod +x gradlew

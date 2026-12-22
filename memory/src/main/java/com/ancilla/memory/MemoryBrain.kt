@@ -218,6 +218,21 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
                     act[c.getLong(0)] = c.getInt(1).toDouble() / toks.size * tierFactor
                 }
             }
+            // Word forms: "running" finds "run", "runs", "runner"; counted at a little under an exact match.
+            val stems = toks.map { Text.stem(it) }.filter { it.length >= 4 }.distinct().take(8)
+            if (stems.isNotEmpty()) {
+                val like = stems.joinToString(" OR ") { "t.term LIKE ?" }
+                val sql2 = "SELECT t.node, COUNT(DISTINCT t.term) AS c, n.tier FROM terms t JOIN nodes n ON n.id = t.node " +
+                    "WHERE ($like) GROUP BY t.node ORDER BY c DESC LIMIT 40"
+                r.rawQuery(sql2, stems.map { "$it%" }.toTypedArray()).use { c ->
+                    while (c.moveToNext()) {
+                        val tierFactor = when (c.getInt(2)) { 0 -> 1.0; 1 -> 0.75; else -> 0.5 }
+                        val v = min(c.getInt(1), toks.size).toDouble() / toks.size * tierFactor * 0.8
+                        val id = c.getLong(0)
+                        act[id] = max(act[id] ?: 0.0, v)
+                    }
+                }
+            }
         }
         // Memories that mean the same thing light up too, even with no words in common.
         if (Ai.canEmbed(ctx)) {

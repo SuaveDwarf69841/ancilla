@@ -73,6 +73,21 @@ object Text {
         return t.length >= 4 && t !in STOP && t !in GENERIC && !t.any(Char::isDigit)
     }
 
+    /**
+     * A rough word stem so "running", "runs" and "ran"-free variants like "pullups"/"pull" meet:
+     * strips common English endings, keeping at least 4 letters.
+     */
+    fun stem(w: String): String {
+        val t = w.lowercase(Locale.ROOT)
+        for (suf in listOf("ingly", "ings", "ing", "edly", "ies", "ied", "ers", "er", "ed", "es", "ly", "s")) {
+            if (t.endsWith(suf) && t.length - suf.length >= 4) {
+                val base = t.dropLast(suf.length)
+                return if (suf == "ies" || suf == "ied") base + "y" else base
+            }
+        }
+        return t
+    }
+
     /** Meaningful lowercase words from a piece of text. */
     fun terms(s: String): List<String> =
         s.lowercase(Locale.ROOT).replace("'", "").split(SPLIT)

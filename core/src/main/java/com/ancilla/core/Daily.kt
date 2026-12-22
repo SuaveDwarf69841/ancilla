@@ -173,7 +173,8 @@ object Daily {
         val f = StringBuilder(facts(core, "week"))
         val weekAgo = System.currentTimeMillis() - 7 * 86_400_000L
         f.append("\n- Goal steps done this week: ").append(core.db.doneSince(weekAgo))
-        core.store.get("lastCouncil")?.let { f.append("\n- Changes the parts voted on:\n").append(it) }
+        val growth = try { GrowthReport.build(ctx, core) } catch (e: Exception) { "" }
+        if (growth.isNotBlank()) { core.store.put("growthReport", growth); f.append("\n- How Leaf changed itself:\n").append(growth) }
         val gains = Stats.log(ctx, 40).filter { it.first > weekAgo }
         if (gains.isNotEmpty()) f.append("\n- Stat gains: ").append(gains.joinToString("; ") { "${it.second} ${it.third}" })
         val text = Chat.compose(

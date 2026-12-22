@@ -1,0 +1,43 @@
+package com.ancilla.core
+
+import android.content.Context
+import com.ancilla.seed.Bus
+import com.ancilla.seed.Feedback
+import com.ancilla.seed.Msg
+import com.ancilla.seed.Seeds
+import com.ancilla.seed.Text
+
+/**
+ * A short, plain account of how Leaf changed itself this week: what it tried, what it kept
+ * because it helped, what it undid, and how your Helpful / Not helpful went for each part.
+ * Built from Leaf's own records on the phone; no model needed.
+ */
+object GrowthReport {
+    suspend fun build(ctx: Context, core: CoreBrain, days: Int = 7): String {
+        val since = System.currentTimeMillis() - days * 86_400_000L
+        val log = core.store.journalList(400).filter { it.first > since }.map { it.second }
+        fun pick(prefix: String) = log.filter { it.startsWith(prefix) }.map { Text.clip(it.removePrefix(prefix).trim(), 160) }.distinct()
+        val tried = pick("Applied")
+        val kept = pick("Kept")
+        val undone = pick("Rolled back")
+        val declined = log.count { it.startsWith("Declined") }
+
+        val sb = StringBuilder("How Leaf grew in the last $days days\n")
+        sb.append("\nTried (${tried.size}):\n").append(tried.take(8).joinToString("\n") { "• $it" }.ifBlank { "• nothing" })
+        sb.append("\n\nKept because it helped (${kept.size}):\n").append(kept.take(8).joinToString("\n") { "• $it" }.ifBlank { "• nothing yet" })
+        sb.append("\n\nUndone (${undone.size}):\n").append(undone.take(8).joinToString("\n") { "• $it" }.ifBlank { "• nothing" })
+        sb.append("\n\nTurned down by the council: $declined")
+
+        sb.append("\n\nYour feedback:\n")
+        for (id in Seeds.ALL) {
+            val (n, share) = Feedback.window(ctx, id, since, System.currentTimeMillis())
+            sb.append("• ${Seeds.name(id)}: ").append(if (n == 0) "no votes" else "$n votes, ${(share * 100).toInt()}% helpful").append("\n")
+        }
+        val mem = Bus.request(ctx, Seeds.MEMORY, Msg.STATUS)?.optJSONObject("detail")
+        if (mem != null && mem.has("hitRate")) sb.append("\nMemory finds something for ${(mem.optDouble("hitRate") * 100).toInt()}% of searches.")
+        if (Seeds.ALL.all { Feedback.window(ctx, it, since, System.currentTimeMillis()).first < 3 }) {
+            sb.append("\nTip: tap Helpful or Not helpful on replies and notifications. Leaf only keeps changes that your votes, or its own measures, show helped.")
+        }
+        return sb.toString().trim()
+    }
+}

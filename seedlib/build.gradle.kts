@@ -36,4 +36,5 @@ dependencies {
     // Encrypted databases (SQLCipher): everything Leaf stores is scrambled on disk.
     api("net.zetetic:sqlcipher-android:4.21.0")
     api("androidx.sqlite:sqlite:2.7.0")
+    testImplementation("junit:junit:4.13.2")
 }

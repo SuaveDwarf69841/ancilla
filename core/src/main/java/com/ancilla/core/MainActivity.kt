@@ -137,6 +137,9 @@ class MainActivity : SeedActivity() {
             rowButton("Today's briefing") { replayBriefing() }
             rowButton("Settings") { open(SettingsActivity::class.java) }
         }
+        col.row().apply {
+            rowButton("How Leaf is growing") { showGrowth() }
+        }
 
         col.heading("Parts")
         col.row().apply {
@@ -236,6 +239,22 @@ class MainActivity : SeedActivity() {
         if (b == null) { toast("No briefing yet today."); return }
         chatView.append("\n\nBriefing (${Text.stamp(b.first)}):\n${b.second}")
         if (!Voice.sayIfBuds(this, b.second)) toast("Your Buds aren't connected, so here it is as text.")
+    }
+
+    private fun showGrowth() {
+        lifecycleScope.launch {
+            val text = withContext(Dispatchers.IO) { GrowthReport.build(this@MainActivity, core) }
+            android.app.AlertDialog.Builder(this@MainActivity)
+                .setTitle("How Leaf is growing")
+                .setMessage(text)
+                .setPositiveButton("Close", null)
+                .setNeutralButton("Copy") { _, _ ->
+                    val cm = getSystemService(android.content.ClipboardManager::class.java)
+                    cm?.setPrimaryClip(android.content.ClipData.newPlainText("Leaf growth report", text))
+                    toast("Copied. It stays on your phone unless you paste it somewhere.")
+                }
+                .show()
+        }
     }
 
     // ---- refreshing
