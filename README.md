@@ -4,6 +4,14 @@ Leaf is a private guide that lives only on your phone (built for a Galaxy S24 Ul
 
 **The privacy wall.** Leaf has no `INTERNET` permission (it is stripped even if a library asks for it), so Android itself blocks any network access. Every database is encrypted (SQLCipher, key held by the Android Keystore). Cloud backup and device transfer are off. Exact location is stripped; it only ever uses approximate location. Leaf never pays, never messages anyone, never deletes anything of yours.
 
+## What's new
+
+- **Training:** a bodyweight program with four ladders (push, pull, legs, core). Today's session follows how rested you are, and you move up a rung when every set hits the top. Log sets on the Training screen, or just tell Leaf ("push-ups 12, 11, 10").
+- **Learning:** say "quiz me on rocks" and Leaf asks your due cards in conversation, marks your answer and asks the next. "Teach me …" plans a learning path.
+- **Field trips:** tell Leaf where and when you're going. It sends the kit list and safety reminders the day before, and "found red jasper" logs a find.
+- **Mornings:** the briefing opens with one top priority and is written when you wake, so it uses last night's sleep.
+- **Daily Log:** after you log a session, Leaf offers to copy it into Daily Log. Nothing is written until you approve.
+
 ## The five parts
 
 | Part | What it does |
