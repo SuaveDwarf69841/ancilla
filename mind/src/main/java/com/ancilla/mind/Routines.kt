@@ -1,0 +1,114 @@
+package com.ancilla.mind
+
+import com.ancilla.seed.Bus
+import com.ancilla.seed.Msg
+import com.ancilla.seed.Seeds
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.format.TextStyle
+import java.util.Locale
+
+/**
+ * Habits you choose to build ("stretch", "read 20 minutes"), checked in by chat.
+ * No streaks to lose and no guilt: just how many days this week against your own target,
+ * and a gentle note on which days tend to work.
+ */
+object Routines {
+    private fun load(m: MindBrain): JSONArray = try { JSONArray(m.store.get("routines") ?: "[]") } catch (e: Exception) { JSONArray() }
+    private fun save(m: MindBrain, a: JSONArray) = m.store.put("routines", a.toString())
+
+    private fun find(a: JSONArray, name: String): JSONObject? {
+        val n = name.trim().lowercase()
+        return (0 until a.length()).map { a.getJSONObject(it) }.firstOrNull {
+            val h = it.optString("name").lowercase()
+            h == n || h.startsWith(n) || n.startsWith(h)
+        }
+    }
+
+    private fun days(h: JSONObject): List<LocalDate> {
+        val d = h.optJSONArray("done") ?: JSONArray()
+        return (0 until d.length()).mapNotNull { runCatching { LocalDate.parse(d.getString(it)) }.getOrNull() }
+    }
+
+    fun add(m: MindBrain, name: String, perWeek: Int): String {
+        val n = name.trim().take(60)
+        if (n.isBlank()) return "What's the habit?"
+        val a = load(m)
+        if (find(a, n) != null) return "You're already tracking \"$n\"."
+        if (a.length() >= 8) return "That's eight habits already. Building fewer at once tends to work better."
+        val target = perWeek.coerceIn(1, 7)
+        a.put(JSONObject().put("name", n).put("perWeek", target).put("since", LocalDate.now().toString()).put("done", JSONArray()))
+        save(m, a)
+        return "Tracking \"$n\", $target day${if (target == 1) "" else "s"} a week. Tell me when you've done it."
+    }
+
+    fun done(m: MindBrain, name: String): String {
+        val a = load(m)
+        val h = find(a, name) ?: return if (a.length() == 0) "No habits yet. Say which one you'd like to build." else
+            "Which one? You're tracking: " + (0 until a.length()).joinToString { a.getJSONObject(it).optString("name") }
+        val today = LocalDate.now()
+        val ds = (days(h) + today).distinct().filter { !it.isBefore(today.minusDays(56)) }.sorted()
+        h.put("done", JSONArray(ds.map { it.toString() }))
+        save(m, a)
+        Bus.send(m.ctx, Seeds.CORE, Msg.AWARD, JSONObject().put("stat", "focus").put("base", 0.2).put("why", "kept a habit: ${h.optString("name")}"))
+        val week = ds.count { !it.isBefore(today.minusDays(6)) }
+        return "Noted: ${h.optString("name")}. That's $week of ${h.optInt("perWeek")} this week."
+    }
+
+    fun drop(m: MindBrain, name: String): String {
+        val a = load(m)
+        val h = find(a, name) ?: return "I'm not tracking that."
+        val keep = JSONArray()
+        for (i in 0 until a.length()) if (a.getJSONObject(i) !== h) keep.put(a.getJSONObject(i))
+        save(m, keep)
+        return "Stopped tracking \"${h.optString("name")}\". Its history is kept in Memory."
+            .also { Bus.send(m.ctx, Seeds.MEMORY, Msg.STORE, JSONObject().put("kind", "habit").put("importance", 0.3)
+                .put("text", "Stopped tracking the habit \"${h.optString("name")}\" after ${days(h).size} check-ins.")) }
+    }
+
+    /** Evening: habits still open today, only where this week's target isn't met yet. */
+    fun eveningLine(m: MindBrain): String? {
+        val a = load(m)
+        val today = LocalDate.now()
+        val open = (0 until a.length()).map { a.getJSONObject(it) }.filter { h ->
+            val ds = days(h)
+            today !in ds && ds.count { !it.isBefore(today.minusDays(6)) } < h.optInt("perWeek", 7)
+        }.map { it.optString("name") }
+        return if (open.isEmpty()) null else "Still open today, if you want them: ${open.joinToString(", ")}."
+    }
+
+    /** Sunday: each habit against its target, and which weekdays tend to work. */
+    fun weekLines(m: MindBrain): List<String> {
+        val a = load(m)
+        val today = LocalDate.now()
+        val out = ArrayList<String>()
+        for (i in 0 until a.length()) {
+            val h = a.getJSONObject(i)
+            val ds = days(h)
+            val week = ds.count { !it.isBefore(today.minusDays(6)) }
+            var line = "${h.optString("name")}: $week of ${h.optInt("perWeek")} days"
+            if (ds.size >= 8) {
+                val byDay = ds.groupingBy { it.dayOfWeek }.eachCount()
+                val best = byDay.maxByOrNull { it.value }?.key
+                val worst = DayOfWeek.values().filter { (byDay[it] ?: 0) == 0 }
+                if (best != null) line += "; ${best.getDisplayName(TextStyle.FULL, Locale.getDefault())}s work best"
+                if (worst.size in 1..2) line += ", " + worst.joinToString(" and ") { it.getDisplayName(TextStyle.FULL, Locale.getDefault()) + "s" } + " not yet"
+            }
+            out.add("$line.")
+        }
+        return out
+    }
+
+    fun summary(m: MindBrain): String? {
+        val a = load(m)
+        if (a.length() == 0) return null
+        val today = LocalDate.now()
+        return "Habits: " + (0 until a.length()).joinToString("; ") { i ->
+            val h = a.getJSONObject(i)
+            val ds = days(h)
+            "${h.optString("name")} ${ds.count { !it.isBefore(today.minusDays(6)) }}/${h.optInt("perWeek")} this week" + if (today in ds) " (done today)" else ""
+        } + "."
+    }
+}

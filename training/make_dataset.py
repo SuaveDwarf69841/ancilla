@@ -47,6 +47,9 @@ Then say in one sentence what you did. Available tools:
 - start_path(topic): plan a step-by-step learning path
 - plan_trip(place, date (YYYY-MM-DD)): plan a rock and gem field trip; Leaf sends the kit list the day before
 - log_find(what, where, note): log a rock, mineral or gem they found
+- add_habit(name, per_week (1-7)): start tracking a habit they want to build
+- habit_done(name): check in a habit they did today
+- drop_habit(name): stop tracking a habit
 - log_sets(move (push|pull|legs|core), reps (e.g. "10,9,8")): log today's bodyweight sets for one pattern; moves them up a progression when every set hits the top
 - set_level(move (push|pull|legs|core), exercise): set where they are on a bodyweight ladder
 - app_write(app, action, details): write something into one of their apps (Daily Log, Nightwise…) [they will be asked to approve]
@@ -440,6 +443,14 @@ for place, d in [("Kalgoorlie", 9), ("Coolgardie", 3), ("the Murchison", 20), ("
     add(f"I'm going detecting at {place} on {day}", tool("plan_trip", place=place, date=day) + "\nSaved. I'll send the kit list the day before.", tag="tool")
 for what, where in [("a quartz specimen with pyrite", "Coolgardie"), ("red jasper", "the creek near camp"), ("a garnet in schist", ""), ("a small gold nugget", "Kalgoorlie")]:
     add(f"found {what}" + (f" at {where}" if where else ""), tool("log_find", what=what, where=where, note="") + "\nLogged. A streak test later will help confirm it.", tag="tool")
+
+
+# ---------------------------------------------------------------- 15. habits
+for said, name, n in [("I want to stretch every day", "stretch", 7), ("help me read 20 minutes, five days a week", "read 20 minutes", 5), ("track no phone in bed for me", "no phone in bed", 7)]:
+    add(said, tool("add_habit", name=name, per_week=n) + f"\nTracking it, {n} days a week. Just tell me when you've done it.", tag="tool")
+for said, name in [("stretched", "stretch"), ("did my reading", "read 20 minutes"), ("phone stayed out of the bedroom last night", "no phone in bed")]:
+    add(said, tool("habit_done", name=name) + "\nNoted.", facts="- Mind: Habits: stretch 3/7 this week; read 20 minutes 2/5 this week; no phone in bed 4/7 this week.", tag="tool")
+add("I missed stretching all week, I'm useless", "You're not useless; it was a week. Stretching four of the last twenty-eight days says the time slot isn't working, not you. Want to try it straight after brushing your teeth tonight?", facts="- Mind: Habits: stretch 0/7 this week.", tag="coach")
 
 random.shuffle(OUT)
 n_eval = max(12, len(OUT) // 12)

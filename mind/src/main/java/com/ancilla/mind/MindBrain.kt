@@ -266,6 +266,9 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
             else { logMood(score, a.optString("word")); JSONObject().put("message", "Logged mood $score/5.") }
         }
         "start_focus" -> JSONObject().put("message", Focus.start(ctx, a.optInt("minutes", 25), a.optString("topic")))
+        "add_habit" -> JSONObject().put("message", Routines.add(this, a.optString("name"), a.optInt("per_week", 7)))
+        "habit_done" -> JSONObject().put("message", Routines.done(this, a.optString("name")))
+        "drop_habit" -> JSONObject().put("message", Routines.drop(this, a.optString("name")))
         else -> null
     }
 
@@ -284,12 +287,14 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
                     out.add("Screen ${screen.toInt()} min today, ${social.toInt()} of it social.")
                 }
                 if (todayMood() == null) out.add("No mood logged today.")
+                Routines.eveningLine(this)?.let { out.add(it) }
             }
             "review" -> {
                 var f = 0
                 for (i in 0..6) f += Focus.minutesOn(ctx, today.minusDays(i.toLong()))
                 out.add("Focus this week: $f minutes.")
                 recentInsights(1).firstOrNull()?.let { out.add("Pattern: ${it.second}") }
+                out.addAll(Routines.weekLines(this))
             }
         }
         return out
@@ -328,7 +333,8 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
         val parts = listOf("places", "away_hours", "screen_min", "social_min")
             .mapNotNull { k -> metric(k, y)?.let { "${Metrics.label(k)} ${Metrics.fmt(k, it)}" } }
         if (parts.isNotEmpty()) sb.append("Yesterday: ").append(parts.joinToString(", ")).append(". ")
-        recentInsights(1).firstOrNull()?.let { sb.append("Latest pattern: ").append(it.second) }
+        recentInsights(1).firstOrNull()?.let { sb.append("Latest pattern: ").append(it.second).append(" ") }
+        Routines.summary(this)?.let { sb.append(it) }
         return sb.toString().trim().ifBlank { "Nothing observed yet." }
     }
 
