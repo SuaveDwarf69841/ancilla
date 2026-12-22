@@ -96,6 +96,8 @@ class CoreBrain(ctx: Context) : SeedBrain(ctx) {
         tuneStyle()
         governor.council()
         Daily.overnight(ctx, this)
+        // After an update or a new model, ask the fixed sample questions once and record how it did.
+        if (SelfCheck.due(ctx, this)) try { SelfCheck.run(ctx, this) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { journal("Self-check problem: ${e.message}") }
     }
 
     fun heartbeat(id: String): JSONObject? = store.get("hb:$id")?.let { try { JSONObject(it) } catch (e: Exception) { null } }

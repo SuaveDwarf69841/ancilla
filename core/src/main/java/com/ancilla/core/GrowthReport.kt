@@ -33,6 +33,7 @@ object GrowthReport {
             val (n, share) = Feedback.window(ctx, id, since, System.currentTimeMillis())
             sb.append("• ${Seeds.name(id)}: ").append(if (n == 0) "no votes" else "$n votes, ${(share * 100).toInt()}% helpful").append("\n")
         }
+        sb.append("\n").append(SelfCheck.summary(core) ?: "Self-check: not run yet (it runs overnight after an update, once a thinking model is loaded).")
         val mem = Bus.request(ctx, Seeds.MEMORY, Msg.STATUS)?.optJSONObject("detail")
         if (mem != null && mem.has("hitRate")) sb.append("\nMemory finds something for ${(mem.optDouble("hitRate") * 100).toInt()}% of searches.")
         if (Seeds.ALL.all { Feedback.window(ctx, it, since, System.currentTimeMillis()).first < 3 }) {
