@@ -53,6 +53,7 @@ object Tools {
         Tool("grade_card", Seeds.KNOWLEDGE, Level.AUTO, "result (right|close|wrong)", "grade their answer to the waiting review question and get the next one", "mark your quiz answers"),
         Tool("start_path", Seeds.KNOWLEDGE, Level.AUTO, "topic", "plan a step-by-step learning path"),
         Tool("plan_trip", Seeds.KNOWLEDGE, Level.AUTO, "place, date (YYYY-MM-DD)", "plan a rock and gem field trip; Leaf sends the kit list the day before"),
+        Tool("log_bench", Seeds.KNOWLEDGE, Level.AUTO, "project, minutes, done, next", "log workshop time on a hobby project (made if new): what they did and the next step", "log workshop time on a hobby project: what you did and the next step"),
         Tool("log_find", Seeds.KNOWLEDGE, Level.AUTO, "what, where, note", "log a rock, mineral or gem they found", "log a rock, mineral or gem you found"),
         Tool("app_write", Seeds.CORE, Level.ASK, "app, action, details", "write something into one of their apps (Daily Log, Nightwise…)", "write something into one of your apps, like Daily Log or Nightwise"),
     )

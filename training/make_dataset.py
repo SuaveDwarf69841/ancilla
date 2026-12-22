@@ -47,6 +47,7 @@ Then say in one sentence what you did. Available tools:
 - start_path(topic): plan a step-by-step learning path
 - plan_trip(place, date (YYYY-MM-DD)): plan a rock and gem field trip; Leaf sends the kit list the day before
 - log_find(what, where, note): log a rock, mineral or gem they found
+- log_bench(project, minutes, done, next): log workshop time on a hobby project (made if new): what they did and the next step
 - add_habit(name, per_week (1-7)): start tracking a habit they want to build
 - habit_done(name): check in a habit they did today
 - drop_habit(name): stop tracking a habit
@@ -444,6 +445,15 @@ for place, d in [("Kalgoorlie", 9), ("Coolgardie", 3), ("the Murchison", 20), ("
 for what, where in [("a quartz specimen with pyrite", "Coolgardie"), ("red jasper", "the creek near camp"), ("a garnet in schist", ""), ("a small gold nugget", "Kalgoorlie")]:
     add(f"found {what}" + (f" at {where}" if where else ""), tool("log_find", what=what, where=where, note="") + "\nLogged. A streak test later will help confirm it.", tag="tool")
 
+
+# ---------------------------------------------------------------- 14b. workshop bench time
+for said, proj, mins, done, nxt in [
+    ("did 40 minutes on the jasper pendant, sanded the back flat", "jasper pendant", 40, "sanded the back flat", ""),
+    ("spent an hour and a half on the silver bangle, soldered the join. next is filing it", "silver bangle", 90, "soldered the join", "file the join"),
+    ("half an hour at the bench on the opal ring", "opal ring", 30, "", ""),
+    ("cut the bezel for the opal ring, about 20 min. need to set it next", "opal ring", 20, "cut the bezel", "set the stone"),
+]:
+    add(said, tool("log_bench", project=proj, minutes=mins, done=done, next=nxt) + "\n" + pick("Logged.", "Logged on the project.", "Noted at the bench."), tag="tool")
 
 # ---------------------------------------------------------------- 15. habits
 for said, name, n in [("I want to stretch every day", "stretch", 7), ("help me read 20 minutes, five days a week", "read 20 minutes", 5), ("track no phone in bed for me", "no phone in bed", 7)]:
