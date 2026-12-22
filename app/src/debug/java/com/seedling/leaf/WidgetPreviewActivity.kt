@@ -15,7 +15,7 @@ class WidgetPreviewActivity : Activity() {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setBackgroundColor(0xFF5B7C99.toInt()) }
         for ((w, h) in listOf(180 to 110, 260 to 140, 350 to 190)) {
             val box = FrameLayout(this)
-            box.addView(LeafWidget.views(this).apply(applicationContext, box))
+            box.addView(LeafWidget.views(this, small = h < 130).apply(applicationContext, box))
             col.addView(box, LinearLayout.LayoutParams((w * d).toInt(), (h * d).toInt()).apply { topMargin = (20 * d).toInt() })
         }
         setContentView(col)

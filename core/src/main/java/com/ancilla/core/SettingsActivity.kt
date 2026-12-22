@@ -262,7 +262,7 @@ class SettingsActivity : ComponentActivity() {
     private fun LinearLayout.actions() {
         val names = mapOf(Policy.Level.AUTO to "Go ahead", Policy.Level.ASK to "Ask first", Policy.Level.NEVER to "Never")
         for (t in Tools.ALL) card(top = 10) {
-            label(t.what.replaceFirstChar { it.uppercase() }, 16f, face = Look.medium(context))
+            label(t.shown.replaceFirstChar { it.uppercase() }, 16f, face = Look.medium(context))
             segmented(Policy.Level.values().map { it.name to names.getValue(it) }, Tools.level(context, t).name) { Policy.setLevel(context, t.name, Policy.Level.valueOf(it)) }
         }
     }
