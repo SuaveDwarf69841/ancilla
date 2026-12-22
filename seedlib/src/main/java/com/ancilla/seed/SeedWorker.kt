@@ -13,6 +13,8 @@ class SeedWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             if (!SeedRuntime.isStarted(ctx)) continue
             try {
                 tickOne(ctx)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e // Android stopped the background run; it simply runs again later.
             } catch (e: Exception) {
                 SeedRuntime.brain(ctx).journal("Tick problem: ${e.javaClass.simpleName}: ${e.message}")
             }
@@ -26,6 +28,8 @@ class SeedWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
 
         try {
             b.tick()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             b.journal("Tick problem: ${e.javaClass.simpleName}: ${e.message}")
         }
@@ -38,6 +42,8 @@ class SeedWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             if (pruned.isNotEmpty()) b.journal("Let go of skills that never helped: ${pruned.joinToString()}")
             try {
                 for (p in b.reflect()) Bus.send(ctx, Seeds.CORE, Msg.PROPOSAL, p)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 b.journal("Reflection problem: ${e.message}")
             }

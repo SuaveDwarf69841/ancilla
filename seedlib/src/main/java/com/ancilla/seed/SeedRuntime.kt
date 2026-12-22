@@ -151,6 +151,7 @@ object SeedRuntime {
             "playbook" -> {
                 val id = p.optString("skillId", Playbook.id(b.seedId))
                 val edit = p.optJSONObject("edit") ?: return err("missing edit")
+                if (edit.has("line")) edit.put("line", Playbook.clean(edit.optString("line")))
                 val cur = Playbook.lines(b)
                 val next = Playbook.applyEdit(cur, edit) ?: return err("edit doesn't fit the playbook")
                 Playbook.check(next)?.let { return err("locked test failed: $it") }

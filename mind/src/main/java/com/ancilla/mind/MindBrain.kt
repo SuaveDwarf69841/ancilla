@@ -374,7 +374,7 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
         }
         val counts = HashMap<String, Int>()
         for (n in recentNotes) for (t in Text.terms(n).distinct()) counts[t] = (counts[t] ?: 0) + 1
-        for ((term, c) in counts.entries.filter { it.value >= 3 }.sortedByDescending { it.value }.take(2)) {
+        for ((term, c) in counts.entries.filter { it.value >= 3 && Text.watchable(it.key) }.sortedByDescending { it.value }.take(2)) {
             proposeOnce(
                 "watch:$term",
                 Proposals.skill(Seeds.KNOWLEDGE, SkillDef("watch:$term", "watch", JSONObject().put("topic", term)),

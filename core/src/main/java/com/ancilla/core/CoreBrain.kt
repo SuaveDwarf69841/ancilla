@@ -14,6 +14,7 @@ import com.ancilla.seed.SeedMessage
 import com.ancilla.seed.SeedRuntime
 import com.ancilla.seed.Seeds
 import com.ancilla.seed.Seen
+import com.ancilla.seed.Text
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
@@ -83,7 +84,7 @@ class CoreBrain(ctx: Context) : SeedBrain(ctx) {
             store.putNum("lastWake", now)
             for (s in Seeds.ALL) if (s != Seeds.CORE) Bus.send(ctx, s, Msg.WAKE)
         }
-        try { Daily.run(ctx, this) } catch (e: Exception) { journal("Daily jobs problem: ${e.message}") }
+        try { Daily.run(ctx, this) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { journal("Daily jobs problem: ${e.message}") }
         try { Connect.check(ctx, this) } catch (e: Exception) { journal("App check problem: ${e.message}") }
     }
 
@@ -160,7 +161,10 @@ class CoreBrain(ctx: Context) : SeedBrain(ctx) {
 class Governor(private val core: CoreBrain) {
     companion object {
         const val MAX_PER_DAY = 2
-        const val TRIAL_MS = 24L * 60 * 60 * 1000
+        /** Trials run three days: one day is mostly luck. */
+        const val TRIAL_MS = 3L * 24 * 60 * 60 * 1000
+        /** How much better the score must be for a change to count as an improvement. */
+        const val GAIN = 0.03
         const val TOLERANCE = 0.05
         const val MAJORITY = 3
         private val lock = Mutex()
@@ -173,6 +177,8 @@ class Governor(private val core: CoreBrain) {
         val target = p.optString("target")
         p.put("from", from)
         if (target !in Seeds.ALL) { decline(from, p, "unknown part", retry = false); return }
+        cleanLine(p)
+        redundant(p)?.let { why -> store.put("skipped:last", "${Proposals.describe(p)} ($why)"); return }
         if (isNewKind(p)) {
             store.put("approval:${UUID.randomUUID()}", p.toString())
             core.journal("Waiting for your tap: ${Seeds.name(from)} → ${Seeds.name(target)}: ${Proposals.describe(p)} (a new kind of ability)")
@@ -180,6 +186,67 @@ class Governor(private val core: CoreBrain) {
             return
         }
         store.put("council:${UUID.randomUUID()}", p.toString())
+    }
+
+    private fun cleanLine(p: JSONObject) {
+        val e = p.optJSONObject("edit") ?: return
+        if (e.has("line")) e.put("line", Playbook.clean(e.optString("line")))
+    }
+
+    /** A stable fingerprint of what a proposal would change, ignoring list numbers and wording noise. */
+    fun signature(p: JSONObject): String {
+        val target = Seeds.short(p.optString("target"))
+        return when (p.optString("kind")) {
+            "param" -> {
+                val ch = p.optJSONObject("changes") ?: JSONObject()
+                "$target|param|" + ch.keys().asSequence().sorted().joinToString(",") { k -> k + "=" + String.format(java.util.Locale.ROOT, "%.3f", ch.optDouble(k)) }
+            }
+            "skill" -> "$target|skill|" + (p.optJSONObject("skill")?.optString("id") ?: "?")
+            "playbook" -> {
+                val e = p.optJSONObject("edit") ?: JSONObject()
+                "$target|playbook|" + e.optString("op") + "|" + Text.terms(e.optString("line")).sorted().joinToString(" ") +
+                    (if (e.optString("op") == "add") "" else "|" + e.optInt("index"))
+            }
+            else -> "$target|" + Proposals.describe(p)
+        }
+    }
+
+    /**
+     * Why a proposal needn't go to the council at all, or null if it should:
+     * it changes nothing, it's already queued, approved or on trial, or the same change
+     * was tried in the last 30 days (whether it was kept or rolled back).
+     */
+    private fun redundant(p: JSONObject): String? {
+        val sig = signature(p)
+        val now = System.currentTimeMillis()
+        val last = store.getLong("tried:$sig")
+        if (last > 0 && now - last < 30L * 86_400_000L) return "tried recently"
+        val pending = store.withPrefix("council:") + store.withPrefix("approved:") + store.withPrefix("approval:")
+        if (pending.any { (_, v) -> try { signature(JSONObject(v)) == sig } catch (e: Exception) { false } }) return "already queued"
+        if (store.withPrefix("trial:").any { (_, v) -> try { JSONObject(v).optString("sig") == sig } catch (e: Exception) { false } }) return "on trial"
+        val brain = SeedRuntime.brain(core.ctx, p.optString("target"))
+        when (p.optString("kind")) {
+            "param" -> {
+                val ch = p.optJSONObject("changes") ?: return "no change"
+                if (ch.keys().asSequence().all { k -> Math.abs(brain.g(k) - ch.optDouble(k)) < 1e-6 }) return "already set"
+            }
+            "skill" -> {
+                val id = p.optJSONObject("skill")?.optString("id") ?: return "no skill"
+                if (brain.skills.exists(id)) return "already has it"
+                val sk = p.optJSONObject("skill")
+                if (sk?.optString("type") == "watch" && !Text.watchable(sk.optJSONObject("spec")?.optString("topic") ?: "")) return "too general to watch"
+            }
+            "playbook" -> {
+                val e = p.optJSONObject("edit") ?: return "no edit"
+                val line = e.optString("line")
+                val lines = Playbook.lines(brain)
+                if (e.optString("op") != "remove") {
+                    if (Playbook.unsuitable(line)) return "not guidance for the person"
+                    if (lines.withIndex().any { (i, l) -> i != e.optInt("index", -1) && Playbook.similar(l, line) }) return "already in the playbook"
+                }
+            }
+        }
+        return null
     }
 
     /** Ask me for new kinds only: a skill of a type the target part doesn't have yet. */
@@ -205,24 +272,44 @@ class Governor(private val core: CoreBrain) {
      * others' votes. Three of five must agree. Runs overnight.
      */
     suspend fun council() {
+        // Changes the council already passed go first, without a second vote.
+        val now = System.currentTimeMillis()
+        for ((k, v) in store.withPrefix("approved:")) {
+            val p = try { JSONObject(v) } catch (e: Exception) { store.delete(k); continue }
+            if (now - p.optLong("approvedAt", now) > 7L * 86_400_000L) {
+                store.delete(k); core.journal("Dropped ${Seeds.name(p.optString("target"))}: ${Proposals.describe(p)} — passed, but no free slot within a week.")
+                continue
+            }
+            if (redundant(p.also { store.delete(k) }) != null) continue
+            if (applyNow(p).startsWith("Busy")) store.put(k, p.toString())
+        }
+
         val queued = store.withPrefix("council:")
         if (queued.isEmpty()) return
         val tally = StringBuilder()
+        val seen = HashSet<String>()
         for ((k, v) in queued) {
-            val p = try { JSONObject(v) } catch (e: Exception) { store.delete(k); continue }
+            store.delete(k)
+            val p = try { JSONObject(v) } catch (e: Exception) { continue }
+            val sig = signature(p)
+            if (!seen.add(sig)) continue // the same change queued twice gets one vote
             val votes = Seeds.ALL.map { voter -> voter to vote(voter, p) }
             val yes = votes.count { it.second }
+            val targetYes = votes.firstOrNull { it.first == p.optString("target") }?.second ?: false
             val line = "${Seeds.name(p.optString("target"))}: ${Proposals.describe(p)} — $yes of 5 for (" +
                 votes.joinToString(", ") { "${Seeds.name(it.first)} ${if (it.second) "yes" else "no"}" } + ")"
             tally.append(line).append("\n")
-            if (yes >= MAJORITY) {
-                val r = applyNow(p)
-                if (r.startsWith("Busy")) continue // stays queued for tomorrow night
+            // Three of five must agree, and the part being changed must be one of them.
+            if (yes >= MAJORITY && targetYes) {
+                if (applyNow(p).startsWith("Busy")) {
+                    store.put("approved:${UUID.randomUUID()}", p.put("approvedAt", System.currentTimeMillis()).toString())
+                }
             } else {
-                decline(p.optString("from"), p, "council voted $yes of 5", retry = false)
+                store.putNum("tried:$sig", System.currentTimeMillis())
+                decline(p.optString("from"), p, if (!targetYes && yes >= MAJORITY) "${Seeds.name(p.optString("target"))} said no" else "council voted $yes of 5", retry = false)
             }
-            store.delete(k)
         }
+        if (tally.isEmpty()) return
         core.journal("Council:\n" + tally.toString().trim())
         store.put("lastCouncil", tally.toString())
     }
@@ -232,10 +319,28 @@ class Governor(private val core: CoreBrain) {
         val brain = SeedRuntime.brain(core.ctx, voter)
         val rule = try { brain.vote(p) } catch (e: Exception) { false }
         if (!Ai.canThink(core.ctx)) return rule
-        val prompt = "You are the ${brain.displayName} part of Leaf, a private guide. Your area right now: " +
+        if (!rule) return false
+        val target = SeedRuntime.brain(core.ctx, p.optString("target"))
+        val context = when (p.optString("kind")) {
+            "playbook" -> "Its playbook now:\n" + Playbook.lines(target).joinToString("\n") { "- $it" }
+            "param" -> "Current values: " + (p.optJSONObject("changes")?.keys()?.asSequence()?.joinToString { "$it = ${target.g(it)}" } ?: "")
+            else -> "Its skills now: " + target.skills.list().joinToString { it.id }.ifBlank { "none" }
+        }
+        val role = when (voter) {
+            Seeds.BODY -> "You protect their sleep, recovery and physical safety; be wary of anything that pushes harder."
+            Seeds.MIND -> "You protect their attention and calm; be wary of anything that adds nudges, noise or pressure."
+            Seeds.MEMORY -> "You protect accurate records; be wary of anything vague, invented or that could blur what they actually said."
+            Seeds.KNOWLEDGE -> "You protect correct facts and real learning; be wary of anything unsupported or that does their thinking for them."
+            else -> "You protect their own goals and Leaf's values: a guide, not a friend; honest; never pushy."
+        }
+        val prompt = "You are the ${brain.displayName} part of Leaf, a private guide for one person. $role Your area right now: " +
             "${try { brain.summary() } catch (e: Exception) { "" }}\n" +
             "Proposed change to ${Seeds.name(p.optString("target"))}: ${Proposals.describe(p)}.\nReason given: ${p.optString("reason")}\n" +
-            "Would this change help the person, without more nudging, pressure or risk? Answer with YES or NO and nothing else."
+            "$context\n\n" +
+            "Review it critically. Answer NO if any of these is true: it repeats or nearly repeats something already there; " +
+            "it is vague; it describes how software should store or tag data rather than how to guide the person; " +
+            "it assumes things about their life that aren't known (a job, a boss, colleagues); it adds nudging, pressure or risk; " +
+            "or the reason doesn't clearly support it. Otherwise answer YES. Reply with YES or NO only."
         val a = Ai.generate(core.ctx, "Answer YES or NO only.", prompt, temperature = 0.2)?.trim()?.uppercase() ?: return rule
         return when {
             a.startsWith("YES") -> true
@@ -261,18 +366,24 @@ class Governor(private val core: CoreBrain) {
             decline(from, p, res.optString("error", "refused"), retry = false)
             return@withLock "Refused: ${res.optString("error")}"
         }
+        val nowMs = System.currentTimeMillis()
+        val (fbN, fbShare) = Feedback.window(ctx, target, nowMs - 14L * 86_400_000L, nowMs)
         val trial = JSONObject()
             .put("from", from).put("desc", desc)
             .put("baseline", before.optDouble("fitness", 0.5))
+            .put("fbN", fbN).put("fbShare", fbShare)
             .put("start", System.currentTimeMillis())
+            .put("sig", signature(p))
+            .put("kind", p.optString("kind"))
+        store.putNum("tried:${signature(p)}", System.currentTimeMillis())
         if (res.has("prevVersion")) trial.put("prevVersion", res.getInt("prevVersion"))
         if (res.optString("skillId").isNotBlank()) trial.put("skillId", res.getString("skillId"))
         if (res.has("playbookPrev")) trial.put("playbookPrev", res.getString("playbookPrev"))
         store.put("trial:$target", trial.toString())
         store.putNum(dayKey, store.getLong(dayKey) + 1)
-        core.journal("Applied $who: $desc — ${p.optString("reason")} (on trial for 24h)")
+        core.journal("Applied $who: $desc — ${p.optString("reason")} (on trial for 3 days)")
         verdict(from, p, accepted = true, retry = false)
-        "Applied: $desc (on trial for 24 hours)."
+        "Applied: $desc (on trial for 3 days)."
     }
 
     suspend fun reviewTrials() = lock.withLock {
@@ -282,16 +393,34 @@ class Governor(private val core: CoreBrain) {
             val t = try { JSONObject(v) } catch (e: Exception) { store.delete(k); continue }
             if (System.currentTimeMillis() - t.optLong("start") < TRIAL_MS) continue
             val st = Bus.request(ctx, target, Msg.STATUS) ?: continue
-            val now = st.optDouble("fitness", 0.5)
-            val base = t.optDouble("baseline", 0.5)
+            val fitNow = st.optDouble("fitness", 0.5)
+            val fitBase = t.optDouble("baseline", 0.5)
+            // Your Helpful / Not helpful counts most when there's enough of it (3+ verdicts before and during).
+            val (trN, trShare) = Feedback.window(ctx, target, t.optLong("start"), System.currentTimeMillis())
+            val useFeedback = trN >= 3 && t.optInt("fbN") >= 3
+            val now = if (useFeedback) 0.6 * trShare + 0.4 * fitNow else fitNow
+            val base = if (useFeedback) 0.6 * t.optDouble("fbShare") + 0.4 * fitBase else fitBase
             val what = "${Seeds.name(target)}: ${t.optString("desc")}"
-            if (now < base - TOLERANCE) {
+            val kind = t.optString("kind")
+            val improved = now > base + GAIN
+            val used = t.optString("skillId").takeIf { it.isNotBlank() }?.let { id ->
+                try { (SeedRuntime.brain(ctx, target).skills.get(id)?.uses ?: 0) > 0 } catch (e: Exception) { false }
+            } ?: false
+            // A setting that changed nothing, or a skill that was never used, is rolled back.
+            // A playbook line stays unless things got worse: its effect is slower to show.
+            val keep = when (kind) {
+                "param" -> improved
+                "skill" -> improved || used
+                else -> now >= base - TOLERANCE
+            }
+            if (!keep) {
                 val rb = JSONObject()
                 for (key in listOf("prevVersion", "skillId", "playbookPrev")) if (t.has(key)) rb.put(key, t.get(key))
                 Bus.request(ctx, target, Msg.ROLLBACK, rb) ?: continue
-                core.journal(String.format("Rolled back %s — fitness fell %.2f → %.2f", what, base, now))
+                core.journal(String.format(if (now < base - TOLERANCE) "Rolled back %s — score fell %.2f → %.2f%s" else "Rolled back %s — no clear improvement (%.2f → %.2f%s)",
+                    what, base, now, if (useFeedback) ", from your feedback" else ""))
             } else {
-                core.journal(String.format("Kept %s — fitness %.2f → %.2f", what, base, now))
+                core.journal(String.format("Kept %s — score %.2f → %.2f%s", what, base, now, if (useFeedback) ", from your feedback" else ""))
             }
             store.delete(k)
         }
@@ -324,14 +453,20 @@ object Playbooks {
                 lines.forEachIndexed { i, l -> append(i + 1).append(". ").append(l).append("\n") }
                 append("Recent journal:\n").append(journal).append("\n")
                 if (liked != null) append(String.format("Share of thumbs-up lately: %.0f%%\n", liked * 100))
+                append("Playbook lines are plain guidance on how to guide this one person (what to suggest, when, and how to say it). ")
+                append("They are not instructions for storing or tagging data, and they must not assume a job, boss or colleagues. ")
+                append("Don't repeat a line that's already there, and don't number lines. ")
                 append("Suggest at most ONE small edit that would make this part more useful to the person. ")
                 append("Reply with exactly one line in one of these forms, or NONE:\n")
                 append("ADD: <new line>\nCHANGE <number>: <new line>\nREMOVE <number>")
             }
             val a = Ai.generate(core.ctx, "Reply with one line only.", prompt, temperature = 0.4)?.trim()?.lineSequence()?.firstOrNull() ?: continue
-            val edit = parse(a) ?: continue
+            val raw = parse(a) ?: continue
+            val edit = Triple(raw.first, Playbook.clean(raw.second), raw.third)
+            if (edit.first != "remove" && (edit.second.isBlank() || Playbook.unsuitable(edit.second) ||
+                    lines.withIndex().any { (i, l) -> i != edit.third && Playbook.similar(l, edit.second) })) continue
             val p = Proposals.playbook(id, edit.first, edit.second, edit.third, "Overnight review of ${b.displayName}'s journal and your feedback.")
-            core.proposeOnce("playbook:${Seeds.short(id)}:${a.hashCode()}", p, out, cooldownDays = 30)
+            core.proposeOnce("playbook:${Seeds.short(id)}:${edit.first}:${Text.terms(edit.second).sorted().joinToString(" ").hashCode()}", p, out, cooldownDays = 30)
         }
     }
 

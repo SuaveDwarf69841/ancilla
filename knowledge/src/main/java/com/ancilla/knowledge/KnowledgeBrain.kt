@@ -65,6 +65,7 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
         if (type != "watch") return "Knowledge only grows 'watch' skills"
         val t = spec.optString("topic")
         if (Text.terms(t) != listOf(t) || t.length > 30) return "topic must be one meaningful lowercase word"
+        if (!Text.watchable(t)) return "'$t' is too general to watch"
         return null
     }
 

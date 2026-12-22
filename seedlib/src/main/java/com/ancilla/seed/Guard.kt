@@ -184,7 +184,12 @@ object Nudge {
             open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             b.setContentIntent(PendingIntent.getActivity(app, id, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
         }
-        for ((i, a) in actions.withIndex()) {
+        // Ordinary nudges carry Helpful / Not helpful, so each part is scored by what you think of it.
+        val buttons = if (actions.isEmpty() && !urgent && kind != "approval") listOf(
+            "Helpful" to NudgeFeedbackReceiver.intent(app, part, kind, text, true),
+            "Not helpful" to NudgeFeedbackReceiver.intent(app, part, kind, text, false),
+        ) else actions
+        for ((i, a) in buttons.withIndex()) {
             val pi = PendingIntent.getBroadcast(app, id * 10 + i, a.second.putExtra("notificationId", id),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             b.addAction(Notification.Action.Builder(null, a.first, pi).build())
@@ -214,13 +219,38 @@ object Feedback {
         })
     }
 
+    /** "Shorter" and "More detail" steer style; they aren't a verdict, so they don't count toward the score. */
+    private const val VERDICTS = "kind NOT IN ('shorter', 'longer')"
+
     /** Share of thumbs-up for a part over the last [days] days, or null with fewer than 3 votes. */
     fun score(ctx: Context, part: String, days: Int = 14): Double? {
-        val since = System.currentTimeMillis() - days * 86_400_000L
-        return LeafDb.get(ctx).readableDatabase.rawQuery(
-            "SELECT COUNT(*), SUM(good) FROM feedback WHERE part = ? AND ts > ?", arrayOf(part, since.toString())
+        val now = System.currentTimeMillis()
+        return window(ctx, part, now - days * 86_400_000L, now).let { (n, share) -> if (n >= 3) share else null }
+    }
+
+    /** How many verdicts a part got between two times, and the share that were good. */
+    fun window(ctx: Context, part: String, from: Long, to: Long): Pair<Int, Double> =
+        LeafDb.get(ctx).readableDatabase.rawQuery(
+            "SELECT COUNT(*), SUM(good) FROM feedback WHERE part = ? AND ts > ? AND ts <= ? AND $VERDICTS",
+            arrayOf(part, from.toString(), to.toString())
         ).use { c ->
-            if (c.moveToFirst() && c.getInt(0) >= 3) c.getDouble(1) / c.getInt(0) else null
+            if (c.moveToFirst() && c.getInt(0) > 0) c.getInt(0) to c.getDouble(1) / c.getInt(0) else 0 to 0.0
         }
+}
+
+/** The Helpful / Not helpful buttons on Leaf's own notifications. */
+class NudgeFeedbackReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(ctx: Context, intent: Intent) {
+        val part = intent.getStringExtra("part") ?: return
+        Feedback.record(ctx, part, "nudge", intent.getStringExtra("text") ?: "", intent.getBooleanExtra("good", false))
+        val id = intent.getIntExtra("notificationId", -1)
+        if (id >= 0) ctx.getSystemService(NotificationManager::class.java)?.cancel(id)
+    }
+
+    companion object {
+        fun intent(ctx: Context, part: String, kind: String, text: String, good: Boolean): Intent =
+            Intent(ctx, NudgeFeedbackReceiver::class.java)
+                .setAction("com.ancilla.seed.NUDGE_FEEDBACK.$good")
+                .putExtra("part", part).putExtra("kind", kind).putExtra("text", text.take(200)).putExtra("good", good)
     }
 }

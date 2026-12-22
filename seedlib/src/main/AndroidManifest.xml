@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     The shared seed library. The five parts talk to each other inside the one Leaf app,
-    so there is no exported receiver and no shared permission any more: nothing outside
-    the app can reach them.
+    so there is no shared permission: nothing outside the app can reach them.
+    The one receiver is not exported; only Leaf's own notification buttons can call it.
 -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <receiver android:name="com.ancilla.seed.NudgeFeedbackReceiver" android:exported="false" />
+    </application>
+</manifest>

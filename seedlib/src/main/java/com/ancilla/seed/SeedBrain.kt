@@ -79,6 +79,28 @@ abstract class SeedBrain(val ctx: Context) {
             seenSet.addAll(pb)
         }
         store.put("starterSeen", org.json.JSONArray(seenSet.toList()).toString())
+        tidyPlaybookOnce()
+    }
+
+    /**
+     * One-time clean-up of lines the overnight review added before the stricter checks:
+     * list numbers, near-duplicates, and lines about storing data rather than guiding.
+     * The old version stays in the skill's history.
+     */
+    private fun tidyPlaybookOnce() {
+        if (store.get("playbookTidy") == "1") return
+        val id = Playbook.id(seedId)
+        val cur = skills.get(id)
+        if (cur != null) {
+            val arr = cur.spec.optJSONArray("lines") ?: org.json.JSONArray()
+            val lines = (0 until arr.length()).map { arr.optString(it) }
+            val tidy = Playbook.tidy(lines)
+            if (tidy != lines) {
+                skills.update(id, JSONObject(cur.spec.toString()).put("lines", org.json.JSONArray(tidy)), "tidy: numbering, duplicates, non-guidance lines")
+                journal("Tidied the playbook: ${lines.size} lines → ${tidy.size} (removed numbering, repeats and lines that weren't guidance).")
+            }
+        }
+        store.put("playbookTidy", "1")
     }
 
     fun g(key: String): Double = genome[key]

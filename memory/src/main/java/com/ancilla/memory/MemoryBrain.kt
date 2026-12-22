@@ -514,10 +514,10 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
         db.readableDatabase.rawQuery(
             "SELECT t.term, COUNT(DISTINCT t.node) AS c FROM terms t JOIN nodes n ON n.id = t.node " +
                 "WHERE n.created > ? AND n.kind IN ('note', 'chat', 'mood') " +
-                "GROUP BY t.term HAVING c >= 5 ORDER BY c DESC LIMIT 3",
+                "GROUP BY t.term HAVING c >= 5 ORDER BY c DESC LIMIT 12",
             arrayOf(since.toString())
         ).use { c -> while (c.moveToNext()) frequent.add(c.getString(0) to c.getInt(1)) }
-        for ((term, c) in frequent) {
+        for ((term, c) in frequent.filter { Text.watchable(it.first) }.take(3)) {
             proposeOnce(
                 "watch:$term",
                 Proposals.skill(

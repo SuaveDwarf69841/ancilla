@@ -55,6 +55,24 @@ object Text {
         "answer", "tell", "said", "says",
     )
 
+    /** Everyday and app words that make poor topics to watch ("reminder", "leaf", "data"…). */
+    private val GENERIC = setOf(
+        "leaf", "reminder", "reminders", "remind", "data", "set", "app", "apps", "access", "note", "notes",
+        "memory", "memories", "chat", "mood", "timer", "alarm", "goal", "goals", "step", "steps", "focus",
+        "today", "tomorrow", "week", "weeks", "month", "morning", "night", "evening", "work", "done", "need",
+        "feel", "feeling", "felt", "help", "next", "first", "last", "start", "stop", "open", "list", "card",
+        "cards", "plan", "check", "update", "test", "phone", "watch", "buds", "voice", "part", "parts",
+        "core", "body", "mind", "knowledge", "people", "person", "place", "home", "minutes", "hours", "hour",
+        "little", "great", "better", "best", "right", "sure", "keep", "trying", "try", "able", "every",
+        "again", "around", "nothing", "everything", "anything", "someone", "pretty", "quite", "bit", "lot",
+    )
+
+    /** True when a word is specific enough to be a topic Knowledge keeps an eye on. */
+    fun watchable(term: String): Boolean {
+        val t = term.lowercase(Locale.ROOT)
+        return t.length >= 4 && t !in STOP && t !in GENERIC && !t.any(Char::isDigit)
+    }
+
     /** Meaningful lowercase words from a piece of text. */
     fun terms(s: String): List<String> =
         s.lowercase(Locale.ROOT).replace("'", "").split(SPLIT)
