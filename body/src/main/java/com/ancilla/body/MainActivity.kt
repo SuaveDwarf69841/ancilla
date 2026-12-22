@@ -74,7 +74,6 @@ class MainActivity : SeedActivity() {
 
     override fun buildDomain(col: LinearLayout) {
         facts = col.box()
-        col.section("Training")
         training = col.box()
         col.section("Log something")
         col.card(top = 0) {
@@ -88,7 +87,6 @@ class MainActivity : SeedActivity() {
                 }
             }.also { workout = it }
         }
-        col.section("Tonight")
         tonight = col.box()
         col.section("Health data")
         col.card(pad = 8, top = 0) {
@@ -189,6 +187,7 @@ class MainActivity : SeedActivity() {
             13.5f, pal.muted).setPadding(dp(4), dp(12), dp(4), 0)
 
         training.removeAllViews()
+        training.section("Training")
         training.card(pad = 8, top = 0) {
             val s = f.session
             val left = s?.items?.count { it.done == null } ?: 0
@@ -199,6 +198,7 @@ class MainActivity : SeedActivity() {
         }
 
         tonight.removeAllViews()
+        tonight.section("Tonight")
         tonight.card(pad = 8, top = 0) {
             navRow(S.drawable.i_sleep, "Bed at ${body.coach.bedtime()}", if (body.store.get("app:bedtimeDate") == LocalDate.now().toString()) "Set by Nightwise tonight" else "Tap to change", hue) { pickBedtime() }
             navRow(S.drawable.i_clock, "Sleep need, %.1f hours".format(body.sleepNeed()), "What readiness is measured against", hue) { pickNeed() }

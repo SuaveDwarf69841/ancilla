@@ -15,6 +15,18 @@ shot() { adb exec-out screencap -p </dev/null > "$OUT/$1.png"; }
 adb shell pm clear $PKG >/dev/null
 for P in RECORD_AUDIO CAMERA POST_NOTIFICATIONS; do adb shell pm grant $PKG android.permission.$P; done
 adb shell am start -W -n $PKG/com.ancilla.core.MainActivity >/dev/null; sleep 6; shot 00-first-run
+# Awake but with nothing in it yet: what someone sees on their first day.
+FT=light; [ "${MODES:-no}" = yes ] && FT=dark
+adb shell cmd uimode night "${MODES:-no}" >/dev/null 2>&1
+adb shell am start -W -n $PKG/.DemoActivity --ez fresh true >/dev/null; sleep 8
+grep -E "^(today|talk|life|leaf|body|training|mind|learn|library|memory|goals|people|skills|growth|seen)\|" .github/scripts/screens.txt | while IFS='|' read -r NAME CLS EXTRA _; do
+  adb shell am force-stop $PKG </dev/null
+  adb shell "am start -W -n $PKG/$CLS $EXTRA" </dev/null >/dev/null; sleep 4
+  shot "$FT-new-$NAME"
+done
+adb shell pm clear $PKG >/dev/null
+for P in RECORD_AUDIO CAMERA POST_NOTIFICATIONS; do adb shell pm grant $PKG android.permission.$P; done
+adb logcat -c
 adb shell am start -W -n $PKG/.DemoActivity >/dev/null
 for _ in $(seq 60); do adb logcat -d -s LeafDemo | grep -q seeded && break; sleep 2; done
 for MODE in ${MODES:-no yes}; do
@@ -28,6 +40,8 @@ for MODE in ${MODES:-no yes}; do
     for i in $(seq 1 "${SWIPES:-0}"); do adb shell input swipe 540 1700 540 400 400 </dev/null; sleep 1.5; shot "$T-$NAME-$i"; done
   done < .github/scripts/screens.txt
 done
+python3 .github/scripts/tap_sets.py || true
+shot "$T-after-save"
 # The same key screens for someone who uses large text.
 adb shell settings put system font_scale 1.3
 grep -E "^(today|talk|life|body|mind|learn|goals|people|rhythm|actions|widget|training|log-sets)\|" .github/scripts/screens.txt | while IFS='|' read -r NAME CLS EXTRA _; do

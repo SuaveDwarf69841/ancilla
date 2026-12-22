@@ -54,7 +54,7 @@ class StatsActivity : ComponentActivity() {
                     if (!got && s.unlocks.first { v < it.first }.first != at) continue
                     val r = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(5), 0, dp(5)) }
                     r.addView(context.iconView(if (got) S.drawable.i_check else S.drawable.i_skills, if (got) c else pal.muted), lp(dp(18), dp(18), end = dp(10)))
-                    r.label(if (got) what else "At $at: ${what.replaceFirstChar { it.lowercase() }}", 14.5f, if (got) pal.ink else pal.muted).layoutParams = lp(0, -2, 1f)
+                    r.label(if (got) what else "At $at: ${if (what.startsWith("Leaf ")) what else what.replaceFirstChar { it.lowercase() }}", 14.5f, if (got) pal.ink else pal.muted).layoutParams = lp(0, -2, 1f)
                     addView(r)
                 }
             }
