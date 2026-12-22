@@ -16,6 +16,7 @@ import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.SamplerConfig
 import java.io.File
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.sqrt
@@ -111,12 +112,16 @@ object Ai {
     }
 
     private fun hold() = if (onScreen) HOLD_ON_SCREEN_MS else HOLD_AWAY_MS
-    private fun checkLater() { keeper.schedule({ resting() }, hold() + 500, TimeUnit.MILLISECONDS) }
+    private var check: ScheduledFuture<*>? = null
+    @Synchronized private fun checkLater() {
+        check?.cancel(false)
+        check = keeper.schedule({ resting() }, hold() + 500, TimeUnit.MILLISECONDS)
+    }
 
     /** Puts the models away if nothing has used them for a while. */
     private fun resting() {
         if (busy.get() > 0 || (engine == null && embedder == null)) return
-        if (android.os.SystemClock.elapsedRealtime() - lastUse >= hold()) release()
+        if (android.os.SystemClock.elapsedRealtime() - lastUse >= hold()) release() else checkLater()
     }
 
     /** The app says whether any of Leaf's screens are showing. Away from Leaf, the models are put away sooner. */
