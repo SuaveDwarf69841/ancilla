@@ -7,6 +7,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
@@ -382,6 +383,14 @@ fun Activity.sheet(title: String, sub: String = "", build: LinearLayout.(Dialog)
     val scroll = ScrollView(this).apply {
         background = GradientDrawable().apply { setColor(pal.surface); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
         clipToOutline = true; addView(body)
+    }
+    // When the keyboard takes room, show the button at the end of the sheet, as long as the field being typed in stays in view.
+    scroll.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob ->
+        if (b - t < ob - ot) scroll.post {
+            val end = (body.height - scroll.height).coerceAtLeast(0)
+            val field = body.findFocus()?.let { f -> Rect().also { f.getDrawingRect(it); body.offsetDescendantRectToMyCoords(f, it) }.top - dp(8) } ?: end
+            scroll.smoothScrollTo(0, minOf(end, field.coerceAtLeast(0)))
+        }
     }
     d.setContentView(FrameLayout(this).apply { addView(scroll, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM)) }, ViewGroup.LayoutParams(MATCH, WRAP))
     d.window?.apply {

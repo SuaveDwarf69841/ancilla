@@ -112,7 +112,15 @@ def focus():
 def person():
     show("com.ancilla.core.GuideActivity", "--es", "section", "people")
     tap("Add someone", 4); tap("Name"); write("Priya"); shot("person-sheet")
-    if not find("Add"): raise AssertionError("the keyboard hides the Add button")
+    b = next((n["bounds"] for n in nodes() if "Add" in says(n)), "[0,0][0,0]")
+    _, top, _, bottom = map(int, re.findall(r"\d+", b))
+    if bottom - top < 120: raise AssertionError(f"the keyboard hides the Add button: {b}")
+
+
+def bench():
+    show("com.ancilla.knowledge.LearnActivity")
+    tap("Jasper pendant", 8); tap("30m"); tap("What did you do?"); write("sanded the back"); shot("bench-sheet")
+    tap("Log progress", wait=3); need("30 min at the bench", 2); shot("bench")
 
 
 def tabs():
@@ -122,7 +130,7 @@ def tabs():
 
 
 adb("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "1")
-for flow in (sets, habits, today, talk, focus, person, tabs):
+for flow in (sets, habits, today, talk, focus, person, bench, tabs):
     try:
         flow(); print(f"TAPS {flow.__name__}: ok", flush=True)
     except Exception as e:
