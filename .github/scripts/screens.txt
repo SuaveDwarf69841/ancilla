@@ -23,3 +23,4 @@ reads|com.ancilla.core.SettingsActivity|--es section reads|0
 actions|com.ancilla.core.SettingsActivity|--es section actions|0
 apps|com.ancilla.core.SettingsActivity|--es section apps|0
 seen|com.ancilla.core.SettingsActivity|--es section seen|0
+widget|.WidgetPreviewActivity||0

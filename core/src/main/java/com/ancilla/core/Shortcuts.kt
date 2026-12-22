@@ -73,7 +73,7 @@ class LeafWidget : AppWidgetProvider() {
             for (id in ids) mgr.updateAppWidget(id, views(ctx))
         }
 
-        private fun views(ctx: Context): RemoteViews {
+        fun views(ctx: Context): RemoteViews {
             val v = RemoteViews(ctx.packageName, R.layout.leaf_widget)
             val last = try { Nudge.recent(ctx, 1).firstOrNull()?.third } catch (e: Exception) { null }
             v.setTextViewText(R.id.leaf_widget_text, when {
@@ -89,7 +89,7 @@ class LeafWidget : AppWidgetProvider() {
             val pause = PendingIntent.getBroadcast(ctx, 3,
                 Intent(ctx, LeafWidget::class.java).setAction(ACTION_PAUSE), PendingIntent.FLAG_IMMUTABLE)
             v.setOnClickPendingIntent(R.id.leaf_widget_talk, talk)
-            v.setOnClickPendingIntent(R.id.leaf_widget_text, home)
+            v.setOnClickPendingIntent(R.id.leaf_widget, home)
             v.setOnClickPendingIntent(R.id.leaf_widget_pause, pause)
             return v
         }
