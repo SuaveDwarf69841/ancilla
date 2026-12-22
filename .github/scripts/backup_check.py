@@ -42,13 +42,14 @@ def fail(why):
 
 
 def find(pattern, field=False, secs=15, swipes=0):
-    end = time.time() + secs
+    """The first match. Waits for the screen to settle, then scrolls down [swipes] times to look for it."""
+    start = time.time(); end = start + secs
     while True:
         for n in nodes():
             if n["class"].endswith("EditText") == field and re.search(pattern, n["text"] + "\n" + n["content-desc"], re.I | re.M):
                 l, t, r, b = map(int, re.findall(r"\d+", n["bounds"]))
                 if b - t > 8: return (l + r) // 2, (t + b) // 2
-        if swipes > 0:
+        if swipes > 0 and time.time() > start + 4:
             swipes -= 1; adb("shell", "input", "swipe", "540", "1500", "540", "700", "400"); time.sleep(1)
         elif time.time() > end: return None
         else: time.sleep(1)
@@ -60,8 +61,9 @@ def tap(pattern, field=False, secs=15, swipes=0):
 
 
 def write(pattern, text):
-    tap(pattern, field=True); adb("shell", "input", "text", text); time.sleep(0.5)
-    adb("shell", "input", "keyevent", "111"); time.sleep(1)  # closes the keyboard
+    tap(pattern, field=True, swipes=6); adb("shell", "input", "text", text); time.sleep(0.5)
+    # Back closes the keyboard, but without one it would close the sheet.
+    if "mInputShown=true" in adb("shell", "dumpsys", "input_method"): adb("shell", "input", "keyevent", "4"); time.sleep(1)
 
 
 def expect(pattern, secs=60): find(pattern, secs=secs) or fail(f"expected '{pattern}'")
@@ -124,7 +126,7 @@ show(".DemoActivity")
 for _ in range(60):
     if "seeded" in adb("logcat", "-d", "-s", "LeafDemo"): break
     time.sleep(2)
-show(MEM); write(r"worth (remembering|keeping)", MEMORY); tap(r"^Remember$"); time.sleep(2)
+show(MEM); write(r"worth (remembering|keeping)", MEMORY); tap(r"^Remember$", swipes=3); time.sleep(2)
 has(GUIDE, GOAL); has(MEM, MEMORY)
 adb("logcat", "-c")
 
@@ -145,7 +147,7 @@ remake(lambda c: versions.setdefault(len(versions), c.execute("PRAGMA user_versi
 if len(names) < 10 or 0 in versions.values(): fail(f"databases {names}, versions {versions}")
 step(f"Saved {len(names)} databases, all locked with the password, all with their version.")
 
-show(GUIDE); write(r"faceted stone", LATER); tap(r"^(Add goal|Just add it)$"); has(GUIDE, LATER)
+show(GUIDE); write(r"faceted stone", LATER); tap(r"^(Add goal|Just add it)$", swipes=3); has(GUIDE, LATER)
 
 backup_page(); choose("wrong-pass-99"); expect(r"password doesn't open"); tap(r"^OK$")
 half = os.path.join(TMP, "half.zip"); open(half, "wb").write(raw[: len(raw) // 2]); put(half)
@@ -179,7 +181,7 @@ if PKG not in adb("shell", "dumpsys", "jobscheduler"): fail("Leaf's background t
 step("Removed Leaf, installed it again and restored everything on the first-day screen.")
 
 put(remake(lambda c: c.execute("PRAGMA user_version=0"), lambda m: {k: m[k] for k in ("app", "made", "files")}))
-show(GUIDE); write(r"faceted stone", LATER); tap(r"^(Add goal|Just add it)$")
+show(GUIDE); write(r"faceted stone", LATER); tap(r"^(Add goal|Just add it)$", swipes=3)
 backup_page(); choose(); tap(r"^Replace$", secs=60); expect(r"^Your backup is restored$", secs=90); tap(r"^OK$")
 has(GUIDE, GOAL); has(GUIDE, LATER, there=False); has(MEM, MEMORY); no_crash()
 step("A backup in the older format restores too.")
