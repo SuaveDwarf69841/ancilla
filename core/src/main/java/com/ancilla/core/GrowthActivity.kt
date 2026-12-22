@@ -82,10 +82,15 @@ class GrowthActivity : ComponentActivity() {
     private fun draw() {
         val pal = Look.p(this)
         report.removeAllViews()
+        if (text.isBlank()) return
+        if (!Regex("\\([1-9]\\d*\\):").containsMatchIn(text)) nothingYet()
         for (block in text.trim().split(Regex("\n\\s*\n")).drop(1)) {
             val lines = block.lines().filter { it.isNotBlank() && !it.trim().startsWith("Self-check") } // shown in its own card below
             if (lines.isEmpty()) continue
             val headed = lines.first().trim().endsWith(":")
+            // Zeros say nothing on their own, so only what really happened gets a card.
+            if (lines.first().contains("(0)") || lines.all { it.trim().endsWith("council: 0") }) continue
+            if (headed && lines.drop(1).all { it.trim().endsWith("no votes") }) continue
             report.card(top = 10) {
                 if (headed) label(lines.first().trim().removeSuffix(":"), 17f, face = Look.semibold(context)).setPadding(0, 0, 0, dp(4))
                 for (l in if (headed) lines.drop(1) else lines) {
@@ -128,6 +133,13 @@ class GrowthActivity : ComponentActivity() {
             progress = null
             drawChecks()
             if (problem != null) toast("The self-check stopped: $problem")
+        }
+    }
+
+    private fun nothingYet() {
+        report.card(top = 10) {
+            label("No changes yet", 20f, face = Look.light(context))
+            label("When Leaf tries something new about itself, you'll see here what it tried and whether it helped. Tapping Helpful or Not helpful on its replies teaches it fastest.", 14.5f, Look.p(context).muted).setPadding(0, dp(4), 0, 0)
         }
     }
 

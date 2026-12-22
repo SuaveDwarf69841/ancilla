@@ -26,7 +26,8 @@ class DemoActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Thread {
-            for (step in listOf(::core, ::body, ::mind, ::knowledge, ::memory, ::beats)) {
+            // "fresh" wakes the parts and adds nothing, like someone's first day.
+            for (step in if (intent.getBooleanExtra("fresh", false)) listOf(::core) else listOf(::core, ::body, ::mind, ::knowledge, ::memory, ::beats)) {
                 try { step() } catch (e: Throwable) { Log.e("LeafDemo", "seeding ${step.name} failed", e) }
             }
             Log.i("LeafDemo", "seeded")
