@@ -75,6 +75,16 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
         when (msg.type) {
             Msg.ACT -> {
                 val a = msg.payload.optJSONObject("args") ?: JSONObject()
+                when (msg.payload.optString("tool")) {
+                    "quiz_me" -> return JSONObject().put("message", Quiz.start(this, a.optString("topic")))
+                    "grade_card" -> return JSONObject().put("message", Quiz.grade(this, a.optString("result")))
+                    "start_path" -> {
+                        val t = a.optString("topic").trim()
+                        if (t.isBlank()) return JSONObject().put("message", "What would they like to learn?")
+                        val p = Paths.create(this, t) ?: return JSONObject().put("message", "Couldn't plan that without the thinking model.")
+                        return JSONObject().put("message", "Learning path for $t (${p.steps.size} steps). First: ${p.steps.first()}")
+                    }
+                }
                 if (msg.payload.optString("tool") != "add_card") return null
                 val front = a.optString("front").trim()
                 val back = a.optString("back").trim()
@@ -86,12 +96,15 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
             Msg.METRIC -> { onAppData(msg.payload); return null }
         }
         if (msg.type != Msg.QUERY) return null
-        val hits = search(msg.payload.optString("text"), msg.payload.optInt("k", 3))
-        store.ema("hitRate", if (hits.isEmpty()) 0.0 else 1.0)
-        store.putNum("queries", store.getLong("queries") + 1)
+        val k = msg.payload.optInt("k", 3)
+        val hits = if (k > 0) search(msg.payload.optString("text"), k) else emptyList()
+        if (k > 0) {
+            store.ema("hitRate", if (hits.isEmpty()) 0.0 else 1.0)
+            store.putNum("queries", store.getLong("queries") + 1)
+        }
         return JSONObject().put("results", JSONArray(hits.map {
             JSONObject().put("title", it.title).put("text", it.text).put("score", it.score)
-        }))
+        })).also { r -> Quiz.pending(this)?.let { c -> r.put("quiz", JSONObject().put("front", c.front).put("back", c.back)) } }
     }
 
     // ------------------------------------------------------------------ library

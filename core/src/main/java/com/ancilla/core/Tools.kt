@@ -44,6 +44,9 @@ object Tools {
         Tool("add_todo", Seeds.CORE, Level.AUTO, "text", "add a step for today to the goal ladder"),
         Tool("add_goal", Seeds.CORE, Level.ASK, "title, level (life|year|month|week)", "add a new goal"),
         Tool("add_card", Seeds.KNOWLEDGE, Level.AUTO, "front, back", "add a review card to the tutor"),
+        Tool("quiz_me", Seeds.KNOWLEDGE, Level.AUTO, "topic (optional)", "ask them one of their due review cards"),
+        Tool("grade_card", Seeds.KNOWLEDGE, Level.AUTO, "result (right|close|wrong)", "grade their answer to the waiting review question and get the next one"),
+        Tool("start_path", Seeds.KNOWLEDGE, Level.AUTO, "topic", "plan a step-by-step learning path"),
         Tool("app_write", Seeds.CORE, Level.ASK, "app, action, details", "write something into one of their apps (Daily Log, Nightwise…)"),
     )
 

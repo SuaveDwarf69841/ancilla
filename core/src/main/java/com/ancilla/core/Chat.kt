@@ -25,7 +25,7 @@ object Chat {
         val c = core.ctx
         val (mem, kn, body, mind) = coroutineScope {
             val m = async { Bus.request(c, Seeds.MEMORY, Msg.QUERY, JSONObject().put("text", question).put("k", k), 8_000) }
-            val n = async { if (kp > 0) Bus.request(c, Seeds.KNOWLEDGE, Msg.QUERY, JSONObject().put("text", question).put("k", kp), 8_000) else null }
+            val n = async { Bus.request(c, Seeds.KNOWLEDGE, Msg.QUERY, JSONObject().put("text", question).put("k", kp), 8_000) }
             val b = async { Bus.request(c, Seeds.BODY, Msg.STATUS, JSONObject(), 6_000) }
             val d = async { Bus.request(c, Seeds.MIND, Msg.STATUS, JSONObject(), 6_000) }
             listOf(m.await(), n.await(), b.await(), d.await())
@@ -43,6 +43,11 @@ object Chat {
                 sb.append("- [").append(o.optString("kind")).append(", ").append(Text.stamp(o.optLong("created"))).append("] ")
                     .append(Text.clip(o.optString("text").replace('\n', ' '), 280)).append("\n")
             }
+        }
+        kn?.optJSONObject("quiz")?.let { q ->
+            sb.append("A review question is waiting for their answer: \"").append(q.optString("front"))
+                .append("\" Correct answer: \"").append(Text.clip(q.optString("back"), 300))
+                .append("\". If they've answered, judge it and use grade_card (right, close or wrong).\n")
         }
         kn?.optJSONArray("results")?.let { arr ->
             if (arr.length() > 0) sb.append("From their library:\n")

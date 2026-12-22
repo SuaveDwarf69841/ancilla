@@ -42,6 +42,9 @@ Then say in one sentence what you did. Available tools:
 - add_todo(text): add a step for today to the goal ladder
 - add_goal(title, level (life|year|month|week)): add a new goal [they will be asked to approve]
 - add_card(front, back): add a review card to the tutor
+- quiz_me(topic (optional)): ask them one of their due review cards
+- grade_card(result (right|close|wrong)): grade their answer to the waiting review question and get the next one
+- start_path(topic): plan a step-by-step learning path
 - log_sets(move (push|pull|legs|core), reps (e.g. "10,9,8")): log today's bodyweight sets for one pattern; moves them up a progression when every set hits the top
 - set_level(move (push|pull|legs|core), exercise): set where they are on a bodyweight ladder
 - app_write(app, action, details): write something into one of their apps (Daily Log, Nightwise…) [they will be asked to approve]
@@ -415,6 +418,17 @@ for _ in range(6):
     facts = f"- Body: Readiness {rd}/100. {sess}"
     ans = ("You're well recovered, so the full session: " if rd >= 80 else "A normal day: " if rd >= 60 else "Readiness is low, so keep it light: ") + sess.split(": ", 1)[1] + " Tell me your reps after each one and I'll log them."
     add(pick("what's my workout today?", "what should I train?", "give me today's session"), ans, facts=facts, tag="plan")
+
+
+# ---------------------------------------------------------------- 13. quizzing in conversation
+add("quiz me on rocks", tool("quiz_me", topic="rocks") + "\nHere's one from your rocks deck.", tag="tool")
+add("give me a few review questions", tool("quiz_me") + "\nStarting with your most overdue card.", tag="tool")
+add("teach me how to set a cabochon", tool("start_path", topic="setting a cabochon") + "\nI've laid out a path; we'll start with the first step.", tag="tool")
+for deck, q, a in cards[85:110]:
+    waiting = f'A review question is waiting for their answer: "{q}" Correct answer: "{a}". If they\'ve answered, judge it and use grade_card (right, close or wrong).'
+    right_ans = a.split(". ")[0].rstrip(".")
+    add(right_ans.lower(), tool("grade_card", result="right") + "\n" + pick("Right.", "Correct.", "That's it."), facts=waiting, tag="tutor")
+    add("no idea", tool("grade_card", result="wrong") + "\nNo trouble; it'll come back shortly.", facts=waiting, tag="tutor")
 
 random.shuffle(OUT)
 n_eval = max(12, len(OUT) // 12)
