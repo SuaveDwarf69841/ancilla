@@ -357,6 +357,21 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
         out
     }
 
+    /** The newest memories and the strongest links between them, for drawing the web. */
+    fun web(n: Int): Pair<List<Hit>, List<Triple<Long, Long, Double>>> {
+        val nodes = recent(n)
+        if (nodes.isEmpty()) return nodes to emptyList()
+        val ids = nodes.joinToString(",") { it.id.toString() }
+        val links = db.readableDatabase.rawQuery(
+            "SELECT a, b, w FROM edges WHERE a IN ($ids) AND b IN ($ids) ORDER BY w DESC LIMIT ${n * 3}", arrayOf<String>()
+        ).use { c ->
+            val out = ArrayList<Triple<Long, Long, Double>>()
+            while (c.moveToNext()) out.add(Triple(c.getLong(0), c.getLong(1), c.getDouble(2)))
+            out
+        }
+        return nodes to links
+    }
+
     private fun maintain(now: Long) {
         val last = store.getLong("lastMaintain", now).let { if (it == 0L) now else it }
         store.putNum("lastMaintain", now)

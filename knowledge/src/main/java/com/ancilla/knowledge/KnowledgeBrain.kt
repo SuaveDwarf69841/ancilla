@@ -245,6 +245,10 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
         return search(probe.take(200), 1).isNotEmpty()
     }
 
+    override fun detail(): JSONObject = JSONObject()
+        .put("due", tutor.dueCount()).put("cards", tutor.count()).put("docs", docCount())
+        .put("step", Paths.current(this)?.second ?: "")
+
     override fun summary(): String {
         val d = docCount()
         if (d == 0L) return "Library is empty. Import some files."

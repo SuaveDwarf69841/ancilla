@@ -1,357 +1,321 @@
 package com.ancilla.core
 
 import android.Manifest
-import android.app.AlertDialog
+import android.app.TimePickerDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
-import android.widget.CheckBox
-import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import com.ancilla.seed.Ai
-import com.ancilla.seed.Bus
+import com.ancilla.seed.Btn
+import com.ancilla.seed.Look
 import com.ancilla.seed.Mascot
-import com.ancilla.seed.Msg
 import com.ancilla.seed.Nudge
 import com.ancilla.seed.Policy
 import com.ancilla.seed.SeedRuntime
 import com.ancilla.seed.Seeds
 import com.ancilla.seed.Seen
 import com.ancilla.seed.Text
-import com.ancilla.seed.button
-import com.ancilla.seed.divider
-import com.ancilla.seed.heading
+import com.ancilla.seed.box
+import com.ancilla.seed.btn
+import com.ancilla.seed.btnRow
+import com.ancilla.seed.card
+import com.ancilla.seed.dp
 import com.ancilla.seed.input
+import com.ancilla.seed.label
+import com.ancilla.seed.navRow
 import com.ancilla.seed.page
-import com.ancilla.seed.row
-import com.ancilla.seed.rowButton
-import com.ancilla.seed.text
+import com.ancilla.seed.section
+import com.ancilla.seed.segmented
+import com.ancilla.seed.sheet
+import com.ancilla.seed.toggle
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
+import com.ancilla.seed.R as S
 
-/** Everything you control: models, voice, limits, permissions, apps, backup, and what Leaf saw. */
+/**
+ * Everything you control. The first page lists the areas; each opens as its own page
+ * (the same activity with a [SECTION]).
+ */
 class SettingsActivity : ComponentActivity() {
+    companion object { const val SECTION = "section" }
+
     private val core get() = SeedRuntime.brain(this, Seeds.CORE) as CoreBrain
-    private lateinit var modelView: TextView
-    private lateinit var voiceView: TextView
-    private lateinit var appsView: TextView
-    private lateinit var seenView: TextView
-    private lateinit var journals: TextView
+    private val pal get() = Look.p(this)
+    private lateinit var body: LinearLayout
+    private var section = ""
     private var pendingKind = Ai.CHAT
-    private lateinit var trainedCheck: CheckBox
+    private var busy = ""
     private var backupPassword = ""
 
     private val pickModel = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
-        modelView.text = "Copying and loading the model… this can take a few minutes for a 3–4 GB file."
+        busy = "Copying and loading the model. This can take a few minutes for a 3 to 4 GB file."
+        draw()
         lifecycleScope.launch {
             val msg = withContext(Dispatchers.IO) { try { Ai.importModel(this@SettingsActivity, pendingKind, uri) } catch (e: Exception) { "Failed: ${e.message}" } }
-            modelView.text = msg
-            refreshModel()
+            busy = ""; draw(); alert(msg)
         }
     }
 
-    private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { refreshVoice() }
+    private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { draw() }
 
     private val saveBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri == null) return@registerForActivityResult
         val pw = backupPassword
-        lifecycleScope.launch {
-            val r = withContext(Dispatchers.IO) { try { Backup.export(this@SettingsActivity, pw, uri) } catch (e: Exception) { "Backup failed: ${e.message}" } }
-            alert(r)
-        }
+        lifecycleScope.launch { alert(withContext(Dispatchers.IO) { try { Backup.export(this@SettingsActivity, pw, uri) } catch (e: Exception) { "Backup failed: ${e.message}" } }) }
     }
 
     private val openBackup = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
         val pw = backupPassword
-        lifecycleScope.launch {
-            val r = withContext(Dispatchers.IO) { try { Backup.restore(this@SettingsActivity, pw, uri) } catch (e: Exception) { "Restore failed: ${e.message}" } }
-            alert(r)
-        }
+        lifecycleScope.launch { alert(withContext(Dispatchers.IO) { try { Backup.restore(this@SettingsActivity, pw, uri) } catch (e: Exception) { "Restore failed: ${e.message}" } }) }
+    }
+
+    private class Area(val key: String, val icon: Int, val title: String, val sub: String, val now: () -> String, val build: LinearLayout.() -> Unit)
+
+    private val areas by lazy {
+        listOf(
+            Area("models", S.drawable.i_model, "AI models", "Leaf thinks with models you load from a file. They run offline.", {
+                if (Ai.canThink(this)) "Thinking model loaded" else "No thinking model yet" }) { models() },
+            Area("voice", S.drawable.i_play, "Voice", "Leaf only ever speaks through your Buds.", { Voice.budsName(this)?.let { "$it connected" } ?: "Buds not connected" }) { voice() },
+            Area("limits", S.drawable.i_bell, "Nudges and quiet hours", "Only you can change these. The parts can't, and the council can't vote on them.", {
+                "Up to ${Policy.budget(this)} a day, quiet ${hour(Policy.quietStart(this))} to ${hour(Policy.quietEnd(this))}" }) { limits() },
+            Area("rhythm", S.drawable.i_clock, "Daily rhythm", "\"Auto\" learns from you: the briefing follows your usual wake time, and the recap comes an hour before bed.", {
+                "${Daily.JOBS.count { Daily.enabled(core, it.key) }} of ${Daily.JOBS.size} on" }) { rhythm() },
+            Area("reads", S.drawable.i_eye, "What each part may read", "Turn anything off and that part stops reading it straight away.", { "Health, screen time, location and apps" }) { reads() },
+            Area("actions", S.drawable.i_shield, "What Leaf may do", "Paying, messaging other people, calling and deleting are locked off for good.", {
+                "${Tools.ALL.count { Tools.level(this, it) == Policy.Level.ASK }} ask first" }) { actions() },
+            Area("apps", S.drawable.i_apps, "Your apps", "Leaf can read from the apps you made, and appear inside them with a short notice.", {
+                "${Connect.APPS.count { Connect.installed(this, it) != null }} of ${Connect.APPS.size} installed" }) { apps() },
+            Area("backup", S.drawable.i_backup, "Backup", "Everything Leaf knows, encrypted with your password, in one file. Copy it to a computer by cable. Nothing is uploaded.", { "Encrypted, by cable" }) { backup() },
+            Area("seen", S.drawable.i_journal, "What Leaf saw", "Every reading from today and every recent nudge.", { "${Seen.today(this).size} readings today" }) { seen() },
+        )
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        title = "Leaf settings"
-        val col = page()
-        col.text("Settings", 26f, true)
-        col.text("Nothing here ever leaves the phone. Leaf has no internet permission at all.", 13f)
+        section = intent.getStringExtra(SECTION) ?: ""
+        val area = areas.firstOrNull { it.key == section }
+        body = page(area?.title ?: "Settings", area?.sub ?: "Leaf has no internet permission, so nothing here can leave the phone.").box()
+    }
 
-        // ---- models
-        col.heading("AI models")
-        modelView = col.text("", 13f)
-        col.button("Load thinking model (Gemma 4, .litertlm)") { pendingKind = Ai.CHAT; pickModel.launch(arrayOf("*/*")) }
-        col.button("Load meaning model (EmbeddingGemma, .litertlm)") { pendingKind = Ai.EMBED; pickModel.launch(arrayOf("*/*")) }
-        col.button("Load my trained model (from the training kit)") { pendingKind = Ai.TRAINED; pickModel.launch(arrayOf("*/*")) }
-        trainedCheck = CheckBox(this).apply {
-            text = "Use my trained model for text (photos still use the thinking model)"
-            isChecked = Ai.useTrained(this@SettingsActivity)
-            setOnCheckedChangeListener { _, on -> Ai.setUseTrained(this@SettingsActivity, on); refreshModel() }
-        }
-        col.addView(trainedCheck)
-        col.text(
-            "Download the files on a computer or with your browser, then load them here; Leaf copies them in and runs them offline.\n" +
-                "• Thinking: gemma-4-E4B-it (about 3.7 GB, best) or gemma-4-E2B-it (about 2.6 GB, faster) from huggingface.co/litert-community.\n" +
-                "• Meaning: an EmbeddingGemma .litertlm from huggingface.co/litert-community.", 12f
-        )
+    override fun onResume() { super.onResume(); draw() }
 
-        // ---- voice
-        col.divider()
-        col.heading("Voice (Galaxy Buds only)")
-        voiceView = col.text("", 13f)
-        col.button("Allow the microphone (for Talk and \"Leaf, stop\")") { askMic.launch(Manifest.permission.RECORD_AUDIO) }
-        col.button("Test Leaf's voice") {
-            if (!Voice.sayIfBuds(this, "This is Leaf. You'll only ever hear me through your Buds.")) toast("Your Buds aren't connected, so Leaf stays silent.")
+    private fun draw() {
+        body.removeAllViews()
+        val area = areas.firstOrNull { it.key == section }
+        if (area != null) { area.build(body); return }
+        body.card(pad = 8, top = 14) {
+            for (a in areas) navRow(a.icon, a.title, a.now()) { startActivity(Intent(this@SettingsActivity, SettingsActivity::class.java).putExtra(SECTION, a.key)) }
         }
-        col.button("Choose Leaf's voice") { pickVoice() }
-        col.row().apply {
-            rowButton("Deeper") { Voice.setPitch(this@SettingsActivity, Voice.pitch(this@SettingsActivity) - 0.1f); sample(); refreshVoice() }
-            rowButton("Normal pitch") { Voice.setPitch(this@SettingsActivity, 1f); sample(); refreshVoice() }
-            rowButton("Lighter") { Voice.setPitch(this@SettingsActivity, Voice.pitch(this@SettingsActivity) + 0.1f); sample(); refreshVoice() }
-        }
-        col.row().apply {
-            rowButton("Slower") { Voice.setRate(this@SettingsActivity, Voice.rate(this@SettingsActivity) - 0.1f); sample(); refreshVoice() }
-            rowButton("Normal speed") { Voice.setRate(this@SettingsActivity, 1f); sample(); refreshVoice() }
-            rowButton("Faster") { Voice.setRate(this@SettingsActivity, Voice.rate(this@SettingsActivity) + 0.1f); sample(); refreshVoice() }
-        }
-        col.text("Want more voices? Settings → General management → Text-to-speech → Preferred engine: Speech Services by Google → ⚙ → Install voice data → English (Australia, UK or US). Each has male voices that work offline.", 12f)
-        col.button("Open text-to-speech settings") {
-            try { startActivity(Intent("com.android.settings.TTS_SETTINGS")) } catch (e: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
-        }
-        val anyHs = CheckBox(this).apply {
-            text = "Also treat other Bluetooth headphones as my Buds"
-            isChecked = Voice.anyHeadset(this@SettingsActivity)
-            setOnCheckedChangeListener { _, on -> Voice.setAnyHeadset(this@SettingsActivity, on); refreshVoice() }
-        }
-        col.addView(anyHs)
-        col.text(
-            "Buds long-press: make Leaf your assistant, then set the Buds to Voice command.\n" +
-                "1. Phone: Settings → Apps → Choose default apps → Digital assistant app → Device assistance app → Leaf.\n" +
-                "2. Galaxy Wearable: Earbuds settings → Earbud controls → Touch and hold → Voice command.\n" +
-                "Backups: the Talk to Leaf quick-settings tile and the home-screen widget.", 12f
-        )
-        col.button("Open default assistant settings") {
-            try { startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) } catch (e: Exception) {
-                startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+        body.card(pad = 8, top = 14) {
+            navRow(S.drawable.i_growth, "Growth and reset", "What changed, the council, every journal") { startActivity(Intent(this@SettingsActivity, GrowthActivity::class.java)) }
+            navRow(S.drawable.i_phone, "Android's app info", "Check for yourself: no internet permission") {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
             }
         }
+        val v = try { packageManager.getPackageInfo(packageName, 0) } catch (e: Exception) { null }
+        body.label("Leaf ${v?.versionName ?: ""}, build ${v?.longVersionCode ?: ""}", 13f, pal.muted).apply { gravity = android.view.Gravity.CENTER; setPadding(0, dp(20), 0, 0) }
+    }
 
-        // ---- limits
-        col.divider()
-        col.heading("Your limits")
-        col.text("Only you can change these. The parts can't, and the council can't vote on them.", 12f)
-        val pause = CheckBox(this).apply {
-            text = "Pause Leaf (no reading, no nudges)"
-            isChecked = Policy.paused(this@SettingsActivity)
-            setOnCheckedChangeListener { _, on -> Policy.setPaused(this@SettingsActivity, on) }
-        }
-        col.addView(pause)
-        val quiet = col.input("Quiet hours, e.g. 22-7 (now ${Policy.quietStart(this)}-${Policy.quietEnd(this)})")
-        val budget = col.input("Nudges per day, all parts together (now ${Policy.budget(this)})")
-        budget.inputType = InputType.TYPE_CLASS_NUMBER
-        col.button("Save limits") {
-            quiet.text.toString().split('-').mapNotNull { it.trim().toIntOrNull() }.takeIf { it.size == 2 }?.let { Policy.setQuiet(this, it[0], it[1]) }
-            budget.text.toString().toIntOrNull()?.let { Policy.setBudget(this, it) }
-            toast("Saved.")
-        }
+    private fun LinearLayout.fine(s: String) = label(s, 13.5f, pal.muted).apply { setPadding(0, dp(8), 0, 0); setTextIsSelectable(true) }
 
-        // ---- daily rhythm
-        col.heading("Daily rhythm")
-        for (job in Daily.JOBS) {
-            val r = col.row()
-            r.addView(CheckBox(this).apply {
-                text = job.label
-                isChecked = Daily.enabled(core, job.key)
-                setOnCheckedChangeListener { _, on -> Daily.setEnabled(core, job.key, on) }
-            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 2f))
-            val t = EditText(this).apply { hint = Daily.timeSetting(core, job.key); isSingleLine = true }
-            r.addView(t, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            r.addView(android.widget.Button(this).apply {
-                text = "Set"; isAllCaps = false
-                setOnClickListener {
-                    val v = t.text.toString().trim()
-                    if (v == "auto" || Daily.parse(v) != null) { Daily.setTime(core, job.key, v); t.hint = v; t.setText(""); toast("Saved.") } else toast("Use HH:mm or auto.")
-                }
-            })
-        }
-        col.text("\"auto\" learns from your routines: the morning briefing follows your usual wake time, the evening recap comes an hour before your usual bedtime.", 12f)
+    // ---- models
 
-        // ---- permissions per part
-        col.divider()
-        col.heading("What each part may read")
-        for (part in Seeds.ALL) {
-            col.text(Seeds.name(part), 15f, true)
-            for (src in Policy.SOURCES) {
-                col.addView(CheckBox(this).apply {
-                    text = src
-                    isChecked = Policy.allowed(this@SettingsActivity, part, src)
-                    setOnCheckedChangeListener { _, on -> Policy.setAllowed(this@SettingsActivity, part, src, on) }
-                })
-            }
-        }
-        col.button("Allow usage access (screen time)") { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
-        col.button("Allow Do Not Disturb control (focus and wind-down)") { startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }
-
-        // ---- actions
-        col.divider()
-        col.heading("What Leaf may do")
-        col.text("Automatic, ask first, or never. Paying, messaging other people, calls and deleting are locked to never.", 12f)
-        for (t in Tools.ALL) {
-            col.text("${t.name.replace('_', ' ')}: ${t.what}", 13f)
-            col.row().apply {
-                for (lvl in Policy.Level.values()) {
-                    rowButton(lvl.name.lowercase().replace("ask", "ask first") + if (Tools.level(this@SettingsActivity, t) == lvl) " ●" else "") {
-                        Policy.setLevel(this@SettingsActivity, t.name, lvl); recreate()
-                    }
-                }
-            }
-        }
-
-        // ---- apps
-        col.divider()
-        col.heading("Your apps")
-        appsView = col.text("", 13f)
-        col.text("Show Leaf's mascot inside:", 13f)
-        for ((id, label) in Mascot.APPS) {
-            col.addView(CheckBox(this).apply {
-                text = label
-                isChecked = Mascot.enabled(this@SettingsActivity, id)
-                setOnCheckedChangeListener { _, on -> Mascot.setEnabled(this@SettingsActivity, id, on) }
-            })
-        }
-        col.text("A notice only appears in an app that already holds that kind of information, and counts toward your daily nudges.", 12f)
-
-        // ---- backup
-        col.divider()
-        col.heading("Encrypted cable backup")
-        col.text("Writes all of Leaf's data, encrypted with your password, to one file. Copy it to a computer over a USB cable. Nothing is uploaded.", 12f)
-        col.row().apply {
-            rowButton("Back up now") { askPassword { backupPassword = it; saveBackup.launch("leaf-backup-${java.time.LocalDate.now()}.zip") } }
-            rowButton("Restore…") { askPassword { backupPassword = it; openBackup.launch(arrayOf("application/zip", "*/*")) } }
-        }
-
-        // ---- seen
-        col.divider()
-        col.heading("What Leaf saw today")
-        seenView = col.text("", 12f)
-        col.heading("Recent nudges")
-        val nudges = col.text("", 12f)
-        nudges.text = Nudge.recent(this, 15).joinToString("\n") { "${Text.stamp(it.first)}  ${it.second}: ${Text.clip(it.third, 90)}" }.ifBlank { "None yet." }
-
-        // ---- evolution
-        col.divider()
-        col.heading("Evolution")
-        col.text(core.store.get("lastCouncil")?.let { "Last council:\n$it" } ?: "The council hasn't met yet. It meets overnight while the phone charges.", 12f)
-        col.button("Show every part's journal") { showJournals() }
-        col.button("Reset all evolution") {
-            AlertDialog.Builder(this).setTitle("Reset evolution?")
-                .setMessage("Every part returns to its original settings, skills and playbook. Memories and data are kept.")
-                .setPositiveButton("Reset") { _, _ ->
-                    for (s in Seeds.ALL) Bus.send(SeedRuntime.seedContext(this, Seeds.CORE), s, Msg.RESET)
-                    for ((k, _) in core.store.withPrefix("trial:")) core.store.delete(k)
-                    toast("All parts reset.")
-                }.setNegativeButton("Cancel", null).show()
-        }
-        journals = col.text("", 12f)
-
-        col.divider()
-        col.button("Leaf's app info (check: no internet permission)") {
-            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+    private fun LinearLayout.model(kind: String, name: String, what: String, file: String) {
+        val has = Ai.has(this@SettingsActivity, kind)
+        card(top = 12) {
+            label(name, 18f, face = Look.semibold(context))
+            label(if (has) "Loaded, ${"%,d".format(Ai.sizeMb(context, kind))} MB" + (if (kind == Ai.CHAT && Ai.backendUsed.isNotBlank()) ", running on ${Ai.backendUsed}" else "") else "Not loaded", 14f, if (has) pal.primary else pal.muted, Look.medium(context))
+            label(what, 14.5f, pal.muted).setPadding(0, dp(6), 0, 0)
+            if (kind == Ai.TRAINED && has) toggle("Use it for text", "Photos still use the thinking model.", Ai.useTrained(context)) { Ai.setUseTrained(context, it); draw() }
+            btn(if (has) "Replace" else "Load from a file", if (has || kind != Ai.CHAT) Btn.TONAL else Btn.PRIMARY, S.drawable.i_file) { pendingKind = kind; pickModel.launch(arrayOf("*/*")) }
+            fine(file)
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        refreshModel()
-        refreshVoice()
-        appsView.text = Connect.status(this).joinToString("\n")
-        seenView.text = Seen.today(this).joinToString("\n") { "${Text.stamp(it.first)}  ${it.second}: ${it.third}" }.ifBlank { "Nothing read yet today." }
+    private fun LinearLayout.models() {
+        if (busy.isNotEmpty()) card(Look.wash(pal.primary, pal.surface, 0.12f), top = 12) { label(busy, 15f, face = Look.medium(context)) }
+        model(Ai.CHAT, "Thinking model", "Leaf's mind: talking, photos, planning and briefings.",
+            "On a computer or in your browser, get gemma-4-E4B-it (about 3.7 GB, best) or gemma-4-E2B-it (about 2.6 GB, faster) as a .litertlm file from huggingface.co/litert-community.")
+        model(Ai.EMBED, "Meaning model", "Links memories by what they mean, not just by shared words. Optional.", "An EmbeddingGemma .litertlm file from huggingface.co/litert-community.")
+        model(Ai.TRAINED, "Your trained model", "A thinking model you trained yourself with the training kit. Optional.", "The .litertlm file the training notebook makes.")
+        Ai.lastError?.let { e -> card(top = 12) { label("Last problem", 16f, face = Look.semibold(context)); fine(e) } }
     }
 
-    private fun refreshModel() {
-        if (::trainedCheck.isInitialized) {
-            trainedCheck.visibility = if (Ai.has(this, Ai.TRAINED)) android.view.View.VISIBLE else android.view.View.GONE
-            trainedCheck.isChecked = Ai.useTrained(this)
-        }
-        modelView.text = buildString {
-            append(if (Ai.has(this@SettingsActivity, Ai.CHAT)) "Thinking model: ${Ai.sizeMb(this@SettingsActivity, Ai.CHAT)} MB" + (if (Ai.backendUsed.isNotBlank()) " on ${Ai.backendUsed}" else "") else "Thinking model: not loaded")
-            append("\n")
-            if (Ai.has(this@SettingsActivity, Ai.TRAINED)) append("Trained model: ${Ai.sizeMb(this@SettingsActivity, Ai.TRAINED)} MB, " + (if (Ai.useTrained(this@SettingsActivity)) "answering text questions" else "switched off") + "\n")
-            append(if (Ai.has(this@SettingsActivity, Ai.EMBED)) "Meaning model: ${Ai.sizeMb(this@SettingsActivity, Ai.EMBED)} MB" else "Meaning model: not loaded (Memory links by shared words only)")
-            Ai.lastError?.let { append("\nLast problem: ").append(it) }
-        }
-    }
+    // ---- voice
 
-    private fun refreshVoice() {
+    private fun LinearLayout.voice() {
+        val a = this@SettingsActivity
         val mic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        val buds = Voice.budsName(this)
-        voiceView.text = (if (buds != null) "Buds connected: $buds. Leaf will speak only to them." else "Buds not connected: Leaf stays silent and answers in text.") +
-            "\nMicrophone: " + (if (mic) "allowed (only while you Talk, or while Leaf speaks to hear \"Leaf, stop\")" else "not allowed") +
-            "\nVoice: " + (Voice.chosen(this) ?: "phone's default") +
-            String.format(" · pitch %.1f · speed %.1f", Voice.pitch(this), Voice.rate(this))
-    }
-
-    private fun showJournals() {
-        journals.text = "Gathering journals…"
-        lifecycleScope.launch {
-            val all = ArrayList<Triple<Long, String, String>>()
-            val replies = Seeds.ALL.map { id ->
-                async { id to Bus.request(SeedRuntime.seedContext(this@SettingsActivity, Seeds.CORE), id, Msg.JOURNAL, JSONObject().put("limit", 60), 6_000) }
-            }.awaitAll()
-            for ((id, r) in replies) {
-                val arr = r?.optJSONArray("entries") ?: continue
-                for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    all.add(Triple(o.optLong("ts"), Seeds.name(id), o.optString("text")))
-                }
+        card(pad = 8, top = 12) {
+            navRow(S.drawable.i_play, "Leaf's voice", Voice.chosen(a) ?: "The phone's default voice") { pickVoice() }
+            navRow(S.drawable.i_mic, "Microphone", if (mic) "Allowed, only while you talk or while Leaf speaks" else "Tap to allow, so you can talk to Leaf") { if (!mic) askMic.launch(Manifest.permission.RECORD_AUDIO) else toast("Already allowed.") }
+        }
+        card(top = 12) {
+            fun nudge(name: String, value: Float, less: String, more: String, set: (Float) -> Unit) {
+                label("$name %.1f".format(value), 16f, face = Look.medium(context)).setPadding(0, dp(6), 0, 0)
+                btnRow(
+                    Triple(less, Btn.TONAL) { set(value - 0.1f); sample(); draw() },
+                    Triple("Normal", Btn.TONAL) { set(1f); sample(); draw() },
+                    Triple(more, Btn.TONAL) { set(value + 0.1f); sample(); draw() },
+                )
             }
-            journals.text = if (all.isEmpty()) "No entries yet." else
-                all.sortedByDescending { it.first }.take(150).joinToString("\n") { (ts, seed, t) -> "${Text.stamp(ts)}  [$seed] $t" }
+            nudge("Pitch", Voice.pitch(a), "Deeper", "Lighter") { Voice.setPitch(a, it) }
+            nudge("Speed", Voice.rate(a), "Slower", "Faster") { Voice.setRate(a, it) }
+            btn("Hear it", Btn.PRIMARY, S.drawable.i_play) { sample() }
+        }
+        card(top = 12) { toggle("Use other Bluetooth headphones too", "Leaf treats them like your Buds.", Voice.anyHeadset(a)) { Voice.setAnyHeadset(a, it); draw() } }
+        section("More voices")
+        card(top = 0) {
+            label("In Android's text-to-speech settings, choose Speech Services by Google, then install English voices for Australia, the UK or the US. Each has male voices that work offline.", 14.5f, pal.muted)
+            btn("Open text-to-speech settings") { try { startActivity(Intent("com.android.settings.TTS_SETTINGS")) } catch (e: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) } }
+        }
+        section("Long-press your Buds to talk")
+        card(top = 0) {
+            label("1. Make Leaf the phone's assistant: Settings, Apps, Choose default apps, Digital assistant app, Device assistance app, Leaf.\n\n2. In Galaxy Wearable: Earbuds settings, Earbud controls, Touch and hold, Voice command.\n\nThe Talk to Leaf quick-settings tile and the home-screen widget work too.", 14.5f, pal.muted)
+            btn("Open assistant settings") { try { startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) } catch (e: Exception) { startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) } }
         }
     }
 
-    private fun askPassword(then: (String) -> Unit) {
-        val e = EditText(this).apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD; hint = "Backup password (8+ characters)" }
-        AlertDialog.Builder(this).setTitle("Backup password").setView(e)
-            .setPositiveButton("OK") { _, _ ->
-                val pw = e.text.toString()
-                if (pw.length < 8) toast("Use at least 8 characters.") else then(pw)
-            }.setNegativeButton("Cancel", null).show()
-    }
+    private fun sample() { if (!Voice.sayIfBuds(this, "This is how Leaf sounds now.")) toast("Connect your Buds to hear it. Leaf never speaks from the phone.") }
 
-    private fun sample() {
-        if (!Voice.sayIfBuds(this, "This is how Leaf sounds now.")) toast("Connect your Buds to hear it. Leaf never speaks from the phone.")
-    }
-
-    private fun pickVoice() {
-        Voice.voices(this) { list ->
-            if (list.isEmpty()) { alert("No offline English voices are installed. Use \"Open text-to-speech settings\" to add some."); return@voices }
-            val labels = (listOf("Phone's default voice") + list.map { it.label }).toTypedArray()
-            val cur = Voice.chosen(this)
-            val checked = list.indexOfFirst { it.name == cur }.let { if (it < 0) 0 else it + 1 }
-            AlertDialog.Builder(this).setTitle("Leaf's voice")
-                .setSingleChoiceItems(labels, checked) { _, which ->
-                    Voice.choose(this, if (which == 0) null else list[which - 1].name)
-                    sample()
+    private fun pickVoice() = Voice.voices(this) { list ->
+        if (list.isEmpty()) { alert("No offline English voices are installed yet. \"More voices\" below shows how to add some."); return@voices }
+        val cur = Voice.chosen(this)
+        sheet("Leaf's voice", "Tap one to hear it through your Buds.") { d ->
+            for ((name, label) in listOf<Pair<String?, String>>(null to "The phone's default voice") + list.map { it.name to it.label })
+                navRow(if (name == cur) S.drawable.i_check else S.drawable.i_play, label, hue = if (name == cur) pal.primary else pal.muted, arrow = false) {
+                    Voice.choose(this@SettingsActivity, name); sample(); d.dismiss(); draw()
                 }
-                .setPositiveButton("Done") { _, _ -> refreshVoice() }
-                .show()
         }
     }
 
-    private fun alert(s: String) = AlertDialog.Builder(this).setMessage(s).setPositiveButton("OK", null).show()
+    // ---- limits
+
+    private fun hour(h: Int) = "%02d:00".format(h)
+
+    private fun LinearLayout.limits() {
+        val a = this@SettingsActivity
+        card(top = 12) {
+            label("Nudges a day", 17f, face = Look.semibold(context))
+            label("All five parts share this. Reminders and timers you ask for don't count.", 14f, pal.muted)
+            val n = Policy.budget(a)
+            val opts = (listOf(0, 2, 4, 6, 8) + n).distinct().sorted()
+            segmented(opts.map { it.toString() to if (it == 0) "None" else it.toString() }, n.toString()) { Policy.setBudget(a, it.toInt()) }
+        }
+        card(top = 12) {
+            label("Quiet hours", 17f, face = Look.semibold(context))
+            val s = Policy.quietStart(a); val e = Policy.quietEnd(a)
+            btnRow(
+                Triple("From ${hour(s)}", Btn.TONAL) { pickTime(s, 0) { h, _ -> Policy.setQuiet(a, h, Policy.quietEnd(a)); draw() } },
+                Triple("Until ${hour(e)}", Btn.TONAL) { pickTime(e, 0) { h, _ -> Policy.setQuiet(a, Policy.quietStart(a), h); draw() } },
+            )
+            fine("Quiet hours start and end on the hour.")
+        }
+        card(top = 12) { toggle("Pause Leaf", "No reading and no nudges.", Policy.paused(a)) { Policy.setPaused(a, it); LeafWidget.refresh(a) } }
+    }
+
+    private fun pickTime(h: Int, m: Int, then: (Int, Int) -> Unit) = TimePickerDialog(this, { _, hh, mm -> then(hh, mm) }, h, m, true).show()
+
+    // ---- rhythm
+
+    private fun LinearLayout.rhythm() {
+        for (job in Daily.JOBS) card(top = 12) {
+            toggle(job.label, "", Daily.enabled(core, job.key)) { Daily.setEnabled(core, job.key, it); draw() }
+            if (Daily.enabled(core, job.key)) {
+                val now = Daily.timeSetting(core, job.key)
+                val pick = { val t = Daily.parse(now) ?: java.time.LocalTime.of(7, 0); pickTime(t.hour, t.minute) { h, m -> Daily.setTime(core, job.key, "%02d:%02d".format(h, m)); draw() } }
+                if (job.defaultTime == "auto") segmented(listOf("auto" to "Auto", "set" to if (now == "auto") "Set a time" else now), if (now == "auto") "auto" else "set") {
+                    if (it == "auto") { Daily.setTime(core, job.key, "auto"); draw() } else pick()
+                } else btn("At $now", Btn.TONAL, S.drawable.i_clock) { pick() }
+            }
+        }
+    }
+
+    // ---- what the parts may read
+
+    private fun LinearLayout.reads() {
+        val a = this@SettingsActivity
+        for (part in Seeds.ALL) card(top = 12) {
+            label(Seeds.name(part), 18f, Look.part(context, part), Look.semibold(context))
+            for (src in Policy.SOURCES) toggle(if (src == Policy.USAGE) "Screen time" else src.replaceFirstChar { it.uppercase() }, "", Policy.allowed(a, part, src)) { Policy.setAllowed(a, part, src, it) }
+        }
+        section("Android's own permissions")
+        card(pad = 8, top = 0) {
+            navRow(S.drawable.i_phone, "Usage access", "For screen time and gentle scroll breaks") { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+            navRow(S.drawable.i_sleep, "Do Not Disturb control", "For focus blocks and winding down") { startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }
+        }
+    }
+
+    // ---- what Leaf may do
+
+    private fun LinearLayout.actions() {
+        val names = mapOf(Policy.Level.AUTO to "Go ahead", Policy.Level.ASK to "Ask first", Policy.Level.NEVER to "Never")
+        for (t in Tools.ALL) card(top = 10) {
+            label(t.what.replaceFirstChar { it.uppercase() }, 16f, face = Look.medium(context))
+            segmented(Policy.Level.values().map { it.name to names.getValue(it) }, Tools.level(context, t).name) { Policy.setLevel(context, t.name, Policy.Level.valueOf(it)) }
+        }
+    }
+
+    // ---- apps
+
+    private fun LinearLayout.apps() {
+        val status = Connect.status(this@SettingsActivity)
+        for ((i, app) in Connect.APPS.withIndex()) card(top = 12) {
+            label(app.label, 18f, face = Look.semibold(context))
+            label(status.getOrElse(i) { "" }.substringAfter(": ").replaceFirstChar { it.uppercase() }, 14f, pal.muted)
+            toggle("Show Leaf inside it", "", Mascot.enabled(context, app.id)) { Mascot.setEnabled(context, app.id, it) }
+        }
+        fine("A notice only appears in an app that already holds that kind of information, and it counts toward your daily nudges.")
+    }
+
+    // ---- backup
+
+    private fun LinearLayout.backup() {
+        card(top = 12) {
+            btn("Back up now", Btn.PRIMARY, S.drawable.i_backup) { askPassword("Choose a password", "You'll need it to restore. Leaf can't recover it for you.") { backupPassword = it; saveBackup.launch("leaf-backup-${java.time.LocalDate.now()}.zip") } }
+            btn("Restore from a backup") { askPassword("Backup password", "The one you chose when you made it.") { backupPassword = it; openBackup.launch(arrayOf("application/zip", "*/*")) } }
+        }
+    }
+
+    private fun askPassword(title: String, sub: String, then: (String) -> Unit) {
+        sheet(title, sub) { d ->
+            val e = input("8 characters or more").apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD; typeface = Look.regular(context) }
+            btn("Continue", Btn.PRIMARY) { val pw = e.text.toString(); if (pw.length < 8) toast("Use at least 8 characters.") else { d.dismiss(); then(pw) } }
+        }
+    }
+
+    // ---- seen
+
+    private fun LinearLayout.seen() {
+        fun entry(box: LinearLayout, head: String, text: String) {
+            box.label(head, 13f, pal.muted, Look.medium(this@SettingsActivity)).setPadding(0, dp(8), 0, 0)
+            box.label(text, 14.5f).setTextIsSelectable(true)
+        }
+        section("Read today")
+        card(top = 0) {
+            val l = Seen.today(context)
+            if (l.isEmpty()) label("Nothing read yet today.", 14.5f, pal.muted)
+            for ((ts, who, what) in l.take(80)) entry(this, "$who, ${Text.stamp(ts)}", what)
+        }
+        section("Recent nudges")
+        card(top = 0) {
+            val l = Nudge.recent(context, 15)
+            if (l.isEmpty()) label("None yet.", 14.5f, pal.muted)
+            for ((ts, who, what) in l) entry(this, "${who.replace(" · ", ", ")}, ${Text.stamp(ts)}", what)
+        }
+    }
+
+    private fun alert(s: String) { sheet(s) { d -> btn("OK", Btn.PRIMARY) { d.dismiss() } } }
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 }

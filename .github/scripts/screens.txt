@@ -1,2 +1,25 @@
-home|com.ancilla.core.MainActivity||2
+today|com.ancilla.core.MainActivity||3
+talk|com.ancilla.core.MainActivity|--es tab talk|0
+life|com.ancilla.core.MainActivity|--es tab life|0
+leaf|com.ancilla.core.MainActivity|--es tab leaf|1
+voice|com.ancilla.core.VoiceActivity||0
+body|com.ancilla.body.MainActivity||2
+mind|com.ancilla.mind.MainActivity||2
+learn|com.ancilla.knowledge.LearnActivity||1
+review|com.ancilla.knowledge.LearnActivity|--es show review|0
+library|com.ancilla.knowledge.MainActivity||0
+memory|com.ancilla.memory.MainActivity||1
+goals|com.ancilla.core.GuideActivity||0
+people|com.ancilla.core.GuideActivity|--es section people|0
+decide|com.ancilla.core.GuideActivity|--es section decide|0
+skills|com.ancilla.core.StatsActivity||1
+growth|com.ancilla.core.GrowthActivity||1
 settings|com.ancilla.core.SettingsActivity||0
+models|com.ancilla.core.SettingsActivity|--es section models|0
+set-voice|com.ancilla.core.SettingsActivity|--es section voice|0
+limits|com.ancilla.core.SettingsActivity|--es section limits|0
+rhythm|com.ancilla.core.SettingsActivity|--es section rhythm|0
+reads|com.ancilla.core.SettingsActivity|--es section reads|0
+actions|com.ancilla.core.SettingsActivity|--es section actions|0
+apps|com.ancilla.core.SettingsActivity|--es section apps|0
+seen|com.ancilla.core.SettingsActivity|--es section seen|0

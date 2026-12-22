@@ -11,7 +11,7 @@ adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell wm size 1080x2340; adb shell wm density 450
 adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 adb logcat -c
-shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
+shot() { adb exec-out screencap -p </dev/null > "$OUT/$1.png"; }
 adb shell pm clear $PKG >/dev/null
 adb shell am start -W -n $PKG/com.ancilla.core.MainActivity >/dev/null; sleep 6; shot 00-first-run
 adb shell am start -W -n $PKG/.DemoActivity >/dev/null
@@ -21,7 +21,7 @@ for MODE in ${MODES:-no yes}; do
   T=light; [ "$MODE" = yes ] && T=dark
   while IFS='|' read -r NAME CLS EXTRA SWIPES; do
     [ -z "$NAME" ] && continue; case "$NAME" in \#*) continue;; esac
-    adb shell am force-stop $PKG
+    adb shell am force-stop $PKG </dev/null
     adb shell "am start -W -n $PKG/$CLS $EXTRA" </dev/null >/dev/null; sleep 4
     shot "$T-$NAME"
     for i in $(seq 1 "${SWIPES:-0}"); do adb shell input swipe 540 1700 540 400 400 </dev/null; sleep 1.5; shot "$T-$NAME-$i"; done

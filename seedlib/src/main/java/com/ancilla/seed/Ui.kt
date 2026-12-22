@@ -8,7 +8,6 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
-import android.os.Build
 import android.text.TextUtils
 import android.util.AttributeSet
 import android.view.Gravity
@@ -22,9 +21,9 @@ import android.widget.ScrollView
 import android.widget.TextView
 
 /**
- * Leaf's look, shared by every screen. Calm and natural rather than cartoonish: warm paper
- * and deep forest in the light, charcoal and moss in the dark, soft cards, clear type.
- * Screens are still built in code; these helpers do all the styling.
+ * Leaf's look, shared by every screen. Cool morning mist in the light, a forest at night in
+ * the dark, and one light source: Leaf itself. Each of the five parts has its own hue, used
+ * only for things that belong to that part. Screens are built in code; these helpers style them.
  */
 object Look {
     data class Palette(
@@ -33,16 +32,16 @@ object Look {
     )
 
     private val LIGHT = Palette(
-        bg = 0xFFF4F1EA.toInt(), surface = 0xFFFFFDF8.toInt(), surfaceAlt = 0xFFEDE9DF.toInt(),
-        ink = 0xFF1F2A22.toInt(), muted = 0xFF66706A.toInt(), line = 0xFFE2DDD1.toInt(),
-        primary = 0xFF2F5D45.toInt(), onPrimary = 0xFFFFFFFF.toInt(),
-        tonal = 0xFFE3ECE2.toInt(), onTonal = 0xFF22402F.toInt(), accent = 0xFFB0793B.toInt(),
+        bg = 0xFFEDF2EE.toInt(), surface = 0xFFFFFFFF.toInt(), surfaceAlt = 0xFFE5ECE7.toInt(),
+        ink = 0xFF11201A.toInt(), muted = 0xFF55675E.toInt(), line = 0xFFD3DDD6.toInt(),
+        primary = 0xFF1C6848.toInt(), onPrimary = 0xFFFFFFFF.toInt(),
+        tonal = 0xFFDAEBE0.toInt(), onTonal = 0xFF154A34.toInt(), accent = 0xFFA6620A.toInt(),
     )
     private val DARK = Palette(
-        bg = 0xFF121614.toInt(), surface = 0xFF1B201D.toInt(), surfaceAlt = 0xFF232A26.toInt(),
-        ink = 0xFFE7ECE6.toInt(), muted = 0xFF9AA59D.toInt(), line = 0xFF2C3430.toInt(),
-        primary = 0xFF8DBF94.toInt(), onPrimary = 0xFF0F2016.toInt(),
-        tonal = 0xFF26352C.toInt(), onTonal = 0xFFCFE6D2.toInt(), accent = 0xFFD9A869.toInt(),
+        bg = 0xFF0A110F.toInt(), surface = 0xFF131C19.toInt(), surfaceAlt = 0xFF1C2723.toInt(),
+        ink = 0xFFE6F0EA.toInt(), muted = 0xFF94A69D.toInt(), line = 0xFF26332E.toInt(),
+        primary = 0xFF86D9A8.toInt(), onPrimary = 0xFF06281A.toInt(),
+        tonal = 0xFF1B3329.toInt(), onTonal = 0xFFB6E9CB.toInt(), accent = 0xFFEDB85A.toInt(),
     )
 
     fun dark(ctx: Context) =
@@ -50,9 +49,33 @@ object Look {
 
     fun p(ctx: Context): Palette = if (dark(ctx)) DARK else LIGHT
 
-    val SANS: Typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-    val MEDIUM: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    val SERIF: Typeface = Typeface.create("serif", Typeface.NORMAL)
+    /** The hue that belongs to a part. */
+    fun part(ctx: Context, seedId: String): Int = part(seedId, dark(ctx))
+
+    fun part(seedId: String, dark: Boolean): Int = when (seedId) {
+        Seeds.MEMORY -> if (dark) 0xFF6FD3D0 else 0xFF14797B
+        Seeds.BODY -> if (dark) 0xFFF08A7C else 0xFFBF4438
+        Seeds.MIND -> if (dark) 0xFFEDB85A else 0xFF9A6206
+        Seeds.KNOWLEDGE -> if (dark) 0xFF8DB4F0 else 0xFF315FA8
+        else -> if (dark) 0xFF86D9A8 else 0xFF1C6848
+    }.toInt()
+
+    /** [color] laid thinly over [over], for quiet tinted backgrounds. */
+    fun wash(color: Int, over: Int, amount: Float): Int {
+        fun m(a: Int, b: Int) = (a * amount + b * (1 - amount)).toInt().coerceIn(0, 255)
+        return Color.rgb(m(Color.red(color), Color.red(over)), m(Color.green(color), Color.green(over)), m(Color.blue(color), Color.blue(over)))
+    }
+
+    fun fade(color: Int, alpha: Float): Int = (color and 0x00FFFFFF) or ((alpha * 255).toInt().coerceIn(0, 255) shl 24)
+
+    private val fonts = HashMap<Int, Typeface>()
+    private fun font(ctx: Context, res: Int): Typeface = fonts.getOrPut(res) {
+        try { ctx.resources.getFont(res) } catch (e: Exception) { Typeface.DEFAULT }
+    }
+    fun light(ctx: Context) = font(ctx, R.font.leaf_light)
+    fun regular(ctx: Context) = font(ctx, R.font.leaf_regular)
+    fun medium(ctx: Context) = font(ctx, R.font.leaf_medium)
+    fun semibold(ctx: Context) = font(ctx, R.font.leaf_semibold)
 
     fun rounded(color: Int, radius: Float, stroke: Int = 0, strokeW: Int = 0) = GradientDrawable().apply {
         setColor(color); cornerRadius = radius
@@ -100,9 +123,8 @@ class SectionColumn(ctx: Context, attrs: AttributeSet? = null) : LinearLayout(ct
             val pal = Look.p(context)
             val c = LinearLayout(context).apply {
                 orientation = VERTICAL
-                background = Look.rounded(pal.surface, context.dp(20).toFloat(), pal.line, context.dp(1))
-                setPadding(context.dp(18), context.dp(14), context.dp(18), context.dp(16))
-                elevation = if (Look.dark(context)) 0f else context.dp(1).toFloat()
+                background = Look.rounded(pal.surface, context.dp(22).toFloat())
+                setPadding(context.dp(18), context.dp(16), context.dp(18), context.dp(16))
             }
             val lp = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = context.dp(14) }
             super.addView(c, -1, lp)
@@ -117,18 +139,30 @@ class SectionColumn(ctx: Context, attrs: AttributeSet? = null) : LinearLayout(ct
     companion object { const val HEADING = "leaf-heading" }
 }
 
-fun Activity.page(): LinearLayout {
+/**
+ * A scrolling page. With a [title] it gets a back arrow, the title and an optional line under it,
+ * tinted with the [hue] of the part it belongs to.
+ */
+fun Activity.page(title: String? = null, sub: String? = null, hue: Int? = null): LinearLayout {
     Look.window(this)
     val pal = Look.p(this)
     val scroll = ScrollView(this)
     scroll.isFillViewport = true
     scroll.setBackgroundColor(pal.bg)
     scroll.clipToPadding = false
+    scroll.isVerticalScrollBarEnabled = false
     val col = SectionColumn(this).apply {
-        setPadding(dp(16), dp(20), dp(16), dp(48))
+        setPadding(dp(16), dp(if (title == null) 20 else 6), dp(16), dp(48))
     }
     scroll.addView(col)
     setContentView(scroll)
+    if (title != null) {
+        this.title = title
+        val back = iconButton(R.drawable.i_back, "Back") { finish() }
+        col.addView(back, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = -dp(12) })
+        col.label(title, 32f, hue ?: pal.ink, Look.light(this)).apply { letterSpacing = -0.02f }
+        if (sub != null) col.label(sub, 15f, pal.muted).apply { setPadding(0, dp(4), dp(24), dp(4)) }
+    }
     return col
 }
 
@@ -138,28 +172,28 @@ fun LinearLayout.text(s: String = "", size: Float = 15f, bold: Boolean = false):
         text = s
         when {
             size >= 24f -> { // page title
-                textSize = size + 4f
-                typeface = Look.SERIF
+                textSize = size + 6f
+                typeface = Look.light(context)
                 setTextColor(pal.ink)
-                letterSpacing = -0.01f
+                letterSpacing = -0.02f
                 setPadding(0, context.dp(4), 0, context.dp(2))
             }
             bold -> {
                 textSize = size
-                typeface = Look.MEDIUM
+                typeface = Look.semibold(context)
                 setTextColor(pal.ink)
                 setPadding(0, context.dp(6), 0, context.dp(2))
             }
             size <= 13.5f -> {
                 textSize = size
-                typeface = Look.SANS
+                typeface = Look.regular(context)
                 setTextColor(pal.muted)
                 setLineSpacing(0f, 1.15f)
                 setPadding(0, context.dp(3), 0, context.dp(3))
             }
             else -> {
                 textSize = size
-                typeface = Look.SANS
+                typeface = Look.regular(context)
                 setTextColor(pal.ink)
                 setLineSpacing(0f, 1.2f)
                 setPadding(0, context.dp(4), 0, context.dp(4))
@@ -175,7 +209,7 @@ fun LinearLayout.heading(s: String): TextView {
     return TextView(context).apply {
         text = s
         textSize = 17f
-        typeface = Look.MEDIUM
+        typeface = Look.semibold(context)
         setTextColor(pal.ink)
         setPadding(0, 0, 0, context.dp(6))
         tag = SectionColumn.HEADING
@@ -187,7 +221,7 @@ private fun styleButton(b: Button, primary: Boolean) {
     val pal = Look.p(ctx)
     b.isAllCaps = false
     b.textSize = 15f
-    b.typeface = Look.MEDIUM
+    b.typeface = Look.medium(ctx)
     b.stateListAnimator = null
     b.minHeight = ctx.dp(48)
     b.minimumHeight = ctx.dp(48)
@@ -195,7 +229,7 @@ private fun styleButton(b: Button, primary: Boolean) {
     b.maxLines = 2
     b.ellipsize = TextUtils.TruncateAt.END
     if (primary) {
-        b.background = Look.pressable(ctx, pal.primary, ctx.dp(24).toFloat())
+        b.background = Look.pressable(ctx, pal.primary, ctx.dp(16).toFloat())
         b.setTextColor(pal.onPrimary)
     } else {
         b.background = Look.pressable(ctx, pal.tonal, ctx.dp(16).toFloat())
@@ -222,9 +256,10 @@ fun LinearLayout.input(hint: String, lines: Int = 1): EditText {
     return EditText(context).apply {
         this.hint = hint
         textSize = 15f
+        typeface = Look.regular(context)
         setTextColor(pal.ink)
         setHintTextColor(pal.muted)
-        background = Look.rounded(pal.surfaceAlt, context.dp(14).toFloat(), pal.line, context.dp(1))
+        background = Look.rounded(pal.surfaceAlt, context.dp(14).toFloat())
         setPadding(context.dp(14), context.dp(12), context.dp(14), context.dp(12))
         if (lines > 1) {
             minLines = lines
@@ -293,4 +328,3 @@ fun View.tintChecks() {
     if (this is ViewGroup) for (i in 0 until childCount) getChildAt(i).tintChecks()
 }
 
-@Suppress("unused") private val unusedBuild = Build.VERSION.SDK_INT

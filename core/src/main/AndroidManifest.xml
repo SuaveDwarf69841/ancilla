@@ -52,8 +52,9 @@
         </activity>
 
         <activity android:name=".GuideActivity" android:exported="false" android:label="Leaf · Guide" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".GrowthActivity" android:exported="false" android:label="Leaf · Growth" />
         <activity android:name=".StatsActivity" android:exported="false" android:label="Leaf · Skills" />
-        <activity android:name=".SettingsActivity" android:exported="false" android:label="Leaf · Settings" />
+        <activity android:name=".SettingsActivity" android:exported="false" android:label="Leaf · Settings" android:windowSoftInputMode="adjustResize" />
 
         <!-- Push-to-talk. Also opened by the assistant gesture (your Buds' long-press). -->
         <activity
