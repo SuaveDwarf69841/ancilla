@@ -21,8 +21,10 @@ class LeafApp : Application(), SeedHost {
 
     override fun onCreate() {
         super.onCreate()
-        // A restore you chose last time is swapped in before any database opens.
-        try { Backup.finishPendingRestore(this) } catch (e: Exception) { }
+        // The moment between closing and reopening Leaf after a restore: no part may open its data here.
+        if (getProcessName() != packageName) return
+        // A restore you confirmed is swapped in before any database opens.
+        try { if (!Backup.atStart(this)) synchronized(brains) { brains.clear() } } catch (e: Exception) { }
         Nudge.openActivity = MainActivity::class.java
         try {
             if (brain(Seeds.CORE).store.get("started") != null) NightWorker.schedule(this)
