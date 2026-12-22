@@ -47,7 +47,7 @@ class LessonsTest {
     }
 
     @Test fun safetyAndNamedLinesAreKept() {
-        fun edit(op: String, line: String, i: Int) = Lessons.editProblem(Seeds.BODY, body, body, op, line, i)
+        fun edit(op: String, line: String, i: Int) = Lessons.editProblem(Seeds.BODY, body, body, op, line, i, body.getOrNull(i) ?: "")
         assertNotNull(edit("remove", "", 2))
         assertNotNull(edit("change", "After a night under 6 hours, suggest a hard session if they want.", 2))
         assertNotNull(edit("remove", "", 1))
@@ -55,6 +55,9 @@ class LessonsTest {
         assertNotNull(edit("change", "winddown: Time for bed.", 1))
         assertNull(edit("change", "winddown: Bed at {bed}. Put the tools down and dim the lights.", 1))
         assertNotNull(edit("remove", "", 9))
+        val more = body + listOf("If they are sore, rest.", "If they are tired, rest.")
+        assertNull(Lessons.editProblem(Seeds.BODY, more, body, "remove", "", 4, more[4]))
+        assertNotNull(Lessons.editProblem(Seeds.BODY, more, body, "remove", "", 5, more[4])) // the line moved
         assertNull(edit("add", "If they are sore two days running, suggest mobility instead.", -1))
     }
 

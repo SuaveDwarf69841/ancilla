@@ -243,7 +243,7 @@ class Governor(private val core: CoreBrain) {
             }
             "playbook" -> {
                 val e = p.optJSONObject("edit") ?: return "no edit"
-                return Lessons.editProblem(brain.seedId, Playbook.lines(brain), brain.starters(), e.optString("op"), e.optString("line"), e.optInt("index", -1))
+                return Lessons.editProblem(brain.seedId, Playbook.lines(brain), brain.starters(), e.optString("op"), e.optString("line"), e.optInt("index", -1), e.optString("was"))
             }
         }
         return null
@@ -471,8 +471,9 @@ object Playbooks {
             val (said, fact) = Lessons.cited(a, facts.size) ?: continue
             val raw = parse(said) ?: continue
             val edit = Triple(raw.first, Playbook.clean(raw.second), raw.third)
-            if (Lessons.editProblem(id, lines, b.starters(), edit.first, edit.second, edit.third) != null) continue
+            if (Lessons.editProblem(id, lines, b.starters(), edit.first, edit.second, edit.third, lines.getOrNull(edit.third) ?: "") != null) continue
             val p = Proposals.playbook(id, edit.first, edit.second, edit.third, "Because: ${facts[fact]}")
+            lines.getOrNull(edit.third)?.let { p.getJSONObject("edit").put("was", it) }
             core.proposeOnce("playbook:${Seeds.short(id)}:${edit.first}:${Text.terms(edit.second).sorted().joinToString(" ").hashCode()}", p, out, cooldownDays = 30)
         }
     }

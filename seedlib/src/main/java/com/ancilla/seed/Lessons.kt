@@ -75,13 +75,18 @@ object Lessons {
         return null
     }
 
-    /** Why an edit to a playbook shouldn't happen, or null if it's fine. [starters] are the lines Leaf shipped with. */
-    fun editProblem(seedId: String, lines: List<String>, starters: Collection<String>, op: String, line: String, index: Int): String? {
+    /**
+     * Why an edit to a playbook shouldn't happen, or null if it's fine. [starters] are the lines Leaf
+     * shipped with. [was] is the line a change or removal was meant for: an edit can wait days for its
+     * turn, and by then another line may sit at that number.
+     */
+    fun editProblem(seedId: String, lines: List<String>, starters: Collection<String>, op: String, line: String, index: Int, was: String): String? {
         if (op == "add") {
             if (lines.any { Playbook.similar(it, line) }) return "already in the playbook"
             return lineProblem(seedId, line)
         }
         val old = lines.getOrNull(index) ?: return "no such line"
+        if (old != was) return "the playbook has changed since"
         val shipped = old in starters
         if (shipped && Regex("\\bnever\\b", RegexOption.IGNORE_CASE).containsMatchIn(old)) return "that line is a safety rule"
         val k = key(old)?.takeIf { shipped || starters.any { s -> key(s) == key(old) } }

@@ -172,7 +172,7 @@ object Proposals {
             when (e.optString("op")) {
                 "add" -> "add playbook line \"${e.optString("line")}\""
                 "change" -> "change playbook line ${e.optInt("index") + 1} to \"${e.optString("line")}\""
-                "remove" -> "remove playbook line ${e.optInt("index") + 1}"
+                "remove" -> "remove playbook line ${e.optInt("index") + 1}" + e.optString("was").let { if (it.isBlank()) "" else " \"$it\"" }
                 else -> "playbook edit"
             }
         }

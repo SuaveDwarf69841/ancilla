@@ -153,7 +153,7 @@ object SeedRuntime {
                 val edit = p.optJSONObject("edit") ?: return err("missing edit")
                 if (edit.has("line")) edit.put("line", Playbook.clean(edit.optString("line")))
                 val cur = Playbook.lines(b)
-                Lessons.editProblem(b.seedId, cur, b.starters(), edit.optString("op"), edit.optString("line"), edit.optInt("index", -1))
+                Lessons.editProblem(b.seedId, cur, b.starters(), edit.optString("op"), edit.optString("line"), edit.optInt("index", -1), edit.optString("was"))
                     ?.let { return err(it) }
                 val next = Playbook.applyEdit(cur, edit) ?: return err("edit doesn't fit the playbook")
                 Playbook.check(next)?.let { return err("locked test failed: $it") }
