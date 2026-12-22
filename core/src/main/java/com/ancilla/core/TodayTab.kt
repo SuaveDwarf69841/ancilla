@@ -244,6 +244,9 @@ class TodayTab(private val a: MainActivity) : Tab {
         body.card(pad = 8, top = 0) {
             if (due > 0) navRow(S.drawable.i_learn, "Review $due card${if (due == 1) "" else "s"}", "About ${maxOf(1, due / 3)} min", Look.part(a, Seeds.KNOWLEDGE)) { a.openPart("com.ancilla.knowledge.LearnActivity", "review") }
             k.optString("step").takeIf { it.isNotBlank() }?.let { navRow(S.drawable.i_journal, it, "Next on your learning path", Look.part(a, Seeds.KNOWLEDGE)) { a.openPart("com.ancilla.knowledge.LearnActivity") } }
+            s.detail(Seeds.BODY).optString("training").takeIf { it.isNotBlank() }?.let {
+                navRow(S.drawable.i_workout, "Train", it.replaceFirstChar { c -> c.uppercase() }, Look.part(a, Seeds.BODY)) { a.openPart("com.ancilla.body.TrainingActivity") }
+            }
             navRow(S.drawable.i_focus, "Start a focus block", if (focus > 0) "$focus min focused today" else "25 minutes, notifications quiet if you like", Look.part(a, Seeds.MIND)) { a.openPart("com.ancilla.mind.MainActivity") }
             for (p in people.take(2)) navRow(S.drawable.i_people, "Say hello to ${p.name}", p.note.ifBlank { "It's been ${(t - p.last) / 86_400_000L} days" }) { a.open(GuideActivity::class.java, "people") }
         }

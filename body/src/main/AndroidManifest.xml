@@ -27,6 +27,8 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".TrainingActivity" android:exported="false" android:label="Training" />
+
         <!-- Required by Android 14+ for apps that request health permissions. -->
         <activity-alias
             android:name="ViewPermissionUsageActivity"
