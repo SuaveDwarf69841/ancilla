@@ -65,14 +65,11 @@ jobs:
 
       - name: Check Leaf's growth rules
         run: |
-          chmod +x gradlew
-          ./gradlew --no-daemon :seedlib:testDebugUnitTest
+          bash .github/scripts/gradle.sh :seedlib:testDebugUnitTest
           python3 -c "import json; q=json.load(open('core/src/main/assets/selfcheck/questions.json'))['questions']; assert len(q) >= 10 and len({x['id'] for x in q}) == len(q); print(len(q), 'self-check questions OK')"
 
       - name: Build Leaf
-        run: |
-          chmod +x gradlew
-          ./gradlew --no-daemon :app:assembleRelease
+        run: bash .github/scripts/gradle.sh :app:assembleRelease
 
       - name: Remove the signing key from the build machine
         if: always()
@@ -89,6 +86,37 @@ jobs:
         with:
           name: leaf
           path: apks/
+
+      # A release only goes out once it has been installed over the published one with its data intact.
+      - name: Get the published Leaf
+        if: env.HAS_SEED_KEY == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p old
+          if gh release view leaf-latest >/dev/null 2>&1; then
+            gh release download leaf-latest --pattern leaf.apk --dir old
+            echo "CHECK_UPDATE=1" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Nothing is published yet, so there is no update to check."
+          fi
+
+      - name: Allow hardware acceleration
+        if: env.CHECK_UPDATE == '1'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+
+      - name: Check that it updates over the published Leaf
+        if: env.CHECK_UPDATE == '1'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: python3 .github/scripts/update_check.py old/leaf.apk apks/leaf.apk
 
       - name: Publish to the Releases page
         if: env.HAS_SEED_KEY == '1' && (github.ref_name == 'one-app' || github.ref_name == 'main') && !contains(github.event.head_commit.message, '[wip]')
