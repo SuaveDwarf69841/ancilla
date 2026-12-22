@@ -76,6 +76,8 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
             Msg.ACT -> {
                 val a = msg.payload.optJSONObject("args") ?: JSONObject()
                 when (msg.payload.optString("tool")) {
+                    "plan_trip" -> return JSONObject().put("message", Trips.plan(this, a.optString("place"), a.optString("date")))
+                    "log_find" -> return JSONObject().put("message", Trips.logFind(this, a.optString("what"), a.optString("where"), a.optString("note")))
                     "quiz_me" -> return JSONObject().put("message", Quiz.start(this, a.optString("topic")))
                     "grade_card" -> return JSONObject().put("message", Quiz.grade(this, a.optString("result")))
                     "start_path" -> {
@@ -220,6 +222,7 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
 
     override suspend fun tick() {
         tutor.nudgeIfDue()
+        try { Trips.tick(this) } catch (e: Exception) { journal("Trip reminder problem: ${e.message}") }
         Projects.checkStale(this)
         val today = java.time.LocalDate.now().toString()
         if (store.get("watchDate") == today) return
@@ -296,6 +299,7 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
                 if (due > 0) out.add("$due review card${if (due == 1) "" else "s"} ready (about ${tutor.minutesFor(due)} min).")
                 Projects.active(this).firstOrNull { it.next.isNotBlank() }?.let { out.add("Next on ${it.name}: ${it.next}") }
                 Paths.current(this)?.let { (topic, step) -> out.add("Learning $topic, next step: $step") }
+                Trips.briefLine(this)?.let { out.add(it) }
             }
             "evening" -> {
                 val n = tutor.reviewedToday()

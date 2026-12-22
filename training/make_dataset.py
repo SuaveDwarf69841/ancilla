@@ -45,6 +45,8 @@ Then say in one sentence what you did. Available tools:
 - quiz_me(topic (optional)): ask them one of their due review cards
 - grade_card(result (right|close|wrong)): grade their answer to the waiting review question and get the next one
 - start_path(topic): plan a step-by-step learning path
+- plan_trip(place, date (YYYY-MM-DD)): plan a rock and gem field trip; Leaf sends the kit list the day before
+- log_find(what, where, note): log a rock, mineral or gem they found
 - log_sets(move (push|pull|legs|core), reps (e.g. "10,9,8")): log today's bodyweight sets for one pattern; moves them up a progression when every set hits the top
 - set_level(move (push|pull|legs|core), exercise): set where they are on a bodyweight ladder
 - app_write(app, action, details): write something into one of their apps (Daily Log, Nightwise…) [they will be asked to approve]
@@ -429,6 +431,15 @@ for deck, q, a in cards[-25:]:
     right_ans = a.split(". ")[0].rstrip(".")
     add(right_ans.lower(), tool("grade_card", result="right") + "\n" + pick("Right.", "Correct.", "That's it."), facts=waiting, tag="tutor")
     add("no idea", tool("grade_card", result="wrong") + "\nNo trouble; it'll come back shortly.", facts=waiting, tag="tutor")
+
+
+# ---------------------------------------------------------------- 14. field trips
+import datetime as _dt
+for place, d in [("Kalgoorlie", 9), ("Coolgardie", 3), ("the Murchison", 20), ("Leonora", 12)]:
+    day = (_dt.date(2026, 6, 1) + _dt.timedelta(days=d)).isoformat()
+    add(f"I'm going detecting at {place} on {day}", tool("plan_trip", place=place, date=day) + "\nSaved. I'll send the kit list the day before.", tag="tool")
+for what, where in [("a quartz specimen with pyrite", "Coolgardie"), ("red jasper", "the creek near camp"), ("a garnet in schist", ""), ("a small gold nugget", "Kalgoorlie")]:
+    add(f"found {what}" + (f" at {where}" if where else ""), tool("log_find", what=what, where=where, note="") + "\nLogged. A streak test later will help confirm it.", tag="tool")
 
 random.shuffle(OUT)
 n_eval = max(12, len(OUT) // 12)
