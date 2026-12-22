@@ -16,7 +16,6 @@ import com.ancilla.seed.Msg
 import com.ancilla.seed.Policy
 import com.ancilla.seed.SeedRuntime
 import com.ancilla.seed.Seeds
-import com.ancilla.seed.Seen
 import org.json.JSONObject
 import java.time.Instant
 import java.time.LocalDate
@@ -101,7 +100,7 @@ class FocusEndWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
 
 /**
  * Reads the phone's own usage events (never the content of anything) to notice two things:
- * long unbroken stretches in social or video apps, and when your day usually starts.
+ * long unbroken stretches in the apps you count as scrolling, and when your day usually starts.
  */
 object Habits {
     private fun events(ctx: Context, from: Long, to: Long): UsageEvents? {
@@ -110,50 +109,36 @@ object Habits {
         return ctx.getSystemService(UsageStatsManager::class.java)?.queryEvents(from, to)
     }
 
-    /** Minutes of unbroken social-app use leading up to now (0 if not in one now). */
-    fun socialStreakMinutes(ctx: Context): Int {
+    /** What happened when: a scrolling app came up, another app came up, or the screen went off (both not [feed]). */
+    data class Step(val ts: Long, val feed: Boolean)
+
+    /** Minutes of unbroken scrolling up to [now]; 0 if not scrolling now. Two minutes away or less doesn't break it. */
+    fun unbroken(steps: List<Step>, now: Long): Int {
+        var start = 0L
+        var left = 0L
+        var on = false
+        for (s in steps) {
+            if (s.feed && !on) { if (start == 0L || s.ts - left > 120_000L) start = s.ts; on = true }
+            else if (!s.feed && on) { left = s.ts; on = false }
+        }
+        return if (on) ((now - start) / 60_000L).toInt() else 0
+    }
+
+    fun scrollMinutes(m: MindBrain): Int {
         val now = System.currentTimeMillis()
-        val ev = events(ctx, now - 3 * 3_600_000L, now) ?: return 0
-        var curPkg: String? = null
-        var streakStart = 0L
-        var lastSocialEnd = 0L
+        val ev = events(m.ctx, now - 3 * 3_600_000L, now) ?: return 0
+        val picked = ScrollApps.choices(m)
+        val feeds = HashMap<String, Boolean>()
+        val steps = ArrayList<Step>()
         val e = UsageEvents.Event()
         while (ev.hasNextEvent()) {
             ev.getNextEvent(e)
             when (e.eventType) {
-                UsageEvents.Event.ACTIVITY_RESUMED -> {
-                    val social = Senses.isSocial(ctx, e.packageName)
-                    if (social) {
-                        // Short hops (under 2 minutes away) don't break a streak.
-                        if (curPkg == null && (lastSocialEnd == 0L || e.timeStamp - lastSocialEnd > 120_000L)) streakStart = e.timeStamp
-                        curPkg = e.packageName
-                    } else if (curPkg != null) {
-                        lastSocialEnd = e.timeStamp; curPkg = null
-                    }
-                }
-                UsageEvents.Event.SCREEN_NON_INTERACTIVE -> if (curPkg != null) { lastSocialEnd = e.timeStamp; curPkg = null; streakStart = 0 }
+                UsageEvents.Event.ACTIVITY_RESUMED -> steps.add(Step(e.timeStamp, feeds.getOrPut(e.packageName) { ScrollApps.counts(m.ctx, picked, e.packageName) }))
+                UsageEvents.Event.SCREEN_NON_INTERACTIVE -> steps.add(Step(e.timeStamp, false))
             }
         }
-        return if (curPkg != null && streakStart > 0) ((now - streakStart) / 60_000L).toInt() else 0
-    }
-
-    /** Called every tick. Interrupts gently, and backs off when you keep going. */
-    fun checkDoomscroll(mind: MindBrain) {
-        val ctx = mind.ctx
-        if (mind.store.get("doomscroll:on") == "0") return
-        val mins = socialStreakMinutes(ctx)
-        val threshold = mind.g("scrollMinutes").toInt()
-        if (mins < threshold) return
-        val today = LocalDate.now().toString()
-        val count = mind.store.getLong("doomscroll:$today")
-        val gap = 60L * (1 shl count.toInt().coerceAtMost(3)) // 1h, 2h, 4h, 8h between interruptions
-        if (count >= 3 || System.currentTimeMillis() - mind.store.getLong("doomscroll:last") < gap * 60_000L) return
-        mind.store.putNum("doomscroll:$today", count + 1)
-        mind.store.putNum("doomscroll:last", System.currentTimeMillis())
-        Seen.log(ctx, Seeds.MIND, "Usage", "noticed $mins minutes of scrolling")
-        val line = mind.playbookLine("interrupt") ?: "You've been scrolling for about $mins minutes. Still choosing this, or drifting?"
-        Bus.send(ctx, Seeds.CORE, Msg.INSIGHT, JSONObject().put("text", line.replace("{min}", mins.toString())).put("kind", "doomscroll"))
-        mind.journal("Interrupted a $mins-minute scroll (#${count + 1} today).")
+        return unbroken(steps, now)
     }
 
     /** When your phone usually first wakes up in the morning: the median over the last two weeks. */

@@ -58,6 +58,7 @@ class MainActivity : SeedActivity() {
     private lateinit var habits: LinearLayout
     private lateinit var patterns: LinearLayout
     private lateinit var senses: LinearLayout
+    private lateinit var scrolling: LinearLayout
     private var minutes = 25
     private var topic: EditText? = null
     private var word: EditText? = null
@@ -99,6 +100,7 @@ class MainActivity : SeedActivity() {
         patterns = col.box()
         col.section("What Mind can notice")
         senses = col.box()
+        scrolling = col.box()
     }
 
     override fun onPause() { super.onPause(); clock?.cancel() }
@@ -116,6 +118,7 @@ class MainActivity : SeedActivity() {
             drawHabits(n.habits)
             drawPatterns(n.found)
             drawSenses()
+            drawScrolling()
         }
     }
 
@@ -235,9 +238,38 @@ class MainActivity : SeedActivity() {
                 }
             }
             mind.store.get("wake")?.takeIf { it.isNotBlank() }?.let { navRow(S.drawable.i_clock, "You usually start around $it", "Learned from when your phone wakes up", hue, arrow = false) {} }
-            val pads = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, dp(10), dp(4)) }
-            pads.toggle("Interrupt long scrolling", "Gently, and less often if you keep going.", mind.store.get("doomscroll:on") != "0") { mind.store.put("doomscroll:on", if (it) "1" else "0") }
-            addView(pads)
+        }
+    }
+
+    // ---- scrolling
+
+    private fun drawScrolling() {
+        val a = this
+        val pal = Look.p(this)
+        scrolling.removeAllViews()
+        scrolling.section("When scrolling runs long")
+        scrolling.card(top = 0) {
+            val on = Breaks.on(mind)
+            toggle("Interrupt long scrolling", "A quiet word, and less often if you ignore it.", on) { Breaks.setOn(mind, it); scrolling.post { drawScrolling() } }
+            if (!on) return@card
+            if (!Senses.hasUsageAccess(a)) label("This works once you allow screen time above.", 13.5f, pal.muted)
+            toggle("Offer something better", "A few quiz cards, an open habit, a bit of training, or a project's next step.", Breaks.offering(mind)) { Breaks.setOffering(mind, it) }
+            label("At most, each day", 15.5f, face = Look.medium(context)).setPadding(0, dp(10), 0, 0)
+            segmented(listOf("1" to "Once", "2" to "Twice", "3" to "3 times"), Breaks.perDay(mind).toString()) { Breaks.setPerDay(mind, it.toInt()) }
+            label("These count toward your daily nudges, and stop when you start winding down for bed.", 13.5f, pal.muted).setPadding(0, dp(8), 0, 0)
+            btn("Which apps count") { pickApps() }
+        }
+    }
+
+    private fun pickApps() {
+        lifecycleScope.launch {
+            val apps = withContext(Dispatchers.IO) { ScrollApps.list(mind) }
+            sheet("Which apps count as scrolling?", "Leaf only sees which app is open, never what's in it.") { d ->
+                if (apps.isEmpty()) label("Social, video, game and news apps you've used this week will show here" +
+                    (if (Senses.hasUsageAccess(context)) "." else ", once you allow screen time."), 14.5f, Look.p(context).muted)
+                for (app in apps) toggle(app.name, "", app.counts) { on -> lifecycleScope.launch(Dispatchers.IO) { ScrollApps.choose(mind, app.pkg, on) } }
+                btn("Done", Btn.PRIMARY) { d.dismiss() }
+            }
         }
     }
 }

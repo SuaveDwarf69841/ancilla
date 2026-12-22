@@ -48,5 +48,6 @@ object Msg {
     const val VERDICT = "verdict"     // Core -> proposer: what happened to your proposal
     const val ACT = "act"             // Core -> part: carry out one of your tools (already approved)
     const val BRIEF = "brief"         // Core -> part: one or two lines for a briefing or review
+    const val OFFER = "offer"         // Mind -> part: anything small worth doing right now?
     const val AWARD = "award"         // part -> Core: you did a real, checked thing; add stat points
 }

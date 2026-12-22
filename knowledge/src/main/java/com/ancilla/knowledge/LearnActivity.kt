@@ -12,6 +12,7 @@ import com.ancilla.seed.Btn
 import com.ancilla.seed.Bus
 import com.ancilla.seed.Look
 import com.ancilla.seed.Msg
+import com.ancilla.seed.Offers
 import com.ancilla.seed.Prose
 import com.ancilla.seed.SeedRuntime
 import com.ancilla.seed.Seeds
@@ -82,8 +83,11 @@ class LearnActivity : ComponentActivity() {
             out = label("", 15.5f).apply { visibility = View.GONE; setPadding(0, dp(12), 0, 0); setTextIsSelectable(true) }
         }
         onBackPressedDispatcher.addCallback(this, leaveReview)
-        if (intent.getStringExtra("show") == "review" && savedInstanceState == null) startReview()
+        if (intent.getStringExtra("show") == "review" && savedInstanceState == null) startReview(if (intent.hasExtra(Offers.EXTRA)) FEW else 20)
     }
+
+    /** How many cards a scroll break offers: a few, not the whole pile. */
+    companion object { const val FEW = 5 }
 
     override fun onResume() { super.onResume(); showCards(); showPaths(); showProjects() }
 
@@ -125,9 +129,9 @@ class LearnActivity : ComponentActivity() {
 
     private var total = 0
 
-    private fun startReview() {
+    private fun startReview(most: Int = 20) {
         lifecycleScope.launch {
-            queue = ArrayList(withContext(Dispatchers.IO) { kb.tutor.due(20) })
+            queue = ArrayList(withContext(Dispatchers.IO) { kb.tutor.due(most) })
             total = queue.size; done = 0
             home.visibility = View.GONE; review.visibility = View.VISIBLE; leaveReview.isEnabled = true
             next()

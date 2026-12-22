@@ -50,6 +50,7 @@ grep -E "^(today|talk|life|body|mind|learn|goals|people|rhythm|actions|widget|tr
   shot "$T-big-$NAME"
 done
 adb shell settings put system font_scale 1.0
+python3 .github/scripts/scroll_break.py "$OUT" "$T" || true
 adb shell am start -W -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:$PKG >/dev/null; sleep 3; shot "${T:-light}-icon"
 adb logcat -d | grep -E "LeafDemo|AndroidRuntime|FATAL|E Seed|W Seed" | tail -80 > "$OUT/log.txt"
 exit 0
