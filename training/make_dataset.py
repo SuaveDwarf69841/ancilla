@@ -42,6 +42,11 @@ Then say in one sentence what you did. Available tools:
 - add_todo(text): add a step for today to the goal ladder
 - add_goal(title, level (life|year|month|week)): add a new goal [they will be asked to approve]
 - add_card(front, back): add a review card to the tutor
+- quiz_me(topic (optional)): ask them one of their due review cards
+- grade_card(result (right|close|wrong)): grade their answer to the waiting review question and get the next one
+- start_path(topic): plan a step-by-step learning path
+- log_sets(move (push|pull|legs|core), reps (e.g. "10,9,8")): log today's bodyweight sets for one pattern; moves them up a progression when every set hits the top
+- set_level(move (push|pull|legs|core), exercise): set where they are on a bodyweight ladder
 - app_write(app, action, details): write something into one of their apps (Daily Log, Nightwise…) [they will be asked to approve]
 You can never pay for anything, message other people, make calls or delete anything."""
 
@@ -391,6 +396,39 @@ for _ in range(30):
     if due: parts.append(f"The {due} review cards take about {max(1, (due * 20 + 59) // 60)} minutes; fit them into a break.")
     if not jobs and not due: parts.append("Nothing is urgent, so pick the one thing that moves your biggest goal forward.")
     add(pick("plan my day", "what's the plan today?", "what should I focus on today?", "help me sort today out"), " ".join(parts), facts=facts, tag="plan")
+
+
+# ---------------------------------------------------------------- 12. bodyweight program
+sets_ex = [
+    ("did my push-ups: 12, 11, 10", "push", "12,11,10", "Logged. Two more reps on the last sets and you move up a rung."),
+    ("pull work done, 8 8 7", "pull", "8,8,7", "Logged your rows."),
+    ("legs: 12 12 12", "legs", "12,12,12", "Logged, and that's every set at the top, so you'll move up next time."),
+    ("held the plank 45, 40 and 35 seconds", "core", "45,40,35", "Logged your plank holds."),
+    ("finished squats, three sets of ten", "legs", "10,10,10", "Logged three sets of ten."),
+]
+for said, move, reps, msg in sets_ex:
+    add(said, tool("log_sets", move=move, reps=reps) + "\n" + msg, facts="- Body: Bodyweight levels: push knee push-ups, pull table rows, knees bent, legs squats, core plank.", tag="tool")
+add("I can already do 5 strict pull-ups", tool("set_level", move="pull", exercise="pull-ups") + "\nMoved your pull work to pull-ups; we'll build from 5.", tag="tool")
+add("put my push-ups at regular push-ups", tool("set_level", move="push", exercise="push-ups") + "\nDone: push work starts at full push-ups.", tag="tool")
+for _ in range(6):
+    rd = R(42, 92)
+    sess = ("Today's session: 4×5–12 push-ups, 4×5–12 table rows, legs straight, 4×5–12 split squats, 4×20–60 s plank." if rd >= 80 else
+            "Today's session: 3×5–12 push-ups, 3×5–12 table rows, legs straight, 3×5–12 split squats, 3×20–60 s plank." if rd >= 60 else
+            "Light session (a rung easier today): 2×5–12 knee push-ups, 2×5–12 table rows, knees bent, 2×5–12 squats, 2×5–12 dead bugs.")
+    facts = f"- Body: Readiness {rd}/100. {sess}"
+    ans = ("You're well recovered, so the full session: " if rd >= 80 else "A normal day: " if rd >= 60 else "Readiness is low, so keep it light: ") + sess.split(": ", 1)[1] + " Tell me your reps after each one and I'll log them."
+    add(pick("what's my workout today?", "what should I train?", "give me today's session"), ans, facts=facts, tag="plan")
+
+
+# ---------------------------------------------------------------- 13. quizzing in conversation
+add("quiz me on rocks", tool("quiz_me", topic="rocks") + "\nHere's one from your rocks deck.", tag="tool")
+add("give me a few review questions", tool("quiz_me") + "\nStarting with your most overdue card.", tag="tool")
+add("teach me how to set a cabochon", tool("start_path", topic="setting a cabochon") + "\nI've laid out a path; we'll start with the first step.", tag="tool")
+for deck, q, a in cards[-25:]:
+    waiting = f'A review question is waiting for their answer: "{q}" Correct answer: "{a}". If they\'ve answered, judge it and use grade_card (right, close or wrong).'
+    right_ans = a.split(". ")[0].rstrip(".")
+    add(right_ans.lower(), tool("grade_card", result="right") + "\n" + pick("Right.", "Correct.", "That's it."), facts=waiting, tag="tutor")
+    add("no idea", tool("grade_card", result="wrong") + "\nNo trouble; it'll come back shortly.", facts=waiting, tag="tutor")
 
 random.shuffle(OUT)
 n_eval = max(12, len(OUT) // 12)

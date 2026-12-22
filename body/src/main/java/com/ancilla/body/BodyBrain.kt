@@ -101,6 +101,11 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
                             .put("text", "Workout: ${fmtNum(m)} min $kind. ${a.optString("note")}".trim()).put("importance", 0.3))
                         JSONObject().put("message", "Logged ${fmtNum(m)} minutes of $kind.")
                     }
+                    "log_sets" -> {
+                        val reps = Regex("\\d+").findAll(a.optString("reps")).map { it.value.toInt() }.toList()
+                        JSONObject().put("message", Program.log(this, a.optString("move"), reps))
+                    }
+                    "set_level" -> JSONObject().put("message", Program.setLevel(this, a.optString("move"), a.optString("exercise")))
                     else -> null
                 }
             }
@@ -119,6 +124,7 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
             "morning" -> {
                 day(today.toString())["sleep_h"]?.let { out.add("Slept ${Metrics.fmt("sleep_h", it)}.") }
                 coach.readiness()?.let { out.add("Readiness ${it.score}/100 (${it.why}). ${it.plan}") }
+                out.add(Program.today(this) ?: "Bodyweight: rest day.")
             }
             "evening" -> {
                 day(today.toString())["steps"]?.let { out.add("Steps today: ${Metrics.fmt("steps", it)}.") }
@@ -304,6 +310,7 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
             sb.append(y.filterKeys { it != "sleep_h" }.entries.joinToString(", ") { (k, v) -> "${Metrics.label(k)} ${Metrics.fmt(k, v)}" })
             sb.append(".")
         }
+        sb.append(" ").append(Program.summary(this)).append(" ").append(Program.today(this) ?: "Bodyweight: rest day today.")
         if (st != null && st != "ok") sb.append(if (sb.isEmpty()) st else "\n($st)")
         return sb.toString().ifBlank { "No health data yet." }
     }

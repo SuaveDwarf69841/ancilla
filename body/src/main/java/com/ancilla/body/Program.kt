@@ -1,0 +1,100 @@
+package com.ancilla.body
+
+import com.ancilla.seed.Bus
+import com.ancilla.seed.Msg
+import com.ancilla.seed.Seeds
+import org.json.JSONObject
+import java.time.LocalDate
+
+/**
+ * A simple bodyweight program: four movement patterns, each a ladder of progressions.
+ * Today's session follows readiness (harder when rested, lighter or none when not).
+ * When every set reaches the top of the rep range with good form, that pattern moves up a rung.
+ */
+object Program {
+    data class Rung(val name: String, val timed: Boolean = false)
+
+    val LADDERS = linkedMapOf(
+        "push" to listOf(
+            Rung("wall push-ups"), Rung("incline push-ups"), Rung("knee push-ups"), Rung("push-ups"),
+            Rung("diamond push-ups"), Rung("archer push-ups"), Rung("pseudo-planche push-ups"),
+        ),
+        "pull" to listOf(
+            Rung("dead hang", timed = true), Rung("table rows, knees bent"), Rung("table rows, legs straight"),
+            Rung("pull-up negatives (5 s down)"), Rung("chin-ups"), Rung("pull-ups"), Rung("archer pull-ups"),
+        ),
+        "legs" to listOf(
+            Rung("squats"), Rung("split squats"), Rung("reverse lunges"), Rung("Bulgarian split squats"),
+            Rung("assisted pistol squats"), Rung("pistol squats"),
+        ),
+        "core" to listOf(
+            Rung("dead bugs"), Rung("plank", timed = true), Rung("hollow hold", timed = true),
+            Rung("hanging knee raises"), Rung("hanging leg raises"), Rung("L-sit", timed = true),
+        ),
+    )
+
+    /** Reps (or seconds for holds) that count as "done" for each set, and the top that earns a step up. */
+    private fun range(r: Rung) = if (r.timed) 20 to 60 else 5 to 12
+
+    fun level(b: BodyBrain, move: String): Int =
+        b.store.getLong("prog:$move", 1).toInt().coerceIn(0, (LADDERS[move]?.size ?: 1) - 1)
+
+    fun rung(b: BodyBrain, move: String): Rung = LADDERS.getValue(move)[level(b, move)]
+
+    /** Today's session in one line, or null on a rest day. */
+    fun today(b: BodyBrain): String? {
+        val score = b.coach.readiness()?.score ?: 65
+        val (sets, drop) = when {
+            score >= 80 -> 4 to 0
+            score >= 60 -> 3 to 0
+            score >= 40 -> 2 to 1
+            else -> return null
+        }
+        val done = b.store.get("prog:done") == LocalDate.now().toString()
+        val parts = LADDERS.keys.map { move ->
+            val lv = (level(b, move) - drop).coerceAtLeast(0)
+            val r = LADDERS.getValue(move)[lv]
+            val (lo, hi) = range(r)
+            "$sets×${if (r.timed) "${lo}–${hi} s" else "$lo–$hi"} ${r.name}"
+        }
+        val head = if (drop > 0) "Light session (a rung easier today)" else "Today's session"
+        return "$head: " + parts.joinToString(", ") + if (done) ". Already logged today." else ". Rest 1–2 minutes between sets."
+    }
+
+    /**
+     * Log one movement's sets, e.g. move "push", reps "12,12,11". Moves up a rung when every set
+     * hits the top of the range (at least 3 sets). Returns a short message for Leaf to say.
+     */
+    fun log(b: BodyBrain, move: String, reps: List<Int>): String {
+        val m = move.lowercase().trim().let { key -> LADDERS.keys.firstOrNull { key.startsWith(it) } } ?: return "Which pattern: push, pull, legs or core?"
+        if (reps.isEmpty() || reps.any { it <= 0 || it > 300 }) return "How many reps (or seconds) in each set?"
+        val r = rung(b, m)
+        val (_, hi) = range(r)
+        Logs.add(b, "sets", reps.sum().toDouble(), "$m: ${r.name} ${reps.joinToString(",")}")
+        b.store.put("prog:done", LocalDate.now().toString())
+        Bus.send(b.ctx, Seeds.CORE, Msg.AWARD, JSONObject().put("stat", "strength").put("base", 0.4).put("why", "${r.name} session"))
+        val ladder = LADDERS.getValue(m)
+        val lv = level(b, m)
+        if (reps.size >= 3 && reps.all { it >= hi } && lv < ladder.size - 1) {
+            b.store.putNum("prog:$m", (lv + 1).toLong())
+            Bus.send(b.ctx, Seeds.CORE, Msg.AWARD, JSONObject().put("stat", "strength").put("base", 2.0).put("why", "progressed to ${ladder[lv + 1].name}"))
+            Bus.send(b.ctx, Seeds.MEMORY, Msg.STORE, JSONObject().put("kind", "body").put("importance", 0.5)
+                .put("text", "Progressed from ${r.name} to ${ladder[lv + 1].name}."))
+            b.journal("Program: ${m} moved up to ${ladder[lv + 1].name}.")
+            return "Logged ${r.name}: ${reps.joinToString(", ")}. That's every set at $hi, so next time it's ${ladder[lv + 1].name}."
+        }
+        val unit = if (r.timed) " s" else ""
+        return "Logged ${r.name}: ${reps.joinToString(", ") { "$it$unit" }}. Aim for ${if (reps.size < 3) "3 sets" else "$hi$unit on every set"} to move up."
+    }
+
+    /** Set where they are on a ladder, if Leaf's starting point is wrong (e.g. they can already do pull-ups). */
+    fun setLevel(b: BodyBrain, move: String, name: String): String {
+        val m = LADDERS.keys.firstOrNull { move.lowercase().startsWith(it) } ?: return "Which pattern: push, pull, legs or core?"
+        val i = LADDERS.getValue(m).indexOfFirst { it.name.equals(name.trim(), ignoreCase = true) || it.name.startsWith(name.trim(), ignoreCase = true) }
+        if (i < 0) return "That isn't on the $m ladder. Options: " + LADDERS.getValue(m).joinToString { it.name }
+        b.store.putNum("prog:$m", i.toLong())
+        return "Got it: your $m work starts at ${LADDERS.getValue(m)[i].name}."
+    }
+
+    fun summary(b: BodyBrain): String = "Bodyweight levels: " + LADDERS.keys.joinToString(", ") { "$it ${rung(b, it).name}" } + "."
+}

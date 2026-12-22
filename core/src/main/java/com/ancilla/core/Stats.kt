@@ -21,6 +21,11 @@ object Stats {
             80 to "Sleep-shift plans for early market days",
             150 to "Leaf checks your sleep weekly instead of nightly",
         )),
+        Stat("strength", "Strength", "bodyweight sessions logged and progressions earned (Body)", listOf(
+            25 to "Leaf adds skill work: handstand and L-sit practice",
+            80 to "Weighted and one-arm progressions",
+            160 to "Leaf plans training blocks with a deload week",
+        )),
         Stat("focus", "Focus", "deep-work blocks finished and topics passed on review", listOf(
             20 to "50-minute focus blocks",
             60 to "90-minute focus blocks",

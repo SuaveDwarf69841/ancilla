@@ -38,11 +38,16 @@ object Tools {
         Tool("set_alarm", Seeds.CORE, Level.ASK, "hour, minute, label", "set an alarm in the Clock app"),
         Tool("log_water", Seeds.BODY, Level.AUTO, "glasses", "log glasses of water"),
         Tool("log_workout", Seeds.BODY, Level.AUTO, "kind, minutes, note", "log a workout"),
+        Tool("log_sets", Seeds.BODY, Level.AUTO, "move (push|pull|legs|core), reps (e.g. \"10,9,8\")", "log today's bodyweight sets for one pattern; moves them up a progression when every set hits the top", "log your bodyweight sets"),
+        Tool("set_level", Seeds.BODY, Level.AUTO, "move (push|pull|legs|core), exercise", "set where they are on a bodyweight ladder", "set your level in bodyweight training"),
         Tool("log_mood", Seeds.MIND, Level.AUTO, "score (1-5), word", "log today's mood"),
         Tool("start_focus", Seeds.MIND, Level.AUTO, "minutes, topic", "start a focus block"),
         Tool("add_todo", Seeds.CORE, Level.AUTO, "text", "add a step for today to the goal ladder", "add a step for today to your goals"),
         Tool("add_goal", Seeds.CORE, Level.ASK, "title, level (life|year|month|week)", "add a new goal"),
         Tool("add_card", Seeds.KNOWLEDGE, Level.AUTO, "front, back", "add a review card to the tutor", "add a card for you to learn"),
+        Tool("quiz_me", Seeds.KNOWLEDGE, Level.AUTO, "topic (optional)", "ask them one of their due review cards", "quiz you on a card that's due"),
+        Tool("grade_card", Seeds.KNOWLEDGE, Level.AUTO, "result (right|close|wrong)", "grade their answer to the waiting review question and get the next one", "mark your quiz answers"),
+        Tool("start_path", Seeds.KNOWLEDGE, Level.AUTO, "topic", "plan a step-by-step learning path"),
         Tool("app_write", Seeds.CORE, Level.ASK, "app, action, details", "write something into one of their apps (Daily Log, Nightwise…)", "write something into one of your apps, like Daily Log or Nightwise"),
     )
 
