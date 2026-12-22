@@ -75,18 +75,21 @@ class GrowthActivity : ComponentActivity() {
         lifecycleScope.launch { text = withContext(Dispatchers.IO) { GrowthReport.build(core.ctx, core) }; draw() }
     }
 
+    /** Setting names are written like "windDownMin" in the report; here they read as words. */
+    private fun plain(s: String) = s.replace(Regex("\\b[a-z]+(?:[A-Z][a-z]+)+\\b")) { m -> m.value.replace(Regex("[A-Z]")) { " " + it.value.lowercase() } }
+
     /** The report is plain text: a line ending in ":" starts a card, "•" lines fill it. */
     private fun draw() {
         val pal = Look.p(this)
         report.removeAllViews()
         for (block in text.trim().split(Regex("\n\\s*\n")).drop(1)) {
-            val lines = block.lines().filter { it.isNotBlank() }
+            val lines = block.lines().filter { it.isNotBlank() && !it.trim().startsWith("Self-check") } // shown in its own card below
             if (lines.isEmpty()) continue
             val headed = lines.first().trim().endsWith(":")
             report.card(top = 10) {
                 if (headed) label(lines.first().trim().removeSuffix(":"), 17f, face = Look.semibold(context)).setPadding(0, 0, 0, dp(4))
                 for (l in if (headed) lines.drop(1) else lines) {
-                    val s = l.trim().removePrefix("•").trim().replaceFirstChar { it.uppercase() }
+                    val s = plain(l.trim().removePrefix("•").trim()).replaceFirstChar { it.uppercase() }
                     label(s, 14.5f, pal.muted).apply { setPadding(0, dp(4), 0, dp(4)); setTextIsSelectable(true) }
                 }
             }

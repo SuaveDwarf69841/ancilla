@@ -28,5 +28,6 @@ for MODE in ${MODES:-no yes}; do
     for i in $(seq 1 "${SWIPES:-0}"); do adb shell input swipe 540 1700 540 400 400 </dev/null; sleep 1.5; shot "$T-$NAME-$i"; done
   done < .github/scripts/screens.txt
 done
+adb shell am start -W -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:$PKG >/dev/null; sleep 3; shot "${T:-light}-icon"
 adb logcat -d | grep -E "LeafDemo|AndroidRuntime|FATAL|E Seed|W Seed" | tail -80 > "$OUT/log.txt"
 exit 0
