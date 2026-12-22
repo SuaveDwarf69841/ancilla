@@ -57,6 +57,17 @@ object Trips {
                     "Field trip to ${t.optString("place")} tomorrow. Pack: ${KIT.take(7).joinToString(", ")}. Tell someone your route and when you'll be back."))
             }
         }
+        // The evening of a trip: one follow-up to log finds while they're fresh.
+        if (java.time.LocalTime.now().hour >= 18) {
+            val today = LocalDate.now().toString()
+            for (i in 0 until a.length()) {
+                val t = a.getJSONObject(i)
+                if (t.optString("date") != today || t.optBoolean("followed")) continue
+                t.put("followed", true); changed = true
+                Bus.send(kb.ctx, Seeds.CORE, Msg.INSIGHT, JSONObject().put("kind", "trip").put("text",
+                    followUp(t.optString("place"), kb.store.getLong("findsOn:$today").toInt())))
+            }
+        }
         // Keep the list short: trips more than 60 days old drop off.
         val keep = JSONArray()
         for (i in 0 until a.length()) {
@@ -74,7 +85,16 @@ object Trips {
         Bus.send(kb.ctx, Seeds.CORE, Msg.AWARD, JSONObject().put("stat", "fieldcraft").put("base", 0.5).put("why", "logged a find: $what"))
         val n = kb.store.getLong("finds") + 1
         kb.store.putNum("finds", n)
+        val dayKey = "findsOn:${LocalDate.now()}"
+        kb.store.putNum(dayKey, kb.store.getLong(dayKey) + 1)
         return "Logged: $what${if (place.isNotBlank()) " at $place" else ""}. That's find number $n. A photo and a streak test will help confirm it later."
+    }
+
+    /** What Leaf says the evening of a trip. */
+    fun followUp(place: String, findsToday: Int): String = when (findsToday) {
+        0 -> "Back from $place? Tell me anything you found, like \"found red jasper by the creek\", and I'll log it while it's fresh."
+        1 -> "Back from $place? One find logged today. Anything else worth noting before you forget where it came from?"
+        else -> "Back from $place? $findsToday finds logged today. A photo and a streak test of each will help confirm them."
     }
 
     fun briefLine(kb: KnowledgeBrain): String? {
