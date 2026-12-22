@@ -37,7 +37,7 @@ object Chat {
         val goals = core.db.goals().take(6)
         if (goals.isNotEmpty()) sb.append("Open goals and steps: ").append(goals.joinToString("; ") { "${it.title} (${it.level})" }).append("\n")
         mem?.optJSONArray("results")?.let { arr ->
-            if (arr.length() > 0) sb.append("Related memories:\n")
+            if (arr.length() > 0) sb.append(if (mem.optBoolean("newestFirst")) "Related memories, newest first (today is ${java.time.LocalDate.now()}):\n" else "Related memories:\n")
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 sb.append("- [").append(o.optString("kind")).append(", ").append(Text.stamp(o.optLong("created"))).append("] ")

@@ -74,8 +74,13 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
                 SeedRuntime.ok().put("id", id)
             }
             Msg.QUERY -> {
-                val hits = query(p.optString("text"), p.optInt("k", 6))
-                JSONObject().put("results", JSONArray(hits.map { it.toJson() }))
+                val text = p.optString("text")
+                val k = p.optInt("k", 6)
+                // "When did I last…?" wants the most recent matching memory first, so look wider and sort by date.
+                val recency = RECENT.containsMatchIn(text)
+                val hits = query(RECENT.replace(text, " "), if (recency) k * 3 else k)
+                    .let { h -> if (recency) h.sortedByDescending { it.created }.take(k) else h }
+                JSONObject().put("results", JSONArray(hits.map { it.toJson() })).put("newestFirst", recency)
             }
             Msg.ACT -> if (p.optString("tool") == "remember") {
                 val t = p.optJSONObject("args")?.optString("text")?.trim().orEmpty()
@@ -563,6 +568,7 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
 
     companion object {
         const val DAY = 86_400_000L
+        private val RECENT = Regex("(?i)\\b(when did i last|last time i|most recent(ly)?|latest|how long since|how long ago)\\b")
 
         /** Locked: memories containing these words are never compressed. */
         val GUARDS = setOf(
