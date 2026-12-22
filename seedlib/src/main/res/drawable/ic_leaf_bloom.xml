@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Leaf's five parts around one light. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="#86D9A8" android:fillAlpha="0.92" android:pathData="M24.00,24.00C16.18,18.48 17.10,8.36 24.00,1.00C30.90,8.36 31.82,18.48 24.00,24.00Z" />
+    <path android:fillColor="#8DB4F0" android:fillAlpha="0.92" android:pathData="M24.00,24.00C26.44,16.14 34.96,14.20 42.81,17.89C38.63,25.49 30.59,28.93 24.00,24.00Z" />
+    <path android:fillColor="#F08A7C" android:fillAlpha="0.92" android:pathData="M24.00,24.00C33.00,23.88 37.89,32.08 36.71,41.49C27.39,39.71 21.10,32.52 24.00,24.00Z" />
+    <path android:fillColor="#EDB85A" android:fillAlpha="0.92" android:pathData="M24.00,24.00C26.65,31.79 20.89,38.37 12.37,40.00C11.29,31.39 15.77,23.89 24.00,24.00Z" />
+    <path android:fillColor="#6FD3D0" android:fillAlpha="0.92" android:pathData="M24.00,24.00C16.79,29.39 8.01,25.63 3.44,17.32C12.02,13.29 21.34,15.41 24.00,24.00Z" />
+    <path android:fillColor="#F4FFF8" android:pathData="M20.09,24a3.91,3.91 0 1,0 7.82,0a3.91,3.91 0 1,0 -7.82,0Z" />
+</vector>

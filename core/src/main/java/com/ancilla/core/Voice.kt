@@ -290,7 +290,7 @@ object Voice {
      * Listen once and return what you said, through the Buds' microphone when they're connected.
      * Never always-on: it listens only after you press Talk or long-press your Buds.
      */
-    fun listen(ctx: Context, onText: (String?) -> Unit) {
+    fun listen(ctx: Context, onLevel: (Float) -> Unit = {}, onText: (String?) -> Unit) {
         if (!canListen(ctx)) { onText(null); return }
         val am = ctx.getSystemService(AudioManager::class.java)
         var routed = false
@@ -313,6 +313,7 @@ object Voice {
                     done(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull())
                 }
                 override fun onError(error: Int) { done(null) }
+                override fun onRmsChanged(rmsdB: Float) { onLevel(((rmsdB + 2f) / 12f).coerceIn(0f, 1f)) }
             })
             r.startListening(recogIntent(partial = false))
         }

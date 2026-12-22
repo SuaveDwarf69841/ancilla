@@ -312,6 +312,10 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
         .put("today", JSONObject(day(LocalDate.now().toString())))
         .put("bedtime", coach.bedtime().toString())
         .put("lastSync", store.getLong("lastSync"))
+        .put("need", sleepNeed())
+        .put("water", Logs.total(this, "water", LocalDate.now()))
+        .put("nights", JSONArray((6 downTo 0).map { day(LocalDate.now().minusDays(it.toLong()).toString())["sleep_h"] ?: JSONObject.NULL }))
+        .put("readiness", coach.readiness()?.let { JSONObject().put("score", it.score).put("why", it.why).put("plan", it.plan) } ?: JSONObject.NULL)
 
     // ------------------------------------------------------------------ growth
 

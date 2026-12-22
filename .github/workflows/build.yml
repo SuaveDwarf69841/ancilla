@@ -1,7 +1,7 @@
 name: Build Leaf
 
 # Runs on every push, or by hand from the Actions tab ("Run workflow").
-# Produces the Leaf APK (one app, five parts) and puts it on the repository's Releases page.
+# Produces the Leaf APK (one app, five parts). Builds of one-app and main also go on the Releases page.
 on:
   push:
   workflow_dispatch:
@@ -91,7 +91,7 @@ jobs:
           path: apks/
 
       - name: Publish to the Releases page
-        if: env.HAS_SEED_KEY == '1' && !contains(github.event.head_commit.message, '[wip]')
+        if: env.HAS_SEED_KEY == '1' && (github.ref_name == 'one-app' || github.ref_name == 'main') && !contains(github.event.head_commit.message, '[wip]')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

@@ -1,0 +1,59 @@
+name: Leaf screens
+
+# Runs Leaf on an emulator with made-up data and photographs every screen, so its look can be checked.
+# Uses no secrets and publishes nothing.
+on:
+  push:
+    branches: ["claude/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: screens-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        night: ["no", "yes"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build the debug app
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --continue :app:assembleDebug
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: MODES=${{ matrix.night }} bash .github/scripts/screens.sh shots
+      - name: Print the pictures into the log
+        if: always()
+        run: |
+          python3 -m pip install -q pillow
+          python3 - <<'PY'
+          import glob, os
+          from PIL import Image
+          for f in sorted(glob.glob("shots/*.png")):
+              try: Image.open(f).convert("RGB").save(f[:-4] + ".jpg", quality=84)
+              except Exception as e: print("bad picture", f, e)
+              os.remove(f)
+          PY
+          cat shots/log.txt || true
+          echo "SHOTS-BEGIN"; tar -C shots -cf - . | base64 -w 8000; echo "SHOTS-END"

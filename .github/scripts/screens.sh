@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Installs the debug build on the emulator, fills it with made-up data and photographs each screen.
+# .github/scripts/screens.txt lists the screens: name|activity|extra am-start arguments|number of swipes
+set -u
+OUT="${1:-shots}"; mkdir -p "$OUT"
+PKG=com.seedling.leaf
+adb root >/dev/null; sleep 3; adb wait-for-device
+adb shell settings put global window_animation_scale 0
+adb shell settings put global transition_animation_scale 0
+adb shell settings put secure immersive_mode_confirmations confirmed
+adb shell wm size 1080x2340; adb shell wm density 450
+adb install -r -g app/build/outputs/apk/debug/app-debug.apk
+adb logcat -c
+shot() { adb exec-out screencap -p </dev/null > "$OUT/$1.png"; }
+adb shell pm clear $PKG >/dev/null
+for P in RECORD_AUDIO CAMERA POST_NOTIFICATIONS; do adb shell pm grant $PKG android.permission.$P; done
+adb shell am start -W -n $PKG/com.ancilla.core.MainActivity >/dev/null; sleep 6; shot 00-first-run
+adb shell am start -W -n $PKG/.DemoActivity >/dev/null
+for _ in $(seq 60); do adb logcat -d -s LeafDemo | grep -q seeded && break; sleep 2; done
+for MODE in ${MODES:-no yes}; do
+  adb shell cmd uimode night "$MODE" >/dev/null
+  T=light; [ "$MODE" = yes ] && T=dark
+  while IFS='|' read -r NAME CLS EXTRA SWIPES; do
+    [ -z "$NAME" ] && continue; case "$NAME" in \#*) continue;; esac
+    adb shell am force-stop $PKG </dev/null
+    adb shell "am start -W -n $PKG/$CLS $EXTRA" </dev/null >/dev/null; sleep 4
+    shot "$T-$NAME"
+    for i in $(seq 1 "${SWIPES:-0}"); do adb shell input swipe 540 1700 540 400 400 </dev/null; sleep 1.5; shot "$T-$NAME-$i"; done
+  done < .github/scripts/screens.txt
+done
+adb shell am start -W -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:$PKG >/dev/null; sleep 3; shot "${T:-light}-icon"
+adb logcat -d | grep -E "LeafDemo|AndroidRuntime|FATAL|E Seed|W Seed" | tail -80 > "$OUT/log.txt"
+exit 0

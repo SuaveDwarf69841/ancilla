@@ -36,11 +36,12 @@ object SelfCheck {
     fun due(ctx: Context, core: CoreBrain): Boolean = Ai.canThink(ctx) && core.store.get("selfcheck:fp") != fingerprint(ctx)
 
     /** Runs every question once. Takes a few minutes on the phone. */
-    suspend fun run(ctx: Context, core: CoreBrain): List<Result> {
+    suspend fun run(ctx: Context, core: CoreBrain, onStep: (Int, Int) -> Unit = { _, _ -> }): List<Result> {
         if (!Ai.canThink(ctx)) return emptyList()
         val qs = questions(ctx)
         val out = ArrayList<Result>()
         for (i in 0 until qs.length()) {
+            onStep(i + 1, qs.length())
             val q = qs.getJSONObject(i)
             val mode = q.optString("mode", Persona.MODE_GUIDE)
             val system = Persona.system(ctx, core, mode, Tools.describe(ctx))
@@ -80,6 +81,12 @@ object SelfCheck {
         core.store.put("selfcheck:last", now.toString())
         core.store.put("selfcheck:fp", fingerprint(ctx))
         core.journal(summary(core) ?: "Self-check done.")
+    }
+
+    /** The last run's results, one per question. Empty if it has never run. */
+    fun last(core: CoreBrain): List<Result> {
+        val a = core.store.get("selfcheck:last")?.let { JSONObject(it) }?.optJSONArray("results") ?: return emptyList()
+        return (0 until a.length()).map { a.getJSONObject(it) }.map { Result(it.optString("id"), it.optBoolean("pass"), it.optString("why")) }
     }
 
     /** "Self-check, build 124: 14 of 16 passed (build 123: 12). Newly failing: …" or null if never run. */

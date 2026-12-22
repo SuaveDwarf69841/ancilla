@@ -1,8 +1,8 @@
 package com.ancilla.seed
 
 import android.os.Bundle
+import android.view.View
 import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
@@ -11,24 +11,23 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The screen every seed shares: a Start button, the seed's state (genome version,
- * fitness, skills) and its journal. Each app adds its own section via buildDomain().
+ * The screen of one part: its title and hue, a way to wake it, its own content via
+ * buildDomain(), and, folded away at the bottom, how it has been growing.
  */
 abstract class SeedActivity : ComponentActivity() {
     protected lateinit var col: LinearLayout
-    private lateinit var statusView: TextView
-    private lateinit var journalView: TextView
-    private lateinit var startButton: android.widget.Button
+    private var growth: LinearLayout? = null
+    private var growthOpen = false
+    private var startBox: View? = null
 
     /** The big title at the top of the screen. */
     open val screenTitle: String get() = brain.displayName
-    /** A small line above the title. */
-    open val overline: String get() = "LEAF  ·  ${brain.displayName.uppercase()}"
 
     /** Which of the five parts this screen belongs to. */
     abstract val seedId: String
 
     protected val brain: SeedBrain get() = SeedRuntime.brain(this, seedId)
+    protected val hue: Int get() = Look.part(this, seedId)
 
     abstract val tagline: String
     abstract fun buildDomain(col: LinearLayout)
@@ -38,19 +37,26 @@ abstract class SeedActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        col = page()
-        col.text(overline, 11f).apply { letterSpacing = 0.12f; typeface = Look.MEDIUM }
-        col.text(screenTitle, 30f, true)
-        title = screenTitle
-        col.text(tagline, 13f)
-        startButton = col.button(if (seedId == Seeds.CORE) "Start Leaf" else "Start ${brain.displayName}") { onStartPressed() }
+        buildScreen()
+    }
+
+    /** The whole screen. The home screen replaces this; the parts share it. */
+    protected open fun buildScreen() {
+        col = page(screenTitle, tagline, hue)
+        startBox = col.card(Look.tint(this, hue), top = 14) {
+            label("${brain.displayName} isn't awake yet", 17f, face = Look.semibold(context))
+            label("Wake it and it starts learning, within the limits you set.", 14.5f, Look.p(context).muted)
+            btn("Wake ${brain.displayName}", Btn.PRIMARY) { onStartPressed() }
+        }
         buildDomain(col)
         col.divider()
-        col.heading("How it's growing")
-        statusView = col.text("", 13f)
-        col.heading("Journal")
-        col.text("What this part has done and how it has changed.", 13f)
-        journalView = col.text("", 13f)
+        col.card(pad = 8, top = 16) {
+            navRow(R.drawable.i_growth, "How ${brain.displayName} is growing", "Its skills, playbook and journal", hue, arrow = false) {
+                growthOpen = !growthOpen
+                growth?.visibility = if (growthOpen) View.VISIBLE else View.GONE
+            }
+            growth = box().apply { visibility = View.GONE; setPadding(dp(10), dp(4), dp(10), dp(10)) }
+        }
     }
 
     override fun onResume() {
@@ -60,7 +66,7 @@ abstract class SeedActivity : ComponentActivity() {
 
     protected fun startSeed() {
         SeedRuntime.start(this)
-        toast("${brain.displayName} is growing.")
+        toast("${brain.displayName} is awake.")
         refresh()
     }
 
@@ -68,10 +74,24 @@ abstract class SeedActivity : ComponentActivity() {
 
     open fun refresh() {
         lifecycleScope.launch {
-            val (status, journal) = withContext(Dispatchers.IO) { statusText() to journalText() }
-            statusView.text = status
-            journalView.text = journal
-            startButton.visibility = if (SeedRuntime.isStarted(this@SeedActivity)) android.view.View.GONE else android.view.View.VISIBLE
+            class State(val started: Boolean, val fit: Double, val lines: List<Pair<String, String>>)
+            val st = withContext(Dispatchers.IO) {
+                val b = brain
+                val fit = try { b.fitness() } catch (e: Exception) { 0.5 }
+                State(SeedRuntime.isStarted(this@SeedActivity), fit, growthLines(b))
+            }
+            startBox?.visibility = if (st.started) View.GONE else View.VISIBLE
+            growth?.apply {
+                removeAllViews()
+                if (st.started) {
+                    label("Doing its job ${(st.fit * 100).toInt()}% well", 14f, Look.p(context).muted)
+                    addView(Track(context, hue, st.fit.toFloat()), lp(-1, dp(20), top = dp(4)))
+                }
+                for ((head, body) in st.lines) {
+                    label(head, 14.5f, face = Look.semibold(context)).setPadding(0, dp(14), 0, dp(2))
+                    label(body, 13.5f, Look.p(context).muted).setTextIsSelectable(true)
+                }
+            }
             onRefreshed()
         }
     }
@@ -79,30 +99,20 @@ abstract class SeedActivity : ComponentActivity() {
     /** Called on the main thread after the shared status refreshes. */
     open fun onRefreshed() {}
 
-    private fun statusText(): String {
-        val b = brain
-        if (!SeedRuntime.isStarted(this)) return "Not started yet. Tap Start."
-        val sb = StringBuilder()
-        sb.append("Growing. Version ${b.genome.version()}, doing its job ")
-            .append(String.format("%.0f%%", 100 * (try { b.fitness() } catch (e: Exception) { 0.5 })))
-            .append(" well. Last checked ").append(Text.ago(b.store.getLong("lastTick"))).append(".")
+    private fun growthLines(b: SeedBrain): List<Pair<String, String>> {
+        val out = ArrayList<Pair<String, String>>()
         val summary = try { b.summary() } catch (e: Exception) { "" }
-        if (summary.isNotBlank()) sb.append("\n\n").append(summary)
-        val skills = b.skills.list()
-        if (skills.isNotEmpty()) {
-            sb.append("\n\nSkills")
-            for (s in skills) {
-                sb.append("\n • ").append(s.id)
-                if (!s.builtin) sb.append("  (grown)")
-                if (s.uses > 0) sb.append("  — used ${s.uses}×, helped ${s.useful}×")
-            }
-        }
-        return sb.toString()
+        if (summary.isNotBlank()) out.add("Now" to "$summary\nVersion ${b.genome.version()}, last checked ${Text.ago(b.store.getLong("lastTick"))}.")
+        val book = try { Playbook.lines(b) } catch (e: Exception) { emptyList() }
+        if (book.isNotEmpty()) out.add("Playbook" to book.joinToString("\n") { "•  $it" })
+        val skills = b.skills.list().filter { it.type != "playbook" }
+        if (skills.isNotEmpty()) out.add("Skills" to skills.joinToString("\n") { s ->
+            "•  " + s.id + (if (!s.builtin) ", grown" else "") + (if (s.uses > 0) ", used ${s.uses} times, helped ${s.useful}" else "")
+        })
+        val journal = b.store.journalList(30)
+        out.add("Journal" to if (journal.isEmpty()) "Nothing yet. What this part does and changes is written here."
+            else journal.joinToString("\n") { (ts, t) -> "${Text.stamp(ts)}  $t" })
+        return out
     }
 
-    private fun journalText(): String {
-        val entries = brain.store.journalList(30)
-        if (entries.isEmpty()) return "(empty)"
-        return entries.joinToString("\n") { (ts, t) -> "${Text.stamp(ts)}  $t" }
-    }
 }
