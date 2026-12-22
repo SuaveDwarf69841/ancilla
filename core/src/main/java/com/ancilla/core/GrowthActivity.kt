@@ -2,6 +2,7 @@ package com.ancilla.core
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
 import android.os.Bundle
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -39,6 +40,7 @@ class GrowthActivity : ComponentActivity() {
     private lateinit var checks: LinearLayout
     private lateinit var journals: LinearLayout
     private var text = ""
+    private var week: WeekBrief.Week? = null
     private var progress: TextView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -56,10 +58,7 @@ class GrowthActivity : ComponentActivity() {
         journals = col.box()
         col.btnRow(
             Triple("Read every journal", Btn.TONAL) { showJournals() },
-            Triple("Copy report", Btn.TONAL) {
-                getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Leaf growth report", text))
-                toast("Copied. It stays on your phone unless you paste it somewhere.")
-            },
+            Triple("Copy all details", Btn.TONAL) { copy(text, "Copied. This one can quote topics from your notes.") },
         )
         col.btn("Reset all growth", Btn.DANGER) {
             confirm("Reset all growth?", "Every part goes back to its original settings, skills and playbook. Your memories and data are kept.", "Reset", danger = true) {
@@ -72,7 +71,10 @@ class GrowthActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        lifecycleScope.launch { text = withContext(Dispatchers.IO) { GrowthReport.build(core.ctx, core) }; draw() }
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) { week = WeekBrief.read(core.ctx, core); text = GrowthReport.build(core.ctx, core) }
+            draw()
+        }
     }
 
     /** Setting names are written like "windDownMin" in the report; here they read as words. */
@@ -83,14 +85,15 @@ class GrowthActivity : ComponentActivity() {
         val pal = Look.p(this)
         report.removeAllViews()
         if (text.isBlank()) return
-        if (!Regex("\\([1-9]\\d*\\):").containsMatchIn(text)) nothingYet()
+        week?.let { if (it.quiet) nothingYet() else brief(WeekBrief.text(it)) }
+        if (Regex("\\([1-9]\\d*\\):").containsMatchIn(text)) report.section("In detail")
         for (block in text.trim().split(Regex("\n\\s*\n")).drop(1)) {
+            if (block.startsWith("Your feedback") || block.startsWith("Turned down")) continue // already in the short version
             val lines = block.lines().filter { it.isNotBlank() && !it.trim().startsWith("Self-check") && !it.contains(" 0% of searches") } // shown in its own card below
             if (lines.isEmpty()) continue
             val headed = lines.first().trim().endsWith(":")
             // Zeros say nothing on their own, so only what really happened gets a card.
-            if (lines.first().contains("(0)") || lines.all { it.trim().endsWith("council: 0") }) continue
-            if (headed && lines.drop(1).all { it.trim().endsWith("no votes") }) continue
+            if (lines.first().contains("(0)")) continue
             report.card(top = 10) {
                 if (headed) label(lines.first().trim().removeSuffix(":"), 17f, face = Look.semibold(context)).setPadding(0, 0, 0, dp(4))
                 for (l in if (headed) lines.drop(1) else lines) {
@@ -99,6 +102,32 @@ class GrowthActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** The week in short. What the card shows is exactly what gets copied or shared. */
+    private fun brief(s: String) {
+        val pal = Look.p(this)
+        report.section("This week in short")
+        report.card(top = 0) {
+            for ((i, l) in s.lines().withIndex()) when {
+                l.isBlank() -> {}
+                i == 0 -> label(l, 17f, face = Look.semibold(context)).setPadding(0, 0, 0, dp(4))
+                l.endsWith(":") -> label(l.removeSuffix(":"), 14.5f, face = Look.semibold(context)).setPadding(0, dp(10), 0, 0)
+                else -> label(l, 14.5f, pal.muted).setPadding(0, dp(4), 0, dp(2))
+            }
+            btnRow(
+                Triple("Copy", Btn.TONAL) { copy(s, "Copied. It stays on your phone unless you paste it somewhere.") },
+                Triple("Share", Btn.PRIMARY) {
+                    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, s), "Share Leaf's week"))
+                },
+            )
+            label("Only the words above are copied or shared. Topics and wording from your notes are left out.", 13.5f, pal.muted).setPadding(0, dp(10), 0, 0)
+        }
+    }
+
+    private fun copy(s: String, said: String) {
+        getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Leaf's week", s))
+        toast(said)
     }
 
     /** The same sample questions after every update, so you can see whether Leaf got better or worse. */
