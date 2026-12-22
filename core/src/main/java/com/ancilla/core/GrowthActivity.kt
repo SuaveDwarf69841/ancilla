@@ -85,7 +85,7 @@ class GrowthActivity : ComponentActivity() {
         if (text.isBlank()) return
         if (!Regex("\\([1-9]\\d*\\):").containsMatchIn(text)) nothingYet()
         for (block in text.trim().split(Regex("\n\\s*\n")).drop(1)) {
-            val lines = block.lines().filter { it.isNotBlank() && !it.trim().startsWith("Self-check") } // shown in its own card below
+            val lines = block.lines().filter { it.isNotBlank() && !it.trim().startsWith("Self-check") && !it.contains(" 0% of searches") } // shown in its own card below
             if (lines.isEmpty()) continue
             val headed = lines.first().trim().endsWith(":")
             // Zeros say nothing on their own, so only what really happened gets a card.
