@@ -13,6 +13,7 @@ import com.ancilla.seed.SeedRuntime
 import com.ancilla.seed.Seeds
 import com.ancilla.seed.SkillDef
 import com.ancilla.seed.Text
+import com.ancilla.seed.Topics
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.ln
@@ -269,6 +270,7 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
             frontier = next.entries.sortedByDescending { it.value }.take(40).associate { it.key to it.value }
         }
 
+        for (id in setAside(r)) act.remove(id)
         val top = act.entries.sortedByDescending { it.value }.take(k.coerceIn(1, 30))
         val hits = top.mapNotNull { (id, score) -> load(r, id, score) }
         if (!dryRun) {
@@ -276,6 +278,25 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
             recordQuery(hits.isNotEmpty())
         }
         return hits
+    }
+
+    private fun setAside(r: SQLiteDatabase): List<Long> = ids(r, "SELECT id FROM nodes WHERE kind = '$SET_ASIDE'")
+
+    /**
+     * Library passages copied in for a topic too general to watch ("set", "data") crowd out real
+     * memories. They stay stored, and the library still has them, but recall skips them.
+     */
+    private fun setAsideGeneralTopics(w: SQLiteDatabase) {
+        val found = w.rawQuery("SELECT id, text FROM nodes WHERE kind = 'knowledge' AND text LIKE 'From your library on ''%'", arrayOf<String>()).use { c ->
+            val out = ArrayList<Long>()
+            while (c.moveToNext()) {
+                val topic = c.getString(1).substringAfter('\'').substringBefore('\'')
+                if (Text.generic(topic)) out.add(c.getLong(0))
+            }
+            out
+        }
+        for (id in found) w.execSQL("UPDATE nodes SET kind = '$SET_ASIDE' WHERE id = ?", arrayOf<Any>(id))
+        if (found.isNotEmpty()) journal("Set aside ${found.size} library passages saved under everyday words, so your own memories come up first.")
     }
 
     private fun neighbors(r: SQLiteDatabase, node: Long): List<Pair<Long, Double>> =
@@ -355,7 +376,7 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
     }
 
     fun recent(n: Int): List<Hit> = db.readableDatabase.rawQuery(
-        "SELECT id, kind, text, created, tier FROM nodes ORDER BY id DESC LIMIT ?", arrayOf(n.toString())
+        "SELECT id, kind, text, created, tier FROM nodes WHERE kind != '$SET_ASIDE' ORDER BY id DESC LIMIT ?", arrayOf(n.toString())
     ).use { c ->
         val out = ArrayList<Hit>()
         while (c.moveToNext()) out.add(Hit(c.getLong(0), c.getString(1), c.getString(2), c.getLong(3), 0.0, c.getInt(4)))
@@ -420,6 +441,7 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
         } finally {
             w.endTransaction()
         }
+        setAsideGeneralTopics(w)
         if (compressed > 0) journal("Compressed $compressed unused memories (originals kept in the archive).")
     }
 
@@ -461,7 +483,7 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
         if (genome.values().values.any { it.isNaN() }) return false
         if (g("coldDays") <= g("warmDays")) return false
         val probe = db.readableDatabase.rawQuery(
-            "SELECT text FROM nodes WHERE tier = 0 ORDER BY id DESC LIMIT 1", arrayOf<String>()
+            "SELECT text FROM nodes WHERE tier = 0 AND kind != '$SET_ASIDE' ORDER BY id DESC LIMIT 1", arrayOf<String>()
         ).use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: return true
         if (Text.terms(probe).isEmpty()) return true
         return query(probe, 5, dryRun = true).isNotEmpty()
@@ -471,6 +493,7 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
         if (type != "guard") return "Memory only grows 'guard' skills"
         val word = spec.optString("word")
         if (Text.terms(word) != listOf(word) || word.length > 30) return "guard word must be one meaningful lowercase word"
+        if (Text.generic(word)) return "'$word' is too general to guard"
         return null
     }
 
@@ -491,7 +514,7 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
             "review" -> {
                 val since = System.currentTimeMillis() - 7L * 86_400_000L
                 db.readableDatabase.rawQuery(
-                    "SELECT text FROM nodes WHERE created >= ? ORDER BY importance DESC, created DESC LIMIT 2", arrayOf(since.toString())
+                    "SELECT text FROM nodes WHERE created >= ? AND kind NOT IN ('knowledge', 'review', '$SET_ASIDE') ORDER BY importance DESC, created DESC LIMIT 2", arrayOf(since.toString())
                 ).use { c -> while (c.moveToNext()) out.add("Kept this week: " + com.ancilla.seed.Text.clip(c.getString(0), 160)) }
             }
         }
@@ -544,21 +567,25 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
         }
 
         // Capability growth for a sibling: topics you keep coming back to → Knowledge watches them.
-        val since = System.currentTimeMillis() - 7 * DAY
-        val frequent = ArrayList<Pair<String, Int>>()
-        db.readableDatabase.rawQuery(
-            "SELECT t.term, COUNT(DISTINCT t.node) AS c FROM terms t JOIN nodes n ON n.id = t.node " +
-                "WHERE n.created > ? AND n.kind IN ('note', 'chat', 'mood') " +
-                "GROUP BY t.term HAVING c >= 5 ORDER BY c DESC LIMIT 12",
-            arrayOf(since.toString())
-        ).use { c -> while (c.moveToNext()) frequent.add(c.getString(0) to c.getInt(1)) }
-        for ((term, c) in frequent.filter { Text.watchable(it.first) }.take(3)) {
+        val zone = java.time.ZoneId.systemDefault()
+        val said = db.readableDatabase.rawQuery(
+            "SELECT created, kind, text FROM nodes WHERE created > ? AND kind IN ('note', 'chat', 'journal') ORDER BY id DESC LIMIT 1000",
+            arrayOf((System.currentTimeMillis() - 14 * DAY).toString())
+        ).use { c ->
+            val rows = ArrayList<Pair<String, String>>()
+            while (c.moveToNext()) {
+                val day = java.time.Instant.ofEpochMilli(c.getLong(0)).atZone(zone).toLocalDate().toString()
+                rows.add(day to Topics.theirWords(c.getString(1), c.getString(2)))
+            }
+            rows
+        }
+        for (t in Topics.pick(said).take(2)) {
             proposeOnce(
-                "watch:$term",
+                "watch:${t.word}",
                 Proposals.skill(
                     Seeds.KNOWLEDGE,
-                    SkillDef("watch:$term", "watch", JSONObject().put("topic", term)),
-                    "'$term' came up in $c of your memories this week."
+                    SkillDef("watch:${t.word}", "watch", JSONObject().put("topic", t.word)),
+                    "You brought up '${t.word}' on ${t.days} different days in the last two weeks."
                 ),
                 out
             )
@@ -568,6 +595,8 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
 
     companion object {
         const val DAY = 86_400_000L
+        /** Kept, but left out of recall. */
+        private const val SET_ASIDE = "set-aside"
         private val RECENT = Regex("(?i)\\b(when did i last|last time i|most recent(ly)?|latest|how long since|how long ago)\\b")
 
         /** Locked: memories containing these words are never compressed. */

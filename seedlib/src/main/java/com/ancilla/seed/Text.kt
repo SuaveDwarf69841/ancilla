@@ -65,12 +65,26 @@ object Text {
         "core", "body", "mind", "knowledge", "people", "person", "place", "home", "minutes", "hours", "hour",
         "little", "great", "better", "best", "right", "sure", "keep", "trying", "try", "able", "every",
         "again", "around", "nothing", "everything", "anything", "someone", "pretty", "quite", "bit", "lot",
+        "please", "thanks", "thank", "hello", "actually", "probably", "definitely", "maybe", "finish", "finished",
+        "question", "skill", "skills", "journal", "playbook", "version", "error", "button", "screen", "setting",
+        "settings", "notification", "file", "files", "message", "talk", "look", "show", "give", "made", "using",
+        "used", "went", "left", "came", "took", "call", "called", "found", "find", "change", "different", "same",
+        "small", "whole", "half", "end", "during", "before", "later", "soon", "always", "never", "often", "enough",
+        "another", "each", "both", "since", "until", "without", "making", "getting", "having", "couple", "kind",
+        "stuff", "idea", "point", "problem", "answer", "might", "must", "life", "year", "years", "days", "times",
+        "learn", "session", "sessions", "progress", "important", "remember", "forget", "happy", "tired", "busy", "able",
     )
+
+    /** An everyday or app word, in any of its forms ("work", "working"). */
+    fun generic(term: String): Boolean {
+        val t = term.lowercase(Locale.ROOT)
+        return t in STOP || t in GENERIC || stem(t) in GENERIC || singular(t) in GENERIC
+    }
 
     /** True when a word is specific enough to be a topic Knowledge keeps an eye on. */
     fun watchable(term: String): Boolean {
         val t = term.lowercase(Locale.ROOT)
-        return t.length >= 4 && t !in STOP && t !in GENERIC && !t.any(Char::isDigit)
+        return t.length >= 4 && !generic(t) && !t.any(Char::isDigit)
     }
 
     /**
@@ -86,6 +100,13 @@ object Text {
             }
         }
         return t
+    }
+
+    /** "agates" and "agate" are one thing; "glass" stays as it is. */
+    fun singular(w: String): String = when {
+        w.length > 4 && w.endsWith("ies") -> w.dropLast(3) + "y"
+        w.length > 4 && w.endsWith("s") && !w.endsWith("ss") && !w.endsWith("us") && !w.endsWith("is") -> w.dropLast(1)
+        else -> w
     }
 
     /** Meaningful lowercase words from a piece of text. */

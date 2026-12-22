@@ -37,12 +37,12 @@ class GrowthRulesTest {
     }
 
     @Test fun tidyKeepsFirstOfEachAndDropsJunk() {
-        val out = Playbook.tidy(listOf(
+        val out = Lessons.sweep(Seeds.CORE, listOf(
             "Lead with the answer, then one line of reasoning.",
             "15. When they seem stuck, offer one small next step instead of a plan.",
             "When they seem stuck, offer one small next step instead of a plan.",
             "When a memory is created, assign a unique ID to it.",
-        ))
+        ), listOf("Lead with the answer, then one line of reasoning."))
         assertEquals(listOf("Lead with the answer, then one line of reasoning.",
             "When they seem stuck, offer one small next step instead of a plan."), out)
         assertEquals(null, Playbook.check(out))

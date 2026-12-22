@@ -228,6 +228,17 @@ object Feedback {
         return window(ctx, part, now - days * 86_400_000L, now).let { (n, share) -> if (n >= 3) share else null }
     }
 
+    /** What was helpful or not lately, newest first: (good, kind, what it was about). */
+    fun recent(ctx: Context, part: String, n: Int, days: Int = 14): List<Triple<Boolean, String, String>> =
+        LeafDb.get(ctx).readableDatabase.rawQuery(
+            "SELECT good, kind, ref FROM feedback WHERE part = ? AND ts > ? AND $VERDICTS ORDER BY ts DESC LIMIT ?",
+            arrayOf(part, (System.currentTimeMillis() - days * 86_400_000L).toString(), n.toString())
+        ).use { c ->
+            val out = ArrayList<Triple<Boolean, String, String>>()
+            while (c.moveToNext()) out.add(Triple(c.getInt(0) == 1, c.getString(1), c.getString(2) ?: ""))
+            out
+        }
+
     /** How many verdicts a part got between two times, and the share that were good. */
     fun window(ctx: Context, part: String, from: Long, to: Long): Pair<Int, Double> =
         LeafDb.get(ctx).readableDatabase.rawQuery(

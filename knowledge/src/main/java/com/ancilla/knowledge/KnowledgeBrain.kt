@@ -69,6 +69,21 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
         return null
     }
 
+    /** Watching a topic means passing on library passages about it, so there must be some, and not everywhere. */
+    override fun worthGrowing(type: String, spec: JSONObject): String? {
+        if (type != "watch") return null
+        val topic = spec.optString("topic")
+        val n = db.readableDatabase.rawQuery("SELECT COUNT(*) FROM chunks WHERE chunks MATCH ?", arrayOf(topic)).use { c ->
+            if (c.moveToFirst()) c.getLong(0) else 0L
+        }
+        val all = chunkCount()
+        return when {
+            n == 0L -> "nothing in the library about '$topic' yet"
+            all >= 20 && n * 5 > all * 2 -> "'$topic' is all through the library, so it isn't a topic"
+            else -> null
+        }
+    }
+
     // ------------------------------------------------------------------ messages
 
     override suspend fun handle(msg: SeedMessage): JSONObject? {
