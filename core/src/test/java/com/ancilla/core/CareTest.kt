@@ -51,10 +51,30 @@ class CareTest {
     @Test fun aHeavyMomentCarriesTheHelpline() {
         val low = "I feel really low and alone tonight"
         assertTrue("13 11 14" in Care.fixed(low)!!)
-        assertNull(Care.fixed(low, listOf(Care.fixed(low)!!))) // then the model carries on the conversation
         assertNull(Care.fixed("I feel so alone, what should I do?"))
         assertTrue("13 11 14" in Care.wrap(low, "I'm sorry it's heavy tonight."))
         assertEquals("Call 13 11 14.", Care.wrap(low, "Call 13 11 14."))
+    }
+
+    @Test fun aHeavyMomentThatGoesOnIsNotHandedTasks() {
+        val first = Care.fixed("I feel really low and alone tonight")!!
+        val next = "I still feel really low, nobody's around"
+        val second = Care.fixed(next, listOf(first))!!
+        assertNotEquals(first, second)
+        assertTrue("0477 13 11 14" in second && "000" in second)
+        for (s in listOf("there's no one here", "I don't have anyone", "nobody's around, what do I do?", "it's getting worse")) assertEquals(s, second, Care.fixed(s, listOf(first)))
+        // From the third time the model talks, told to leave tasks out of it.
+        assertNull(Care.fixed(next, listOf(first, second)))
+        assertTrue("13 11 14" in Care.steer(next, listOf(first, second))!!)
+        assertTrue(Care.heavy(next, listOf(first, second)))
+    }
+
+    @Test fun theSameWordsOnAnOrdinaryDayMeanNothing() {
+        for (s in listOf("nobody's home so I can use the grinder", "my elbow isn't getting any better", "there's no one here at the markets", "that didn't help, the solder still balls up", "set a timer for 5 minutes")) {
+            assertNull(s, Care.fixed(s)); assertNull(s, Care.steer(s)); assertEquals(s, false, Care.heavy(s))
+        }
+        assertNotNull(Care.steer("today was awful"))
+        assertNull(Care.steer("was today an awful day for sleep?"))
     }
 
     @Test fun doesNotReciteTheSameWordsTwice() {
