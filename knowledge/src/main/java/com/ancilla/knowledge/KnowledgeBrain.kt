@@ -133,7 +133,7 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
         if (msg.type != Msg.QUERY) return null
         val k = msg.payload.optInt("k", 3)
         val hits = if (k > 0) search(msg.payload.optString("text"), k) else emptyList()
-        if (k > 0) {
+        if (k > 0 && !msg.payload.optBoolean("look")) {
             store.ema("hitRate", if (hits.isEmpty()) 0.0 else 1.0)
             store.putNum("queries", store.getLong("queries") + 1)
         }

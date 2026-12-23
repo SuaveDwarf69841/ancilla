@@ -43,7 +43,7 @@ class ListsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val col = page("Lists", "You can also just tell Leaf, like \"add flux to the workshop list\".")
-        list = savedInstanceState?.getString("list") ?: Lists.names(store).let { all ->
+        list = savedInstanceState?.getString("list") ?: intent.getStringExtra(SettingsActivity.SECTION) ?: Lists.names(store).let { all ->
             all.firstOrNull { n -> Lists.entries(store, n).any { !it.ticked } } ?: all.firstOrNull() ?: Lists.DEFAULT
         }
         names = col.box()

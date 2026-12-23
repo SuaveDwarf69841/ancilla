@@ -160,7 +160,7 @@ class MainActivity : SeedActivity() {
             val total = week.sumOf { it.second }
             sheet("Focus", "The last seven days") {
                 label(hm(total), 26f, face = Look.light(context)).apply { letterSpacing = -0.02f; setPadding(0, dp(4), 0, 0) }
-                label(if (total == 0) "Nothing yet this week. One short block is a fine start." else if (before > 0) "The seven days before had ${hm(before)}." else "Only blocks you finish or end yourself count.", 14.5f, Look.p(context).muted)
+                label(if (total == 0) "Nothing yet this week. One short block is a fine start." else if (before > 0) "The seven days before had ${hm(before)}." else "Only blocks you finish count.", 14.5f, Look.p(context).muted)
                 if (total > 0) addView(Bars(context, hue, week.map { it.second.takeIf { m -> m > 0 }?.toDouble() }, week.map { it.first.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()) }) { hm(it.toInt()) }, lp(-1, dp(180), top = dp(14)))
             }
         }
