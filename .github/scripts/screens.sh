@@ -22,7 +22,7 @@ adb shell am start -W -n $PKG/com.ancilla.core.MainActivity >/dev/null; sleep 6;
 FT=light; [ "${MODES:-no}" = yes ] && FT=dark
 adb shell cmd uimode night "${MODES:-no}" >/dev/null 2>&1
 adb shell am start -W -n $PKG/.DemoActivity --ez fresh true >/dev/null; sleep 8
-grep -E "^(today|talk|life|leaf|body|training|mind|learn|learned|library|memory|goals|people|skills|growth|seen|lists)\|" .github/scripts/screens.txt | while IFS='|' read -r NAME CLS EXTRA _; do
+grep -E "^(today|talk|life|leaf|body|training|mind|learn|learned|library|memory|goals|people|skills|growth|seen|lists|journal)\|" .github/scripts/screens.txt | while IFS='|' read -r NAME CLS EXTRA _; do
   adb shell am force-stop $PKG </dev/null
   adb shell "am start -W -n $PKG/$CLS $EXTRA" </dev/null >/dev/null; sleep 4
   shot "$FT-new-$NAME"
@@ -47,7 +47,7 @@ python3 .github/scripts/audit.py | tee "$OUT/audit.txt"
 python3 .github/scripts/tap_through.py "$OUT" "$T" | tee "$OUT/taps.txt"
 # The same key screens for someone who uses large text.
 adb shell settings put system font_scale 1.3
-grep -E "^(today|talk|life|body|mind|learn|lesson|practise|learned|goals|people|decide|rhythm|actions|widget|training|log-sets|growth|backup|lists|find|steps)\|" .github/scripts/screens.txt | while IFS='|' read -r NAME CLS EXTRA _; do
+grep -E "^(today|talk|life|body|mind|learn|lesson|practise|learned|goals|people|decide|rhythm|actions|widget|training|log-sets|growth|backup|lists|find|steps|journal)\|" .github/scripts/screens.txt | while IFS='|' read -r NAME CLS EXTRA _; do
   adb shell am force-stop $PKG </dev/null
   adb shell "am start -W -n $PKG/$CLS $EXTRA" </dev/null >/dev/null; sleep 4
   shot "$T-big-$NAME"

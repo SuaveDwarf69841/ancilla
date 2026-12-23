@@ -76,6 +76,7 @@ class LifeTab(private val a: MainActivity) : Tab {
             navRow(S.drawable.i_note, "Lists", if (open.isEmpty()) "Shopping, workshop or anything else" else open.joinToString(", ").replaceFirstChar { it.uppercase() }) { a.open(ListsActivity::class.java) }
             navRow(S.drawable.i_people, "People", if (people.isEmpty()) "Keep in touch with the ones who matter" else people.joinToString(", ") { it.name }) { a.open(GuideActivity::class.java, "people") }
             navRow(S.drawable.i_decide, "Think a decision through", "Options and trade-offs, then it's your call") { a.open(GuideActivity::class.java, "decide") }
+            navRow(S.drawable.i_journal, "Journal", "Write, and read back through your days") { a.openPart("com.ancilla.memory.JournalActivity") }
             navRow(S.drawable.i_memory, "Memory", if (memories == 0) "Your web of linked notes" else "$memories memories, ${w.optInt("edges")} links", Look.part(a, Seeds.MEMORY)) { a.openPart("com.ancilla.memory.MainActivity") }
             navRow(S.drawable.i_library, "Library", if (k.optInt("docs") == 0) "Guides and articles, offline" else "${k.optInt("docs")} documents, offline", Look.part(a, Seeds.KNOWLEDGE)) { a.openPart("com.ancilla.knowledge.MainActivity") }
         }

@@ -224,11 +224,16 @@ class DemoActivity : Activity() {
         )) m.remember("note", t, if (t.startsWith("Remember")) 0.9 else 0.5, "You")
         for ((kind, t) in listOf("insight" to "Sleep runs shorter on days with coffee after lunch", "body" to "Slept 7.2 hours, resting heart rate 52",
             "find" to "Banded jasper confirmed at the creek bend", "knowledge" to "Jasper is a fine-grained quartz, hardness 6.5 to 7")) m.remember(kind, t, 0.5, "Leaf")
+        for ((ago, t) in listOf(3L to "What did you learn today, even something small?\nThat a dull blade wanders. Changed it and the next slab came off flat.",
+            8L to "Journal\nQuiet day. Walked down to the river before breakfast and watched the pelicans."))
+            m.remember("journal", t, 0.6, "You", System.currentTimeMillis() - ago * DAY)
+        m.remember("journal", "Who made your day better, and did they know?\nRiley, who drove across town with a spare belt.", 0.6, "You",
+            LocalDate.now().minusMonths(1).atTime(20, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())
         m.query("jasper polishing", 5); m.query("sleep and coffee", 5)
 
         // Searches against the real database: by day, newest first, other word forms, a long memory's last words, nothing to find.
         val db: MemoryDb = field(m, "db")
-        val long = m.remember("journal", (1..60).joinToString(" ") { "filler" + ('a' + it / 26) + ('a' + it % 26) } + " tourmaline", 0.2, "You")
+        val long = m.remember("note", (1..60).joinToString(" ") { "filler" + ('a' + it / 26) + ('a' + it % 26) } + " tourmaline", 0.2, "You")
         val old = m.remember("find", "Found a nugget while detecting near Coolgardie", 0.4, "You")
         db.writableDatabase.execSQL("UPDATE nodes SET created = created - ${DAY} WHERE id = $old")
         fun check(q: String, want: Long?) = m.query(q, 5, dryRun = true).map { it.id }.let { got ->
