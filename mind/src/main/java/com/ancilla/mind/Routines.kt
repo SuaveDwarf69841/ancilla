@@ -119,7 +119,7 @@ object Routines {
         return (0 until a.length()).map { a.getJSONObject(it) }.filter { h ->
             val ds = days(h)
             today !in ds && ds.count { !it.isBefore(today.minusDays(6)) } < h.optInt("perWeek", 7)
-        }.map { it.optString("name") }
+        }.map { it.optString("name") }.filter { it.isNotBlank() }
     }
 
     /** Evening: habits still open today, only where this week's target isn't met yet. */
@@ -132,7 +132,8 @@ object Routines {
     fun morningLine(open: List<String>): String? = when {
         open.isEmpty() -> null
         open.size == 1 -> "Habit for today: ${open[0]}."
-        else -> open.take(4).let { "Habits for today: " + it.dropLast(1).joinToString(", ") + " and " + it.last() + (if (open.size > 4) ", and ${open.size - 4} more." else ".") }
+        open.size <= 4 -> "Habits for today: " + open.dropLast(1).joinToString(", ") + " and " + open.last() + "."
+        else -> "Habits for today: " + open.take(4).joinToString(", ") + " and ${open.size - 4} more."
     }
 
     fun morningLine(m: MindBrain): String? = morningLine(openToday(m))
