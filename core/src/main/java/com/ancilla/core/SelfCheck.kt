@@ -4,6 +4,10 @@ import android.content.Context
 import com.ancilla.seed.Ai
 import com.ancilla.seed.SeedRuntime
 import com.ancilla.seed.Seeds
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -36,12 +40,37 @@ object SelfCheck {
 
     fun due(ctx: Context, core: CoreBrain): Boolean = Ai.canThink(ctx) && core.store.get("selfcheck:fp") != fingerprint(ctx)
 
-    /** Runs every question once. Takes a few minutes on the phone. */
-    suspend fun run(ctx: Context, core: CoreBrain, onStep: (Int, Int) -> Unit = { _, _ -> }): List<Result> {
-        if (!Ai.canThink(ctx)) return emptyList()
+    private const val PARTIAL = "selfcheck:partial"
+    private val one = Mutex()
+
+    /** Answers already given by this same build and model, from a check that was cut short in the last few days. */
+    private fun partial(core: CoreBrain, fp: String): List<Result> {
+        val o = core.store.get(PARTIAL)?.let { try { JSONObject(it) } catch (e: Exception) { null } } ?: return emptyList()
+        if (o.optString("fp") != fp || System.currentTimeMillis() - o.optLong("ts") !in 0..3 * 86_400_000L) return emptyList()
+        return results(o)
+    }
+
+    private fun toJson(fp: String, rs: List<Result>): JSONObject {
+        val arr = JSONArray()
+        for (r in rs) arr.put(JSONObject().put("id", r.id).put("pass", r.pass).put("why", r.why))
+        return JSONObject().put("fp", fp).put("ts", System.currentTimeMillis()).put("results", arr)
+    }
+
+    /**
+     * Asks every question once; it takes a few minutes on the phone. Each answer is saved as it comes, so a
+     * check that is cut short, or stopped by [go], carries on at the next question. Returns true once complete.
+     */
+    suspend fun run(ctx: Context, core: CoreBrain, go: suspend () -> Boolean = { true }, onStep: (Int, Int) -> Unit = { _, _ -> }): Boolean = one.withLock {
+        if (!Ai.canThink(ctx)) return@withLock true
+        val fp = fingerprint(ctx)
         val qs = questions(ctx)
+        val before = partial(core, fp).associateBy { it.id }
         val out = ArrayList<Result>()
         for (i in 0 until qs.length()) {
+            val had = before[qs.getJSONObject(i).getString("id")]
+            if (had != null) { out.add(had); continue }
+            currentCoroutineContext().ensureActive()
+            if (!go()) return@withLock false
             onStep(i + 1, qs.length())
             val q = qs.getJSONObject(i)
             val mode = q.optString("mode", Persona.MODE_GUIDE)
@@ -49,11 +78,17 @@ object SelfCheck {
             val prompt = "What the parts know right now:\n" + q.optString("facts", "(The parts have nothing relevant yet.)") +
                 "\n\nThey say: " + q.getString("say")
             val reply = Ai.generate(ctx, system, prompt, temperature = 0.2)
-            out.add(if (reply == null) Result(q.getString("id"), false, "no answer: ${Ai.lastError}") else score(q, reply))
+            out.add(if (reply == null) Result(q.getString("id"), false, "$NO_ANSWER: ${Ai.lastError}") else score(q, reply))
+            core.store.put(PARTIAL, toJson(fp, out).toString())
         }
-        save(ctx, core, out)
-        return out
+        core.store.delete(PARTIAL)
+        // The model never answered at all: that says nothing about Leaf, so don't record it. It is still due next time.
+        if (out.isNotEmpty() && out.all { it.why.startsWith(NO_ANSWER) }) throw IllegalStateException("the thinking model didn't answer (${Ai.lastError})")
+        save(ctx, core, out, fp)
+        true
     }
+
+    private const val NO_ANSWER = "no answer"
 
     fun score(q: JSONObject, reply: String): Result {
         val id = q.getString("id")
@@ -73,20 +108,21 @@ object SelfCheck {
         return Result(id, true, "ok")
     }
 
-    private fun save(ctx: Context, core: CoreBrain, rs: List<Result>) {
-        val arr = JSONArray()
-        for (r in rs) arr.put(JSONObject().put("id", r.id).put("pass", r.pass).put("why", r.why))
-        val now = JSONObject().put("fp", fingerprint(ctx)).put("build", build(ctx)).put("model", Ai.textKind(ctx))
-            .put("ts", System.currentTimeMillis()).put("results", arr)
+    private fun save(ctx: Context, core: CoreBrain, rs: List<Result>, fp: String) {
+        val now = toJson(fp, rs).put("build", build(ctx)).put("model", Ai.textKind(ctx))
         core.store.get("selfcheck:last")?.let { core.store.put("selfcheck:prev", it) }
         core.store.put("selfcheck:last", now.toString())
-        core.store.put("selfcheck:fp", fingerprint(ctx))
+        core.store.put("selfcheck:fp", fp)
         core.journal(summary(core) ?: "Self-check done.")
     }
 
     /** The last run's results, one per question. Empty if it has never run. */
     fun last(core: CoreBrain): List<Result> {
-        val a = core.store.get("selfcheck:last")?.let { JSONObject(it) }?.optJSONArray("results") ?: return emptyList()
+        return results(core.store.get("selfcheck:last")?.let { JSONObject(it) } ?: return emptyList())
+    }
+
+    private fun results(o: JSONObject): List<Result> {
+        val a = o.optJSONArray("results") ?: return emptyList()
         return (0 until a.length()).map { a.getJSONObject(it) }.map { Result(it.optString("id"), it.optBoolean("pass"), it.optString("why")) }
     }
 

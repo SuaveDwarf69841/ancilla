@@ -4,5 +4,6 @@
     <application>
         <activity android:name=".DemoActivity" android:exported="true" />
         <activity android:name=".WidgetPreviewActivity" android:exported="true" />
+        <receiver android:name=".BackgroundCheckReceiver" android:exported="true" />
     </application>
 </manifest>
