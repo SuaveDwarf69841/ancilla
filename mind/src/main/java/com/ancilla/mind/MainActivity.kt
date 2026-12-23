@@ -250,7 +250,7 @@ class MainActivity : SeedActivity() {
         scrolling.section("When scrolling runs long")
         scrolling.card(top = 0) {
             val on = Breaks.on(mind)
-            toggle("Interrupt long scrolling", "A quiet word, and less often if you ignore it.", on) { Breaks.setOn(mind, it); scrolling.post { drawScrolling() } }
+            toggle("Interrupt long scrolling", "A quiet word. Rarer if you ignore it.", on) { Breaks.setOn(mind, it); scrolling.post { drawScrolling() } }
             if (!on) return@card
             if (!Senses.hasUsageAccess(a)) label("This works once you allow screen time above.", 13.5f, pal.muted)
             toggle("Offer something better", "A few quiz cards, an open habit, a bit of training, or a project's next step.", Breaks.offering(mind)) { Breaks.setOffering(mind, it) }

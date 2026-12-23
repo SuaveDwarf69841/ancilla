@@ -39,7 +39,7 @@ object Routines {
         val n = name.trim().take(60)
         if (n.isBlank()) return "What's the habit?"
         val a = load(m)
-        if (find(a, n) != null) return "You're already tracking \"$n\"."
+        if ((0 until a.length()).any { a.getJSONObject(it).optString("name").equals(n, ignoreCase = true) }) return "You're already tracking \"$n\"."
         if (a.length() >= 8) return "That's eight habits already. Building fewer at once tends to work better."
         val target = perWeek.coerceIn(1, 7)
         a.put(JSONObject().put("name", n).put("perWeek", target).put("since", LocalDate.now().toString()).put("done", JSONArray()))

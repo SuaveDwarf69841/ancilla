@@ -90,7 +90,7 @@ object Text {
 
     /** Meaningful lowercase words from a piece of text. */
     fun terms(s: String): List<String> =
-        s.lowercase(Locale.ROOT).replace("'", "").split(SPLIT)
+        s.lowercase(Locale.ROOT).replace("'", "").replace("’", "").split(SPLIT)
             .filter { it.length >= 3 && it !in STOP && !it.all(Char::isDigit) }
 
     fun clip(s: String, n: Int): String = if (s.length <= n) s else s.take(n - 1).trimEnd() + "…"

@@ -8,6 +8,7 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.lifecycle.lifecycleScope
+import com.ancilla.seed.Bars
 import com.ancilla.seed.Btn
 import com.ancilla.seed.Bus
 import com.ancilla.seed.Look
@@ -32,11 +33,15 @@ import com.ancilla.seed.navRow
 import com.ancilla.seed.page
 import com.ancilla.seed.say
 import com.ancilla.seed.section
+import com.ancilla.seed.segmented
 import com.ancilla.seed.sheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.time.LocalDate
+import java.time.format.TextStyle
+import java.util.Locale
 import com.ancilla.seed.R as S
 
 /** Learn: review cards one at a time, follow a path, teach something back, move a project along. */
@@ -262,9 +267,17 @@ class LearnActivity : ComponentActivity() {
 
     private fun showProjects() {
         lifecycleScope.launch {
-            val ps = withContext(Dispatchers.IO) { Projects.all(kb) }
+            val today = LocalDate.now()
+            val (ps, bench) = withContext(Dispatchers.IO) { Projects.all(kb) to Workshop.sessions(kb).filter { it.day > today.minusDays(7) } }
             projectBox.removeAllViews()
-            projectBox.card(pad = 8, top = 0) {
+            if (bench.sumOf { it.minutes } > 0) projectBox.card(top = 0) {
+                label("${Workshop.hm(bench.sumOf { it.minutes })} at the bench", 20f, face = Look.medium(context))
+                label("In the last seven days", 13.5f, pal.muted)
+                val days = (6 downTo 0).map { today.minusDays(it.toLong()) }
+                addView(Bars(context, hue, days.map { d -> bench.filter { it.day == d }.sumOf { it.minutes }.takeIf { it > 0 }?.toDouble() },
+                    days.map { it.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()) }) { "${it.toInt()}m" }, lp(-1, dp(120), top = dp(12)))
+            }
+            projectBox.card(pad = 8, top = if (bench.sumOf { it.minutes } > 0) 8 else 0) {
                 for (p in ps) navRow(S.drawable.i_project, p.name, (if (p.status == "active") "" else "Parked. ") + if (p.next.isBlank()) "Tap to set the next step" else "Next: ${p.next}", hue) { openProject(p) }
                 navRow(S.drawable.i_plus, "Start a project", if (ps.isEmpty()) "Something you want to make or finish" else "", hue, arrow = false) {
                     sheet("Start a project") { d ->
@@ -279,7 +292,12 @@ class LearnActivity : ComponentActivity() {
     private fun openProject(p: Projects.Project) {
         sheet(p.name, if (p.next.isBlank()) "" else "Next: ${p.next}") { d ->
             fun save(next: String? = null, status: String? = null, note: String? = null) { d.dismiss(); io({ showProjects() }) { Projects.update(kb, p.id, next, status, note) } }
-            addField("What did you do?", S.drawable.i_check, "Log progress") { save(note = it) }
+            if (p.status == "active") {
+                var mins = 0
+                label("Time at the bench", 14.5f, pal.muted).setPadding(0, dp(4), 0, dp(6))
+                segmented(listOf("0" to "Skip", "15" to "15m", "30" to "30m", "60" to "1h", "120" to "2h"), "0") { mins = it.toInt() }
+                addField("What did you do?", S.drawable.i_check, "Log progress") { did -> d.dismiss(); io({ showProjects() }) { Workshop.log(kb, p.name, mins, did, "") } }
+            } else addField("What did you do?", S.drawable.i_check, "Log progress") { save(note = it) }
             addField("What's the next small step?", S.drawable.i_check, "Set next step") { save(next = it) }
             btn(if (p.status == "active") "Park it for now" else "Pick it back up") { save(status = if (p.status == "active") "parked" else "active") }
             if (p.notes.isNotBlank()) label(p.notes, 14f, pal.muted).setPadding(0, dp(14), 0, 0)

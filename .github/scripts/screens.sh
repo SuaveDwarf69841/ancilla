@@ -40,8 +40,7 @@ for MODE in ${MODES:-no yes}; do
     for i in $(seq 1 "${SWIPES:-0}"); do adb shell input swipe 540 1700 540 400 400 </dev/null; sleep 1.5; shot "$T-$NAME-$i"; done
   done < .github/scripts/screens.txt
 done
-python3 .github/scripts/tap_sets.py || true
-shot "$T-after-save"
+python3 .github/scripts/tap_through.py "$OUT" "$T" | tee "$OUT/taps.txt"
 # The same key screens for someone who uses large text.
 adb shell settings put system font_scale 1.3
 grep -E "^(today|talk|life|body|mind|learn|goals|people|rhythm|actions|widget|training|log-sets)\|" .github/scripts/screens.txt | while IFS='|' read -r NAME CLS EXTRA _; do
@@ -53,4 +52,5 @@ adb shell settings put system font_scale 1.0
 python3 .github/scripts/scroll_break.py "$OUT" "$T" || true
 adb shell am start -W -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:$PKG >/dev/null; sleep 3; shot "${T:-light}-icon"
 adb logcat -d | grep -E "LeafDemo|AndroidRuntime|FATAL|E Seed|W Seed" | tail -80 > "$OUT/log.txt"
+cat "$OUT/taps.txt" >> "$OUT/log.txt"
 exit 0
