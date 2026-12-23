@@ -124,6 +124,34 @@ class Tutor(private val kb: KnowledgeBrain) {
     fun reviewedSince(ts: Long): Int = db.readableDatabase.rawQuery("SELECT COUNT(*) FROM reviews WHERE ts >= ?",
         arrayOf(ts.toString())).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
 
+    /** Days you reviewed cards in the last 60, newest last. */
+    fun reviewDays(): List<LocalDate> {
+        val zone = ZoneId.systemDefault()
+        val since = System.currentTimeMillis() - 60L * 86_400_000L
+        return db.readableDatabase.rawQuery("SELECT ts FROM reviews WHERE ts >= ?", arrayOf(since.toString())).use { c ->
+            val out = java.util.TreeSet<LocalDate>()
+            while (c.moveToNext()) out.add(java.time.Instant.ofEpochMilli(c.getLong(0)).atZone(zone).toLocalDate())
+            out.toList()
+        }
+    }
+
+    companion object {
+        /** Days in a row with reviews, counting today if done, else up to yesterday (still alive until midnight). */
+        fun streak(days: List<LocalDate>, today: LocalDate): Int {
+            val set = days.toSet()
+            var d = if (today in set) today else today.minusDays(1)
+            var n = 0
+            while (d in set) { n++; d = d.minusDays(1) }
+            return n
+        }
+
+        fun streakLine(n: Int, doneToday: Boolean): String? = when {
+            n < 2 -> null
+            doneToday -> "Review streak: $n days in a row."
+            else -> "Review streak: $n days. A couple of cards before bed keeps it going."
+        }
+    }
+
     fun retentionText(): String {
         val since = System.currentTimeMillis() - 30L * 86_400_000L
         val (n, ok) = db.readableDatabase.rawQuery(
