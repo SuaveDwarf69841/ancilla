@@ -12,7 +12,7 @@ KIT = pathlib.Path(__file__).resolve().parent
 PKG = {"nightwise": "com.nightwise.app", "dailylog": "app.dailylog.tracker", "rockgem": "au.rockgem.guide", "workshop": "au.workshop.app"}
 NAME = {"nightwise": "Nightwise", "dailylog": "Daily Log", "rockgem": "Rock & Gem Guide", "workshop": "Workshop"}
 # Where the app's own script keeps what the adapter needs: (the text to find, the same text with a way in).
-HOOK = {"nightwise": ("function refresh(){M=build();", "function refresh(){M=build();window.LeafHook={M:M};"),
+HOOK = {"nightwise": ("function refresh(){M=build();", "function refresh(){M=build();window.LeafHook={M:M,sample:!!S.sample};"),
         "workshop": ("const S={stock:", "const S=window.LeafHook={stock:")}
 CERT = "6f57de191471addd8b7e650f85befa43c673d68bfb764e48982cadbedbb21e59"  # SHA-256 of Leaf's signing certificate
 NOTE = "<!-- Seedling: lets Leaf, your private on-phone guide, read a summary and show its mascot here. -->"

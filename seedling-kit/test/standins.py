@@ -77,7 +77,7 @@ PAGE = "<!doctype html><meta name=viewport content='width=device-width'><body st
 
 # ---- Nightwise: a project in a folder of its own, with a second copy of the page
 nights = "var nights=[0,1,2,3].map(i=>({bed:now-(8+24*i)*36e5,wake:now-(1+24*i)*36e5,lat:15,mood:4}));localStorage.setItem('nightwise.v1',JSON.stringify({nights:nights}));"
-nightwise = PAGE % ("<h1>Nightwise</h1><div id=bedBig>10:15 pm</div>", DAY + nights + "\nlet M=null;function build(){return {debt:2.5,debtN:4}}\nfunction refresh(){M=build();}\nrefresh();")
+nightwise = PAGE % ("<h1>Nightwise</h1><div id=bedBig>10:15 pm</div>", DAY + nights + "\nconst S={sample:false};let M=null;function build(){return {debt:2.5,debtN:4}}\nfunction refresh(){M=build();}\nrefresh();")
 put("nightwise/android/app/src/main/AndroidManifest.xml", manifest("Nightwise"))
 put("nightwise/android/app/src/main/java/com/nightwise/app/MainActivity.java", activity("com.nightwise.app"))
 put("nightwise/android/app/src/main/assets/index.html", nightwise)

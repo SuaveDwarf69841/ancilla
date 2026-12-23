@@ -46,7 +46,7 @@ object Connect {
     data class App(val id: String, val pkg: String, val label: String, val part: String, val offline: Boolean)
 
     val APPS = listOf(
-        App(Mascot.NIGHTWISE, "com.nightwise.app", "Nightwise", Seeds.BODY, offline = true),
+        App(Mascot.NIGHTWISE, "com.nightwise.app", "Nightwise", Seeds.BODY, offline = false),
         App(Mascot.DAILY_LOG, "app.dailylog.tracker", "Daily Log", Seeds.BODY, offline = false),
         App(Mascot.ROCK_GEM, "au.rockgem.guide", "Rock & Gem Guide", Seeds.KNOWLEDGE, offline = false),
         App(Mascot.WORKSHOP, "au.workshop.app", "Workshop", Seeds.CORE, offline = false),

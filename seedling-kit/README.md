@@ -26,4 +26,4 @@ Sample data is never shared as if it were real, and map coordinates, phone numbe
 
 `summary()` returns the figures under those keys, or `null` while the app is still loading. `seedling.js` adds `_at` (when) and `_done` (what became of the last ten actions). An action gets `(details, day)`, where `day` is the day you approved it, and returns a few words about what it did.
 
-Two apps keep their records out of other scripts' reach, so the kit adds `window.LeafHook` to them: Nightwise's plan for tonight and Workshop's records.
+Two apps keep their records out of other scripts' reach, so the kit adds `window.LeafHook` to them: Nightwise's plan for tonight (and whether its nights are samples) and Workshop's records.
