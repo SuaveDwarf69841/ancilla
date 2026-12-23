@@ -89,14 +89,14 @@ class VoiceActivity : ComponentActivity() {
         if (heard.isNullOrBlank()) { rest("I didn't catch that. Tap the microphone to try again."); return }
         said.say("“$heard”")
         if (heard.trim().lowercase().trimEnd('.', '!').let { it == "leaf stop" || it == "leaf, stop" || it == "stop" }) { Voice.stop(); rest("Stopped."); return }
-        if (Policy.paused(this)) { rest("Leaf is paused. Turn it back on in the Leaf tab."); return }
+        if (Policy.paused(this)) { rest("I'm paused. Turn me back on in the Leaf tab."); return }
         status.text = "Thinking"
         presence.mood = LeafPresence.Mood.THINKING
         lifecycleScope.launch {
             val r = withContext(Dispatchers.Default) {
                 try { Chat.answer(this@VoiceActivity, heard) } catch (e: Exception) { null }
             }
-            val text = r?.text ?: "Sorry, I couldn't think just now. Check that a model is loaded in Settings."
+            val text = r?.text ?: "I couldn't think just now. Check that a model is loaded in Settings."
             reply.say(Prose.render(this@VoiceActivity, text + (r?.toolResult?.let { "\n\n$it" } ?: "")))
             val spoke = Voice.sayIfBuds(this@VoiceActivity, Voice.speakable(text)) { runOnUiThread { if (!busy) rest("Tap the microphone to keep talking.") } }
             rest(if (spoke) "Speaking through your Buds. Say \"Leaf, stop\" to stop." else "Tap the microphone to keep talking.")

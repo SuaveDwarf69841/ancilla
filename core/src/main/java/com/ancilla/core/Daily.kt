@@ -151,6 +151,7 @@ object Daily {
 
     private const val MORNING_TASK = "Write a spoken morning plan of at most 120 words. Start right after 'Good morning' with the top priority " +
         "and why it comes first. Then sleep and today's training in a sentence, the next step on their goals, and one thing to learn. " +
+        "If two of the facts bear on each other, say how. " +
         "Plain sentences, no lists, no greetings beyond 'Good morning'. If a fact isn't given, leave it out rather than guess."
 
     private fun plain(opening: String, f: String) =
@@ -166,8 +167,9 @@ object Daily {
                 ?: plain("Good morning.", f)
         } else {
             val f = facts(core, "evening")
-            write("Write a calm spoken evening recap of at most 100 words: what went well today, what's set for tomorrow, and when wind-down starts. No guilt.", f, 1200)
-                ?: plain("Evening recap.", f)
+            write("Write a calm spoken evening recap of at most 100 words: what went well today, what's set for tomorrow, and when wind-down starts. " +
+                "Leave out what they missed. End quietly, without a question.", f, 1200)
+                ?: plain("That's the day.", f)
         }
         done()
         core.db.addReview(kind, text)
@@ -193,12 +195,12 @@ object Daily {
     )
 
     private suspend fun journalQuestion(ctx: Context, core: CoreBrain, simple: Boolean, done: () -> Unit) {
-        val q = (if (simple) null else Chat.compose(ctx, "Ask one short, specific journal question for tonight based on their day. One sentence, a question.", facts(core, "evening"), 200))
+        val q = (if (simple) null else Chat.compose(ctx, "Ask one short journal question for tonight about something that really happened in their day, because you'd like to know. One sentence, a question.", facts(core, "evening"), 200))
             ?.lineSequence()?.firstOrNull { it.contains("?") }
             ?: QUESTIONS[LocalDate.now().dayOfYear % QUESTIONS.size]
         done()
         s(core).put("journal:question", q)
-        deliver(ctx, "Journal question: $q Answer in Leaf when you're ready.", "journal")
+        deliver(ctx, "Before the day closes: $q Answer whenever it suits.", "journal")
     }
 
     fun answerJournal(core: CoreBrain, answer: String) {
@@ -227,7 +229,7 @@ object Daily {
         if (gains.isNotEmpty()) f.append("\n- Stat gains: ").append(gains.joinToString("; ") { "${it.second} ${it.third}" })
         val text = Chat.compose(
             ctx, "Write the Sunday weekly review in under 220 words: how the week went in each area, what changed in each part, " +
-                "and ONE focus for next week. Honest, no shame, end with the focus.", f.toString(), 1800
+                "one link between areas if the facts show one, and ONE focus for next week. Honest, no shame, end with the focus.", f.toString(), 1800
         ) ?: ("Weekly review.\n" + f)
         core.db.addReview("week", text)
         Bus.send(core.ctx, Seeds.MEMORY, Msg.STORE, JSONObject().put("kind", "review").put("importance", 0.6).put("text", text))
