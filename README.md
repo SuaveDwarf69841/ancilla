@@ -2,7 +2,7 @@
 
 Leaf is a private guide that lives only on your phone (built for a Galaxy S24 Ultra). It is one app with five parts that talk only to each other, and it grows within a locked core.
 
-**The privacy wall.** Leaf has no `INTERNET` permission (it is stripped even if a library asks for it), so Android itself blocks any network access. Every database is encrypted (SQLCipher, key held by the Android Keystore). Cloud backup and device transfer are off. Exact location is stripped; it only ever uses approximate location. Leaf never pays, never messages anyone, never deletes anything of yours.
+**The privacy wall.** Leaf has no `INTERNET` permission (it is stripped even if a library asks for it), so Android itself blocks any network access. Every database is encrypted (SQLCipher, key held by the Android Keystore). Cloud backup and device transfer are off; Settings › Backup saves an encrypted file you keep, and restores from it. Exact location is stripped; it only ever uses approximate location. Leaf never pays, never messages anyone, never deletes anything of yours.
 
 ## What's new
 

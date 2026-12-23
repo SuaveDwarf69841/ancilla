@@ -24,8 +24,8 @@ import javax.crypto.spec.SecretKeySpec
  * An encrypted database (SQLCipher). Every part's files are scrambled on disk with a key
  * that only this app on this phone can unlock, so even a copy of the files is unreadable.
  */
-abstract class SecureDb(ctx: Context, val fileName: String, version: Int) :
-    SQLiteOpenHelper(ctx.applicationContext, fileName, OpenKey.get(ctx, fileName) ?: DbKey.get(ctx), null, version, 0, null, null, true) {
+abstract class SecureDb(ctx: Context, val fileName: String, val schema: Int) :
+    SQLiteOpenHelper(ctx.applicationContext, fileName, OpenKey.get(ctx, fileName) ?: DbKey.get(ctx), null, schema, 0, null, null, true) {
     private val app = ctx.applicationContext
 
     init {

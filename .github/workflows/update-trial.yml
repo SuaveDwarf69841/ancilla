@@ -1,0 +1,46 @@
+name: Update trial
+
+# Temporary: finds out why the update check once lost its memory.
+on:
+  push:
+    branches: ["claude/project-thread-dx6u6s"]
+    paths: [".github/workflows/update-trial.yml", ".github/scripts/update_trial.py"]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        load: [0, 4, 10]
+        part: [1]
+        include:
+          - { load: 0, part: 2 }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the two versions from the failed check
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mkdir -p old new shots
+          gh release download leaf-latest --pattern leaf.apk --dir old
+          gh run download 51213199740 --name leaf --dir new
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        env: { ROUNDS: "10", LOAD: "${{ matrix.load }}" }
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: python3 -u .github/scripts/update_trial.py old/leaf.apk new/leaf.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-${{ matrix.load }}-${{ matrix.part }}", path: shots/, if-no-files-found: ignore }
