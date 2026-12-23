@@ -106,7 +106,7 @@ class MainActivity : SeedActivity() {
 
     private fun syncNow(quiet: Boolean = false) {
         lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) { try { body.sync() } catch (e: Exception) { "Sync failed: ${e.message}" } }
+            val result = withContext(Dispatchers.IO) { try { body.sync(everything = true) } catch (e: Exception) { "Sync failed: ${e.message}" } }
             if (!quiet && result != "ok") toast(result)
             refresh()
         }

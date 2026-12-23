@@ -8,6 +8,7 @@ import com.ancilla.seed.Bus
 import com.ancilla.seed.Gene
 import com.ancilla.seed.Metrics
 import com.ancilla.seed.Msg
+import com.ancilla.seed.Policy
 import com.ancilla.seed.Proposals
 import com.ancilla.seed.SeedBrain
 import com.ancilla.seed.SeedMessage
@@ -91,11 +92,13 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
         if (msg.type != Msg.METRIC) return null
         if (msg.payload.has("app")) { onAppData(msg.payload); return SeedRuntime.ok() }
         val days = msg.payload.optJSONArray("days") ?: return null
-        for (i in 0 until days.length()) {
-            val d = days.optJSONObject(i) ?: continue
-            val date = d.optString("date")
-            val m = d.optJSONObject("metrics") ?: continue
-            for (k in m.keys()) if (KEY.matches(k)) putMetric(date, k, m.optDouble(k))
+        db.together {
+            for (i in 0 until days.length()) {
+                val d = days.optJSONObject(i) ?: continue
+                val date = d.optString("date")
+                val m = d.optJSONObject("metrics") ?: continue
+                for (k in m.keys()) if (KEY.matches(k)) putMetric(date, k, m.optDouble(k))
+            }
         }
         return SeedRuntime.ok()
     }
@@ -152,13 +155,19 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
     override suspend fun tick() {
         val now = System.currentTimeMillis()
         val nowDate = LocalDate.now(zone)
-        Senses.currentCell(ctx)?.let { cell ->
+        val place = if (Policy.allowed(ctx, Seeds.MIND, Policy.LOCATION)) Senses.currentCell(ctx) else null
+        place?.let { cell ->
             val hour = java.time.LocalTime.now(zone).hour
             val cv = ContentValues().apply { put("ts", now); put("date", nowDate.toString()); put("hour", hour); put("cell", cell) }
             db.writableDatabase.insert("places", null, cv)
         }
-        derive(nowDate)
-        derive(nowDate.minusDays(1))
+        db.together { derive(nowDate) }
+        // Yesterday is finished, so it only needs one last look.
+        val yesterday = nowDate.minusDays(1)
+        if (store.get("derived") != yesterday.toString()) {
+            db.together { derive(yesterday) }
+            store.put("derived", yesterday.toString())
+        }
         db.writableDatabase.delete("places", "ts < ?", arrayOf((now - 120L * 86_400_000L).toString()))
 
         try { Breaks.check(this) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { journal("Scroll break problem: ${e.message}") }
@@ -191,7 +200,7 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
                 putMetric(d, "away_hours", cells.count { it != home } * SeedRuntime.TICK_MINUTES / 60.0)
             }
         }
-        Senses.usage(ctx, date)?.let { (screen, social) ->
+        if (Policy.allowed(ctx, Seeds.MIND, Policy.USAGE)) Senses.usage(ctx, date)?.let { (screen, social) ->
             putMetric(d, "screen_min", screen)
             putMetric(d, "social_min", social)
         }

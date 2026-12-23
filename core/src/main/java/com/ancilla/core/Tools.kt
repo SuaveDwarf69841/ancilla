@@ -73,17 +73,28 @@ object Tools {
     }
 
     private val TAG = Regex("<tool>\\s*(\\{.*?\\})\\s*</tool>", RegexOption.DOT_MATCHES_ALL)
+    private val BROKEN = Regex("<tool>.*?(</tool>|$)", RegexOption.DOT_MATCHES_ALL)
 
-    /** Finds a tool call in the model's reply: (call, reply with the call removed). */
+    /** Finds a tool call in the model's reply: (call, reply with the call removed). A call that makes no sense is left out too. */
     fun parse(reply: String): Pair<JSONObject?, String> {
-        val m = TAG.find(reply) ?: return null to reply
+        val m = TAG.find(reply) ?: return null to reply.replace(BROKEN, "").trim()
         val call = try { JSONObject(m.groupValues[1]) } catch (e: Exception) { null }
         return call to reply.removeRange(m.range).trim()
     }
 
+    /**
+     * The part of a half-written reply that can be shown: no tool call, not even the start of one.
+     * After a real call nothing more shows, because Leaf answers again once the tool has run.
+     */
+    fun visible(soFar: String): String {
+        val words = TAG.find(soFar)?.let { soFar.substring(0, it.range.first) } ?: soFar.replace(BROKEN, "")
+        val at = words.lastIndexOf('<')
+        return (if (at >= 0 && "<tool>".startsWith(words.substring(at))) words.substring(0, at) else words).trim()
+    }
+
     /** Run or queue a tool call. Returns a short, plain result for Leaf to report. */
     suspend fun handle(ctx: Context, call: JSONObject): String {
-        val name = call.optString("name")
+        val name = call.optString("name").substringBefore('(').trim() // small models copy the "(…)" from the list
         val args = call.optJSONObject("args") ?: JSONObject()
         if (name in LOCKED_NEVER) return "Refused: Leaf never does \"$name\"."
         val t = ALL.firstOrNull { it.name == name } ?: return "There's no tool called \"$name\"."

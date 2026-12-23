@@ -5,6 +5,7 @@ import android.net.Uri
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Contents
+import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.EmbeddingEngine
 import com.google.ai.edge.litertlm.EmbeddingEngineConfig
@@ -13,7 +14,12 @@ import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.InputData
 import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.SamplerConfig
+import kotlinx.coroutines.runBlocking
 import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.sqrt
 
 /**
@@ -24,7 +30,8 @@ import kotlin.math.sqrt
  *    link things that mean the same even when they share no words.
  *
  * Both files are copied into Leaf's private storage once and run entirely on the phone.
- * Every part shares this one engine, so the model is only loaded once.
+ * Every part shares this one engine, so the model is only loaded once. The models take gigabytes
+ * of memory, so they are put away again when nobody has used them for a while (see [resting]).
  */
 object Ai {
     const val CHAT = "chat"
@@ -44,8 +51,8 @@ object Ai {
     @Volatile var backendUsed: String = ""
         private set
 
-    private var engine: Engine? = null
-    private var embedder: EmbeddingEngine? = null
+    @Volatile private var engine: Engine? = null
+    @Volatile private var embedder: EmbeddingEngine? = null
     private val chatLock = Any()
     private val embedLock = Any()
 
@@ -64,15 +71,18 @@ object Ai {
         input.use { inp -> tmp.outputStream().use { out -> inp.copyTo(out, 1 shl 20) } }
         dest.delete()
         if (!tmp.renameTo(dest)) return "Couldn't save the model."
-        val ok = when (kind) {
-            EMBED -> embedEngine(ctx) != null
-            else -> chatEngine(ctx, kind) != null
+        val ok = using {
+            when (kind) {
+                EMBED -> embedEngine(ctx) != null
+                else -> chatEngine(ctx, kind) != null
+            }
         }
         return if (ok) "Model ready (${sizeMb(ctx, kind)} MB, $backendUsed)." else "Model copied, but it failed to load: $lastError"
     }
 
     fun release(kind: String? = null) {
         if (kind == null || kind == CHAT || kind == TRAINED) synchronized(chatLock) {
+            dropKept()
             try { engine?.close() } catch (e: Throwable) { }
             engine = null
             loadedKind = null
@@ -83,10 +93,59 @@ object Ai {
         }
     }
 
+    // ------------------------------------------------------------------ loading only while needed
+
+    private const val HOLD_ON_SCREEN_MS = 3 * 60_000L
+    private const val HOLD_AWAY_MS = 30_000L
+    private val keeper by lazy { Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "leaf-models").apply { isDaemon = true } } }
+    private val busy = AtomicInteger()
+    @Volatile private var lastUse = 0L
+    @Volatile private var onScreen = false
+
+    /** Runs [block] as a use of the models: they stay loaded during it and for a while after. */
+    private inline fun <T> using(block: () -> T): T {
+        busy.incrementAndGet()
+        try { return block() } finally {
+            lastUse = android.os.SystemClock.elapsedRealtime()
+            busy.decrementAndGet()
+            checkLater()
+        }
+    }
+
+    private fun hold() = if (onScreen) HOLD_ON_SCREEN_MS else HOLD_AWAY_MS
+    private var check: ScheduledFuture<*>? = null
+    @Synchronized private fun checkLater() {
+        check?.cancel(false)
+        check = keeper.schedule({ resting() }, hold() + 500, TimeUnit.MILLISECONDS)
+    }
+
+    /** Puts the models away if nothing has used them for a while. */
+    private fun resting() {
+        if (busy.get() > 0 || (engine == null && embedder == null)) return
+        if (android.os.SystemClock.elapsedRealtime() - lastUse >= hold()) release() else checkLater()
+    }
+
+    /** The app says whether any of Leaf's screens are showing. Away from Leaf, the models are put away sooner. */
+    fun setOnScreen(on: Boolean) {
+        onScreen = on
+        if (!on && (engine != null || embedder != null)) checkLater()
+    }
+
+    /** Android is about to set Leaf aside or wants memory back: put the models away now, unless they're working. */
+    fun giveBackMemory() { keeper.execute { if (busy.get() == 0) release() } }
+
+    /** Load the models ahead of a question you're about to ask, so the wait happens while you type or talk. */
+    fun warm(ctx: Context) {
+        val app = ctx.applicationContext
+        if (engine != null || !canThink(app)) return
+        keeper.execute { using { if (canEmbed(app)) embedEngine(app); chatEngine(app) } }
+    }
+
     // ------------------------------------------------------------------ thinking
 
     private fun chatEngine(ctx: Context, kind: String = textKind(ctx)): Engine? = synchronized(chatLock) {
         if (engine != null && loadedKind == kind) return engine
+        dropKept()
         if (engine != null) { try { engine?.close() } catch (e: Throwable) { }; engine = null; loadedKind = null }
         val f = file(ctx, kind)
         if (!f.exists()) return null
@@ -126,30 +185,68 @@ object Ai {
     /**
      * One self-contained exchange: a system instruction, a prompt, and optionally a photo.
      * Returns null when no model is loaded or it fails (lastError says why).
+     * If [keepIf] says yes to the reply, the exchange stays open for one [followUp].
+     * [onText] gets the reply so far, each time the model adds to it.
      */
-    fun generate(ctx: Context, system: String, prompt: String, imagePath: String? = null, temperature: Double = 0.7): String? {
+    fun generate(
+        ctx: Context, system: String, prompt: String, imagePath: String? = null, temperature: Double = 0.7,
+        keepIf: (String) -> Boolean = { false }, onText: ((String) -> Unit)? = null,
+    ): String? {
         // Photos need the original vision model; text goes to the trained model when it's on.
         val kind = if (imagePath != null && has(ctx, CHAT)) CHAT else if (has(ctx, textKind(ctx))) textKind(ctx) else CHAT
-        val e = chatEngine(ctx, kind) ?: return null
-        synchronized(chatLock) {
+        // Held from loading to answering, so the model can't be put away in between.
+        using { synchronized(chatLock) {
+            dropKept()
+            val e = chatEngine(ctx, kind) ?: return null
             return try {
                 val config = ConversationConfig(
                     systemInstruction = Contents.of(system),
                     samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = temperature, seed = 0),
                 )
-                e.createConversation(config).use { conv ->
+                val conv = e.createConversation(config)
+                var keep = false
+                try {
                     val msg = if (imagePath != null && canSee()) {
                         Message.user(Contents.of(Content.ImageFile(imagePath), Content.Text(prompt)))
                     } else {
                         Message.user(prompt)
                     }
-                    text(conv.sendMessage(msg)).trim()
+                    send(conv, msg, onText).trim().also { keep = keepIf(it) }
+                } finally {
+                    if (keep) kept = conv else conv.close()
                 }
             } catch (t: Throwable) {
                 lastError = t.message ?: t.javaClass.simpleName
                 null
             }
-        }
+        } }
+    }
+
+    private var kept: Conversation? = null
+    private fun dropKept() {
+        try { kept?.close() } catch (e: Throwable) { }
+        kept = null
+    }
+
+    /**
+     * One more message in the exchange the last [generate] kept open. The model has already read everything
+     * in it, so it only reads what's new. Null if something else used the model since; then ask in full.
+     */
+    fun followUp(message: String, onText: ((String) -> Unit)? = null): String? = using { synchronized(chatLock) {
+        val c = kept ?: return null
+        return try {
+            send(c, Message.user(message), onText).trim().ifBlank { null }
+        } catch (t: Throwable) {
+            lastError = t.message ?: t.javaClass.simpleName
+            null
+        } finally { dropKept() }
+    } }
+
+    private fun send(c: Conversation, m: Message, onText: ((String) -> Unit)?): String {
+        if (onText == null) return text(c.sendMessage(m))
+        val sb = StringBuilder()
+        runBlocking { c.sendMessageAsync(m).collect { sb.append(text(it)); onText(sb.toString()) } }
+        return sb.toString()
     }
 
     private fun text(m: Message): String =
@@ -163,7 +260,9 @@ object Ai {
         if (!f.exists()) return null
         for ((label, backend) in listOf("GPU" to Backend.GPU(), "CPU" to Backend.CPU())) {
             try {
-                val e = EmbeddingEngine(EmbeddingEngineConfig(modelPath = f.absolutePath, backend = backend))
+                val e = EmbeddingEngine(EmbeddingEngineConfig(
+                    modelPath = f.absolutePath, backend = backend, cacheDir = ctx.applicationContext.cacheDir.absolutePath,
+                ))
                 e.initialize()
                 embedder = e
                 lastError = null
@@ -179,15 +278,15 @@ object Ai {
 
     /** A unit-length vector for the text, or null if no meaning model is loaded. */
     fun embed(ctx: Context, text: String): FloatArray? {
-        val e = embedEngine(ctx) ?: return null
-        synchronized(embedLock) {
+        using { synchronized(embedLock) {
+            val e = embedEngine(ctx) ?: return null
             return try {
                 normalize(e.computeEmbedding(listOf(InputData.Text(text.take(2000)))).embedding)
             } catch (t: Throwable) {
                 lastError = t.message ?: t.javaClass.simpleName
                 null
             }
-        }
+        } }
     }
 
     fun normalize(v: FloatArray): FloatArray {

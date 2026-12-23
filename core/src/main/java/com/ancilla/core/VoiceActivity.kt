@@ -11,6 +11,7 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
+import com.ancilla.seed.Ai
 import com.ancilla.seed.LeafPresence
 import com.ancilla.seed.Look
 import com.ancilla.seed.Policy
@@ -76,6 +77,7 @@ class VoiceActivity : ComponentActivity() {
         Voice.stop()
         busy = true
         presence.mood = LeafPresence.Mood.LISTENING
+        Ai.warm(this)
         val where = Voice.budsName(this)
         status.text = if (where != null) "Listening through $where" else "Listening. Your Buds aren't connected, so I'll answer in text."
         Voice.listen(this, { presence.level = it }) { heard -> onHeard(heard) }

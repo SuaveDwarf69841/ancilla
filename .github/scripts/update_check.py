@@ -69,11 +69,17 @@ def version():
 
 
 def save(activity, hint, text, button):
+    """Types something in, saves it, and waits until Leaf lists it: stopping Leaf sooner could cut the saving short."""
     show(activity)
     tap(hint, field=True)
     adb("shell", "input", "text", text)
     adb("shell", "input", "keyevent", "111"); time.sleep(1.5)  # closes the keyboard
-    tap(button); time.sleep(2)
+    tap(button)
+    started = time.time()
+    while not find(text, swipes=3):
+        if time.time() - started > 60:
+            sys.exit(f"FAILED: '{text}' was never saved in the old version. On screen: {words(nodes())}")
+    print(f"'{text}' was listed within {time.time() - started:.0f} s of tapping {button}.")
 
 
 def crashed():
@@ -113,5 +119,7 @@ if not find(GOAL): problems.append(f"the goal is gone; on screen: {words(nodes()
 show(MEM)
 if not find(MEMORY, swipes=10): problems.append(f"the memory is gone; on screen: {words(nodes())}")
 if crashed(): problems.append("it crashed:\n" + crashed()[:3000])
-if problems: sys.exit("FAILED: " + "; ".join(problems))
+if problems:
+    print("What the databases said:\n" + "\n".join(l for l in adb("logcat", "-d").splitlines() if re.search("sqlcipher|SQLite|DatabaseErrorHandler", l))[-3000:])
+    sys.exit("FAILED: " + "; ".join(problems))
 print(f"Updated from {before} to {after}: still awake, goal and memory kept, no crash, no internet permission.")

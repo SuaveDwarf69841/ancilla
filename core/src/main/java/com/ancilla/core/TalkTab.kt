@@ -55,6 +55,8 @@ class TalkTab(private val a: MainActivity) : Tab {
     private var mode = Persona.MODE_GUIDE
     private var thinking = false
     private var pending: String? = null
+    private var writing: TextView? = null
+    private var waitingRow: View? = null
     private var lastReplyId = -1L
     private var rated = false
     private var shown = -1
@@ -84,7 +86,7 @@ class TalkTab(private val a: MainActivity) : Tab {
             setPadding(a.dp(4), a.dp(12), a.dp(4), a.dp(12)); gravity = Gravity.CENTER_VERTICAL
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             doAfterTextChanged { drawGo() }
-            setOnFocusChangeListener { _, has -> if (has) toEnd() }
+            setOnFocusChangeListener { _, has -> if (has) { toEnd(); Ai.warm(a) } }
         }
         composer.addView(box, lp(0, -2, 1f))
         go = a.iconButton(S.drawable.i_mic, "Talk out loud", pal.onPrimary, pal.primary) { pressGo() }
@@ -163,15 +165,24 @@ class TalkTab(private val a: MainActivity) : Tab {
         list.addView(t, lp(-2, -2, top = a.dp(14)).apply { gravity = Gravity.END })
     }
 
-    private fun theirs(text: String) {
+    private fun theirs(text: String): TextView =
         list.label(Prose.render(a, text), 16f).apply { setLineSpacing(0f, 1.25f); setPadding(0, a.dp(12), a.dp(16), 0); setTextIsSelectable(true) }
-    }
 
     private fun waiting() {
         val r = LinearLayout(a).apply { gravity = Gravity.CENTER_VERTICAL }
         r.addView(LeafPresence(a).apply { ambient = false; mood = LeafPresence.Mood.THINKING }, lp(a.dp(44), a.dp(44), end = a.dp(8)))
         r.label("Asking the other parts what they know", 14.5f, pal.muted).layoutParams = lp(0, -2, 1f)
         list.addView(r, lp(-1, -2, top = a.dp(12)))
+        waitingRow = r; writing = null
+    }
+
+    /** Shows the reply as it's being written, in place of the waiting line. */
+    private fun write(soFar: String) {
+        if (!thinking) return
+        val t = writing ?: theirs("").also { writing = it; list.removeView(waitingRow); state.text = "Answering" }
+        val atEnd = scroll.scrollY + scroll.height >= list.height - a.dp(48)
+        t.text = Prose.render(a, soFar)
+        if (atEnd) toEnd()
     }
 
     private fun rate() {
@@ -204,13 +215,13 @@ class TalkTab(private val a: MainActivity) : Tab {
         draw()
         a.lifecycleScope.launch {
             try {
-                val r = Chat.answer(a, q, mode, imagePath)
+                val r = Chat.answer(a, q, mode, imagePath) { soFar -> a.runOnUiThread { write(soFar) } }
                 lastReplyId = r.id
                 Voice.sayIfBuds(a, r.text)
             } catch (e: Exception) {
                 a.tell("Couldn't answer: ${e.message}")
             }
-            thinking = false; pending = null
+            thinking = false; pending = null; writing = null
             draw(); toEnd()
             a.refresh()
         }
@@ -236,6 +247,7 @@ class TalkTab(private val a: MainActivity) : Tab {
     }
 
     fun askAboutPhoto(f: File) {
+        Ai.warm(a)
         a.go(MainActivity.TALK)
         a.sheet("What's in the photo?") { d ->
             for (p in PHOTO_ASKS) navRow(null, p.name, p.what, arrow = false) {
