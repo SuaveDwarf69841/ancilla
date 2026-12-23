@@ -1,6 +1,9 @@
 package com.ancilla.seed
 
 import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import java.util.Date
 import java.util.Locale
 import kotlin.math.sqrt
@@ -55,21 +58,82 @@ object Text {
         "answer", "tell", "said", "says",
     )
 
+    /** Everyday and app words that make poor topics to watch ("reminder", "leaf", "data"…). */
+    private val GENERIC = setOf(
+        "leaf", "reminder", "reminders", "remind", "data", "set", "app", "apps", "access", "note", "notes",
+        "memory", "memories", "chat", "mood", "timer", "alarm", "goal", "goals", "step", "steps", "focus",
+        "today", "tomorrow", "week", "weeks", "month", "morning", "night", "evening", "work", "done", "need",
+        "feel", "feeling", "felt", "help", "next", "first", "last", "start", "stop", "open", "list", "card",
+        "cards", "plan", "check", "update", "test", "phone", "watch", "buds", "voice", "part", "parts",
+        "core", "body", "mind", "knowledge", "people", "person", "place", "home", "minutes", "hours", "hour",
+        "little", "great", "better", "best", "right", "sure", "keep", "trying", "try", "able", "every",
+        "again", "around", "nothing", "everything", "anything", "someone", "pretty", "quite", "bit", "lot",
+        "please", "thanks", "thank", "hello", "actually", "probably", "definitely", "maybe", "finish", "finished",
+        "question", "skill", "skills", "journal", "playbook", "version", "error", "button", "screen", "setting",
+        "settings", "notification", "file", "files", "message", "talk", "look", "show", "give", "made", "using",
+        "used", "went", "left", "came", "took", "call", "called", "found", "find", "change", "different", "same",
+        "small", "whole", "half", "end", "during", "before", "later", "soon", "always", "never", "often", "enough",
+        "another", "each", "both", "since", "until", "without", "making", "getting", "having", "couple", "kind",
+        "stuff", "idea", "point", "problem", "answer", "might", "must", "life", "year", "years", "days", "times",
+        "learn", "session", "sessions", "progress", "important", "remember", "forget", "happy", "tired", "busy", "able",
+    )
+
+    /** An everyday or app word, in any of its forms ("work", "working"). */
+    fun generic(term: String): Boolean {
+        val t = term.lowercase(Locale.ROOT)
+        return t in STOP || t in GENERIC || stem(t) in GENERIC || singular(t) in GENERIC
+    }
+
+    /** True when a word is specific enough to be a topic Knowledge keeps an eye on. */
+    fun watchable(term: String): Boolean {
+        val t = term.lowercase(Locale.ROOT)
+        return t.length >= 4 && !generic(t) && !t.any(Char::isDigit)
+    }
+
+    /**
+     * A rough word stem so "running", "runs" and "ran"-free variants like "pullups"/"pull" meet:
+     * strips common English endings, keeping at least 4 letters.
+     */
+    fun stem(w: String): String {
+        val t = w.lowercase(Locale.ROOT)
+        for (suf in listOf("ingly", "ings", "ing", "edly", "ies", "ied", "ers", "er", "ed", "es", "ly", "s")) {
+            if (t.endsWith(suf) && t.length - suf.length >= 4) {
+                val base = t.dropLast(suf.length)
+                return if (suf == "ies" || suf == "ied") base + "y" else base
+            }
+        }
+        return t
+    }
+
+    /** "agates" and "agate" are one thing; "glass" stays as it is. */
+    fun singular(w: String): String = when {
+        w.length > 4 && w.endsWith("ies") -> w.dropLast(3) + "y"
+        w.length > 4 && w.endsWith("s") && !w.endsWith("ss") && !w.endsWith("us") && !w.endsWith("is") -> w.dropLast(1)
+        else -> w
+    }
+
     /** Meaningful lowercase words from a piece of text. */
     fun terms(s: String): List<String> =
-        s.lowercase(Locale.ROOT).replace("'", "").split(SPLIT)
+        s.lowercase(Locale.ROOT).replace("'", "").replace("’", "").split(SPLIT)
             .filter { it.length >= 3 && it !in STOP && !it.all(Char::isDigit) }
 
     fun clip(s: String, n: Int): String = if (s.length <= n) s else s.take(n - 1).trimEnd() + "…"
 
-    fun ago(ts: Long): String {
+    /** How long ago, the way a person would say it. */
+    fun ago(ts: Long, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): String {
         if (ts <= 0) return "never"
-        val m = (System.currentTimeMillis() - ts) / 60_000
+        val m = (now - ts) / 60_000
+        fun day(t: Long) = Instant.ofEpochMilli(t).atZone(zone).toLocalDate()
+        val days = ChronoUnit.DAYS.between(day(ts), day(now))
+        fun some(n: Long, unit: String) = "$n $unit${if (n == 1L) "" else "s"} ago"
         return when {
             m < 1 -> "just now"
-            m < 60 -> "${m}m ago"
-            m < 60 * 24 -> "${m / 60}h ago"
-            else -> "${m / 1440}d ago"
+            m < 60 -> "$m min ago"
+            days == 0L || m < 6 * 60 -> some(m / 60, "hour")
+            days == 1L -> "yesterday"
+            days < 14 -> some(days, "day")
+            days < 60 -> some(days / 7, "week")
+            else -> some(days / 30, "month")
         }
     }
 

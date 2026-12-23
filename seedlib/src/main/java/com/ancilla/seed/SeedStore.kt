@@ -2,15 +2,14 @@ package com.ancilla.seed
 
 import android.content.ContentValues
 import android.content.Context
-import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteOpenHelper
+import net.zetetic.database.sqlcipher.SQLiteDatabase
 import org.json.JSONObject
 
 /**
- * Each seed's own private store: settings (kv), genome history, skills and journal.
+ * Each part's own private store: settings (kv), genome history, skills and journal.
  * Lives in the app's private storage, excluded from every kind of backup.
  */
-class SeedStore private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "seed.db", null, 1) {
+class SeedStore private constructor(ctx: Context, file: String) : SecureDb(ctx, file, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT)")
@@ -21,9 +20,16 @@ class SeedStore private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "seed.
                 "active INTEGER NOT NULL DEFAULT 1, builtin INTEGER NOT NULL DEFAULT 0)"
         )
         db.execSQL("CREATE TABLE journal (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, text TEXT NOT NULL)")
+        onUpgrade(db, 1, 2)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        // Full archive of every past version of every skill and playbook.
+        if (oldVersion < 2) db.execSQL(
+            "CREATE TABLE IF NOT EXISTS skill_history (id INTEGER PRIMARY KEY AUTOINCREMENT, skill TEXT NOT NULL, " +
+                "spec TEXT NOT NULL, ts INTEGER NOT NULL, reason TEXT NOT NULL)"
+        )
+    }
 
     // ---- key/value ----
     fun get(k: String): String? =
@@ -78,7 +84,7 @@ class SeedStore private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "seed.
 
     // ---- genome ----
     fun latestGenome(): Pair<Int, JSONObject>? =
-        readableDatabase.rawQuery("SELECT version, json FROM genome ORDER BY version DESC LIMIT 1", null).use { c ->
+        readableDatabase.rawQuery("SELECT version, json FROM genome ORDER BY version DESC LIMIT 1", arrayOf<String>()).use { c ->
             if (c.moveToFirst()) c.getInt(0) to JSONObject(c.getString(1)) else null
         }
 
@@ -97,12 +103,15 @@ class SeedStore private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "seed.
     }
 
     fun clearGenome() {
-        writableDatabase.delete("genome", null, null)
+        writableDatabase.delete("genome", null, arrayOf<String>())
     }
 
     companion object {
-        @Volatile private var inst: SeedStore? = null
-        fun get(ctx: Context): SeedStore =
-            inst ?: synchronized(this) { inst ?: SeedStore(ctx.applicationContext).also { inst = it } }
+        private val stores = HashMap<String, SeedStore>()
+
+        /** Each part keeps its own store file, e.g. seed-memory.db. */
+        fun get(ctx: Context, seedId: String): SeedStore = synchronized(stores) {
+            stores.getOrPut(seedId) { SeedStore(ctx.applicationContext, "seed-${Seeds.short(seedId)}.db") }
+        }
     }
 }

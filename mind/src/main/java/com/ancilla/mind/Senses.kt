@@ -2,6 +2,7 @@ package com.ancilla.mind
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.app.AppOpsManager
 import android.app.usage.UsageStatsManager
 import android.content.Context
@@ -21,7 +22,8 @@ import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 
 /**
- * What Mind can sense on the phone itself. Location is reduced to a ~200 m grid cell
+ * What Mind can sense on the phone itself. Mind only has approximate location (Android blurs
+ * it to roughly 2 km), further reduced to a grid cell
  * (no addresses, no maps); app usage is reduced to minutes per day.
  */
 object Senses {
@@ -39,10 +41,17 @@ object Senses {
     suspend fun currentCell(ctx: Context): String? {
         if (!hasLocation(ctx)) return null
         val lm = ctx.getSystemService(LocationManager::class.java) ?: return null
-        val loc = fresh(lm) ?: lastKnown(lm) ?: return null
+        // If the phone already worked out where it is in the last few minutes, use that instead of asking again.
+        val known = lastKnown(lm)?.takeIf { System.currentTimeMillis() - it.time < 10 * 60 * 1000L }
+        // In the background Android only answers with "allow all the time"; without it, asking just keeps the phone awake waiting.
+        val mayAsk = hasBackgroundLocation(ctx) || onScreen()
+        val loc = known ?: (if (mayAsk) fresh(lm) else null) ?: lastKnown(lm) ?: return null
         if (System.currentTimeMillis() - loc.time > 60 * 60 * 1000L) return null
         return cell(loc.latitude, loc.longitude)
     }
+
+    private fun onScreen(): Boolean = ActivityManager.RunningAppProcessInfo()
+        .also { ActivityManager.getMyMemoryState(it) }.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
 
     @SuppressLint("MissingPermission")
     private suspend fun fresh(lm: LocationManager): Location? {
@@ -51,7 +60,7 @@ object Senses {
         val provider = listOf("fused", LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
             .firstOrNull { it in providers } ?: return null
         return try {
-            withTimeoutOrNull(20_000) {
+            withTimeoutOrNull(10_000) {
                 suspendCancellableCoroutine<Location?> { cont ->
                     val signal = CancellationSignal()
                     cont.invokeOnCancellation { signal.cancel() }
@@ -85,7 +94,7 @@ object Senses {
     )
     private val IGNORE = setOf("com.android.systemui", "com.sec.android.app.launcher", "com.google.android.apps.nexuslauncher")
 
-    private fun isSocial(ctx: Context, pkg: String): Boolean {
+    fun isSocial(ctx: Context, pkg: String): Boolean {
         if (SOCIAL_PREFIXES.any { pkg.startsWith(it) }) return true
         return try {
             ctx.packageManager.getApplicationInfo(pkg, 0).category == ApplicationInfo.CATEGORY_SOCIAL

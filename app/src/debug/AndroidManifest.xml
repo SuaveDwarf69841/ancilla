@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only in debug builds: fills Leaf with made-up sample data so screens can be checked. Never in leaf.apk. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity android:name=".DemoActivity" android:exported="true" />
+        <activity android:name=".PerfActivity" android:exported="true" />
+        <activity android:name=".PerfModelActivity" android:exported="true" android:launchMode="standard" />
+        <activity android:name=".WidgetPreviewActivity" android:exported="true" />
+        <receiver android:name=".BackgroundCheckReceiver" android:exported="true" />
+    </application>
+</manifest>

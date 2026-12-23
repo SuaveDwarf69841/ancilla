@@ -6,6 +6,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.workDataOf
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
@@ -22,14 +23,28 @@ object SeedRuntime {
     const val PRUNE_AFTER_USES = 21
     const val REFLECT_EVERY_MS = 20L * 60 * 60 * 1000
 
-    fun brain(ctx: Context): SeedBrain = (ctx.applicationContext as SeedHost).brain
+    /** The brain of the part that [ctx] belongs to (a part's own context, or one of its screens). */
+    fun brain(ctx: Context): SeedBrain = brain(ctx, seedOf(ctx))
+
+    fun brain(ctx: Context, seedId: String): SeedBrain = (ctx.applicationContext as SeedHost).brain(seedId)
+
+    /** The context a part's brain was built with; messages sent with it come from that part. */
+    fun seedContext(ctx: Context, seedId: String): Context = brain(ctx, seedId).ctx
+
+    /** Which part is speaking: a part's own context, or a screen that belongs to one part. */
+    fun seedOf(ctx: Context): String = when (ctx) {
+        is SeedContext -> ctx.seedId
+        is SeedActivity -> ctx.seedId
+        else -> throw IllegalArgumentException("Not a part's context: ${ctx.javaClass.name}")
+    }
 
     fun isStarted(ctx: Context): Boolean = brain(ctx).store.get("started") != null
 
     fun start(ctx: Context) {
         val b = brain(ctx)
         b.ensureBuiltins()
-        if (b.store.get("started") == null) {
+        val first = b.store.get("started") == null
+        if (first) {
             b.store.putNum("started", System.currentTimeMillis())
             b.journal("${b.displayName} seed planted.")
         }
@@ -39,13 +54,19 @@ object SeedRuntime {
             ExistingPeriodicWorkPolicy.KEEP,
             PeriodicWorkRequestBuilder<SeedWorker>(TICK_MINUTES, TimeUnit.MINUTES).build()
         )
-        wm.enqueueUniqueWork("seed-now", ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<SeedWorker>().build())
+        // Waking a part that is already running normally needs nothing more, and must never cancel a run in progress.
+        val idle = System.currentTimeMillis() - b.store.getLong("lastTick")
+        if (first || idle > 2 * TICK_MINUTES * 60_000L) tickSoon(ctx, ExistingWorkPolicy.KEEP)
     }
 
-    /** Run one tick right away (e.g. after the person grants a permission). */
-    fun tickNow(ctx: Context) {
-        WorkManager.getInstance(ctx)
-            .enqueueUniqueWork("seed-now", ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<SeedWorker>().build())
+    /** Give this part a turn right away (e.g. after the person grants a permission). */
+    fun tickNow(ctx: Context) = tickSoon(ctx, ExistingWorkPolicy.APPEND_OR_REPLACE)
+
+    /** One extra turn for this part alone. */
+    private fun tickSoon(ctx: Context, policy: ExistingWorkPolicy) {
+        val id = seedOf(ctx)
+        WorkManager.getInstance(ctx).enqueueUniqueWork("seed-now-${Seeds.short(id)}", policy,
+            OneTimeWorkRequestBuilder<SeedWorker>().setInputData(workDataOf(SeedWorker.PART to id)).build())
     }
 
     fun statusPayload(b: SeedBrain): JSONObject = JSONObject()
@@ -135,12 +156,41 @@ object SeedRuntime {
                 b.journal("Grew a new skill: $id — $reason")
                 return ok().put("skillId", id)
             }
+            "playbook" -> {
+                val id = p.optString("skillId", Playbook.id(b.seedId))
+                val edit = p.optJSONObject("edit") ?: return err("missing edit")
+                if (edit.has("line")) edit.put("line", Playbook.clean(edit.optString("line")))
+                val cur = Playbook.lines(b)
+                Lessons.editProblem(b.seedId, cur, b.starters(), edit.optString("op"), edit.optString("line"), edit.optInt("index", -1), edit.optString("was"))
+                    ?.let { return err(it) }
+                val next = Playbook.applyEdit(cur, edit) ?: return err("edit doesn't fit the playbook")
+                Playbook.check(next)?.let { return err("locked test failed: $it") }
+                val prev = JSONObject().put("lines", org.json.JSONArray(cur))
+                b.skills.update(id, JSONObject().put("lines", org.json.JSONArray(next)), reason)
+                if (!safeSelfTest(b)) {
+                    b.skills.update(id, prev, "self-test failed; reverted")
+                    return err("self-test failed; reverted")
+                }
+                b.journal("Playbook: ${Proposals.describe(p)} — $reason")
+                return ok().put("playbookPrev", prev.toString()).put("skillId", "")
+            }
             else -> return err("unknown kind of change")
         }
     }
 
     private fun rollback(b: SeedBrain, p: JSONObject): JSONObject {
-        if (p.has("skillId")) {
+        if (p.has("playbookPrev")) {
+            val prev = try { JSONObject(p.getString("playbookPrev")) } catch (e: Exception) { null }
+            if (prev != null) {
+                // The earlier version may predate a clean-up; don't bring poor lines back with it.
+                prev.optJSONArray("lines")?.let { a ->
+                    prev.put("lines", JSONArray(Lessons.sweep(b.seedId, (0 until a.length()).map { a.optString(it) }, b.starters())))
+                }
+                b.skills.update(Playbook.id(b.seedId), prev, "rolled back by Core")
+                b.journal("Core rolled back a playbook edit (it made things worse).")
+            }
+        }
+        if (p.optString("skillId").isNotBlank()) {
             val id = p.getString("skillId")
             b.skills.remove(id)
             b.journal("Core rolled back skill $id (it made things worse).")

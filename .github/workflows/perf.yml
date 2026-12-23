@@ -1,0 +1,82 @@
+name: Leaf speed
+
+# Compares this version's speed and background work with an earlier one, on the same emulator.
+# Runs by hand, or for a commit whose message contains [perf]. Uses no secrets and publishes nothing.
+on:
+  push:
+    branches: ["claude/**"]
+  workflow_dispatch:
+    inputs:
+      base: { description: "Commit or branch to compare with", default: "" }
+      first_wake: { description: "Only time waking a fresh install", type: boolean, default: false }
+
+permissions:
+  contents: read
+
+jobs:
+  speed:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[perf]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: ${{ fromJSON(inputs.first_wake && '["app"]' || '["app", "model"]') }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build this version
+        run: |
+          bash .github/scripts/gradle.sh :app:assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk after.apk
+      - name: Build the earlier version
+        if: matrix.kind == 'app'
+        env:
+          BASE: ${{ inputs.base }}
+        run: |
+          # Without a chosen commit, compare with the one-app version this branch started from.
+          BASE=${BASE:-$(git merge-base HEAD origin/one-app)}
+          git worktree add ../base "$BASE"
+          # The older version may not have the measuring screen yet.
+          cp -r app/src/debug/. ../base/app/src/debug/
+          rm ../base/app/src/debug/java/com/seedling/leaf/PerfModelActivity.kt
+          (cd ../base && bash .github/scripts/gradle.sh :app:assembleDebug)
+          cp ../base/app/build/outputs/apk/debug/app-debug.apk before.apk
+      - name: Get a small open model
+        if: matrix.kind == 'model'
+        run: |
+          curl -sSfL https://huggingface.co/api/models/litert-community/Qwen3-0.6B/tree/main -o tree.json
+          python3 -c "import json; [print(f['size'], f['path']) for f in json.load(open('tree.json'))]"
+          F=$(python3 -c "import json; print(min((f['size'], f['path']) for f in json.load(open('tree.json')) if f['path'].endswith('.litertlm'))[1])")
+          curl -sSfL "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/main/$F" -o model.litertlm; ls -l model.litertlm
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          ram-size: 6144M
+          disk-size: 8G
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: python3 .github/scripts/perf.py ${{ matrix.kind == 'model' && '--model model.litertlm' || 'before=before.apk' }} ${{ inputs.first_wake && '--first-wake' || '' }} after=after.apk
+      - name: Print the pictures of a reply into the log
+        if: always() && matrix.kind == 'model'
+        run: |
+          python3 -m pip install -q pillow
+          python3 -c "
+          import glob, os
+          from PIL import Image, ImageChops
+          seen = None
+          for f in sorted(glob.glob('reply/*.png')):
+              im = Image.open(f).convert('RGB').resize((540, 1170)); os.remove(f)
+              words = im.crop((95, 150, 520, 420)).convert('L')  # the conversation, without the little animation beside it
+              if seen is None or ImageChops.difference(words, seen).point(lambda v: 255 * (v > 60)).getbbox(): im.save(f[:-4] + '.jpg', quality=80)
+              seen = words"
+          echo "SHOTS-BEGIN"; tar -C reply -cf - . | base64 -w 8000; echo "SHOTS-END"

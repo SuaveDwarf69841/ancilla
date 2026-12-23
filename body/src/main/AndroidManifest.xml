@@ -2,9 +2,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Sealed: no internet, ever (removed even if a library asks for it). -->
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
-
     <!-- Read-only health access. -->
     <uses-permission android:name="android.permission.health.READ_STEPS" />
     <uses-permission android:name="android.permission.health.READ_SLEEP" />
@@ -18,27 +15,19 @@
         <package android:name="com.google.android.apps.healthdata" />
     </queries>
 
-    <application
-        android:name=".BodyApp"
-        android:allowBackup="false"
-        android:dataExtractionRules="@xml/no_extraction"
-        android:icon="@drawable/ic_seed"
-        android:label="Ancilla Body"
-        android:theme="@android:style/Theme.DeviceDefault.DayNight"
-        tools:targetApi="31">
+    <application>
 
         <activity
             android:name=".MainActivity"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
+            android:exported="true"
+            android:label="Body">
             <!-- Health Connect shows this screen to explain why Body asks for access. -->
             <intent-filter>
                 <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
             </intent-filter>
         </activity>
+
+        <activity android:name=".TrainingActivity" android:exported="false" android:label="Training" />
 
         <!-- Required by Android 14+ for apps that request health permissions. -->
         <activity-alias

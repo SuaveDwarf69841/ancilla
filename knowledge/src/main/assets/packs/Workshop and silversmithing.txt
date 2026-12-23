@@ -1,0 +1,19 @@
+Workshop and silversmithing basics
+
+Safety first. Wear eye protection whenever cutting, grinding, polishing or soldering. Tie back long hair and loose clothing, especially near the polishing motor, which can grab and pull. Work with good ventilation; flux fumes and pickle fumes are irritants. Keep a fire extinguisher and a bowl of water near the soldering area, on a heatproof surface. Use a dust mask or extraction when sanding or polishing.
+
+Silver. Sterling silver is 92.5% silver and 7.5% other metal, usually copper, stamped 925. Fine silver is 99.9% and softer. Sterling work-hardens as you bend and hammer it; annealing (heating to a dull red glow in dim light, then quenching or letting it cool) softens it again. Heating causes firescale, a grey copper-oxide stain under the surface; pickle removes surface oxides, and firescale can be sanded off or prevented with flux coating.
+
+Core tools. Jeweller's saw and blades (2/0 is a good general size), bench pin, needle files, ring mandrel and mallet (rawhide or nylon so you don't mark the metal), round-nose, flat-nose and chain-nose pliers, a steel bench block, a torch (butane for small work, propane or acetylene for larger), soldering block, tweezers, flux, solder in hard, medium and easy grades, and pickle in a warm pot.
+
+Sawing. Install the blade with teeth pointing down toward the handle and under tension (it should ping when plucked). Saw with long, relaxed strokes using the full blade, keeping it upright. Lubricate with wax. Let the blade do the work; forcing it breaks blades.
+
+Soldering. The joint must be clean and fit closely, with no gap of light visible. Flux the joint, place small pieces (pallions) of solder, and heat the whole piece evenly, not the solder. Solder flows toward heat. Use hard solder for the first joins, then medium, then easy, so earlier joins don't reflow. Quench, then pickle to clean. Never put steel tweezers into pickle; they cause a copper coating on the silver.
+
+Finishing. Remove marks with files, then sand through grits (for example 400, 600, 800, 1200), changing direction each grit. Polish with tripoli on one mop, then rouge on another, keeping compounds separate. A tumbler with steel shot work-hardens and brightens pieces like chain.
+
+A first project. A simple band ring: measure the finger size, cut a strip of sterling to length (inner diameter times pi plus metal thickness), anneal, bend into a ring, close the ends flush, solder with hard solder, pickle, round it on the mandrel, file, sand and polish.
+
+Stone setting. A bezel setting (a thin strip of fine silver wrapped around a cabochon) is the easiest first setting and suits jasper, agate and other stones you may find yourself.
+
+The general workshop. Keep tools sharp and clean; blunt tools slip and cause injuries. Clamp work rather than holding it. Know the hazards of each power tool before using it, and keep guards on.

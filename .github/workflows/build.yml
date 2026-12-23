@@ -1,7 +1,7 @@
-name: Build the seeds
+name: Build Leaf
 
 # Runs on every push, or by hand from the Actions tab ("Run workflow").
-# Produces the five APKs and puts them on the repository's Releases page.
+# Produces the Leaf APK (one app, five parts). Builds of one-app and main also go on the Releases page.
 on:
   push:
   workflow_dispatch:
@@ -23,32 +23,53 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Unpack the seed signing key from the encrypted secrets
+        # If the key is broken, still check that Leaf builds; it just isn't signed or published.
+        continue-on-error: true
         env:
           SEED_KEYSTORE_BASE64: ${{ secrets.SEED_KEYSTORE_BASE64 }}
           SEED_STORE_PASSWORD: ${{ secrets.SEED_STORE_PASSWORD }}
+        shell: bash
         run: |
           if [ -z "$SEED_KEYSTORE_BASE64" ]; then
             echo "::warning::The seed key secrets are not set yet (see SIGNING.md). Checking that the apps build, but not publishing them."
             exit 0
           fi
-          # Pasting into GitHub can add spaces or line breaks, so strip those first.
-          if ! printf '%s' "$SEED_KEYSTORE_BASE64" | tr -d ' \r\n\t' | base64 -d > "$RUNNER_TEMP/seed.keystore" 2>/dev/null; then
-            echo "::error::SEED_KEYSTORE_BASE64 isn't valid. Paste the whole text of seed.keystore.base64.txt again (see SIGNING.md)."
+          # Pasting into GitHub can add spaces, line breaks or a stray label around the key,
+          # so strip whitespace and keep only the key itself (a key file's text always starts "MII").
+          KEY=$(printf '%s' "$SEED_KEYSTORE_BASE64" | tr -d ' \r\n\t' | grep -o 'MII[A-Za-z0-9+/]*=*' | awk '{ print length, $0 }' | sort -rn | head -1 | cut -d' ' -f2)
+          echo "Key text found: ${#KEY} characters (expected 4528)."
+          if [ -z "$KEY" ] || ! printf '%s' "$KEY" | base64 -d > "$RUNNER_TEMP/seed.keystore" 2>/dev/null; then
+            CLEAN=$(printf '%s' "$SEED_KEYSTORE_BASE64" | tr -d ' \r\n\t')
+            BAD=$(printf '%s' "$CLEAN" | tr -d 'A-Za-z0-9+/=' | wc -c)
+            echo "::error::SEED_KEYSTORE_BASE64 isn't valid (it is ${#CLEAN} characters long, expected 4528, with $BAD characters that don't belong). Paste the whole text of seed.keystore.base64.txt again (see SIGNING.md)."
             exit 1
           fi
-          if ! keytool -list -keystore "$RUNNER_TEMP/seed.keystore" -storepass "$SEED_STORE_PASSWORD" >/dev/null 2>&1; then
-            echo "::error::The key file opened, but SEED_STORE_PASSWORD doesn't unlock it, or the key text was cut short. Check both secrets (see SIGNING.md)."
+          # The password secret may hold just the password, or the whole note it came from
+          # ("Store password: ..."). Try the text as it is, then the part after each colon.
+          FOUND=""
+          while IFS= read -r CAND; do
+            CAND=$(printf '%s' "$CAND" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+            [ -z "$CAND" ] && continue
+            if keytool -list -keystore "$RUNNER_TEMP/seed.keystore" -storepass "$CAND" >/dev/null 2>&1; then
+              FOUND="$CAND"; break
+            fi
+          done < <(printf '%s\n' "$SEED_STORE_PASSWORD"; printf '%s\n' "$SEED_STORE_PASSWORD" | sed -n 's/.*:[[:space:]]*//p')
+          if [ -z "$FOUND" ]; then
+            echo "::error::The key file opened, but SEED_STORE_PASSWORD doesn't unlock it. Put only the password itself in that secret (see SIGNING.md)."
             exit 1
           fi
+          echo "::add-mask::$FOUND"
+          echo "SEED_STORE_PASSWORD=$FOUND" >> "$GITHUB_ENV"
           echo "SEED_STORE_FILE=$RUNNER_TEMP/seed.keystore" >> "$GITHUB_ENV"
           echo "HAS_SEED_KEY=1" >> "$GITHUB_ENV"
 
-      - name: Build the five seed apps
-        env:
-          SEED_STORE_PASSWORD: ${{ secrets.SEED_STORE_PASSWORD }}
+      - name: Check Leaf's growth rules
         run: |
-          chmod +x gradlew
-          ./gradlew --no-daemon assembleRelease
+          bash .github/scripts/gradle.sh testDebugUnitTest # every part's tests
+          python3 -c "import json; q=json.load(open('core/src/main/assets/selfcheck/questions.json'))['questions']; assert len(q) >= 10 and len({x['id'] for x in q}) == len(q); print(len(q), 'self-check questions OK')"
+
+      - name: Build Leaf
+        run: bash .github/scripts/gradle.sh :app:assembleRelease
 
       - name: Remove the signing key from the build machine
         if: always()
@@ -57,24 +78,53 @@ jobs:
       - name: Collect APKs
         run: |
           mkdir -p apks
-          for m in core memory body mind knowledge; do
-            cp "$m/build/outputs/apk/release/$m-release.apk" "apks/ancilla-$m.apk"
-          done
+          cp app/build/outputs/apk/release/app-release.apk apks/leaf.apk
           ls -la apks
 
       - uses: actions/upload-artifact@v4
         if: env.HAS_SEED_KEY == '1'
         with:
-          name: ancilla-seeds
+          name: leaf
           path: apks/
 
-      - name: Publish to the Releases page
+      # A release only goes out once it has been installed over the published one with its data intact.
+      - name: Get the published Leaf
         if: env.HAS_SEED_KEY == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p old
+          if gh release view leaf-latest >/dev/null 2>&1; then
+            gh release download leaf-latest --pattern leaf.apk --dir old
+            echo "CHECK_UPDATE=1" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Nothing is published yet, so there is no update to check."
+          fi
+
+      - name: Allow hardware acceleration
+        if: env.CHECK_UPDATE == '1'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+
+      - name: Check that it updates over the published Leaf
+        if: env.CHECK_UPDATE == '1'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: python3 .github/scripts/update_check.py old/leaf.apk apks/leaf.apk
+
+      - name: Publish to the Releases page
+        if: env.HAS_SEED_KEY == '1' && (github.ref_name == 'one-app' || github.ref_name == 'main') && !contains(github.event.head_commit.message, '[wip]')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release delete seeds-latest --yes --cleanup-tag || true
-          gh release create seeds-latest apks/*.apk \
-            --title "Ancilla seeds (latest build)" \
-            --notes "Install all five APKs on your phone, then open Core and tap Start." \
+          gh release delete leaf-latest --yes --cleanup-tag || true
+          gh release create leaf-latest apks/*.apk \
+            --title "Leaf (latest build)" \
+            --notes "Install leaf.apk on your phone, open Leaf and tap Start. Then Settings › Load thinking model (Gemma 4 .litertlm) and Load meaning model (EmbeddingGemma .litertlm)." \
             --target "$GITHUB_SHA"

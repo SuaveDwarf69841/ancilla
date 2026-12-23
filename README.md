@@ -1,57 +1,86 @@
-# Ancilla — five seeds
+# Leaf
 
-A personal ancilla built from five Android apps that live only on your phone, talk only to each other, and grow.
+Leaf is a private guide that lives only on your phone (built for a Galaxy S24 Ultra). It is one app with five parts that talk only to each other, and it grows within a locked core.
 
-| Seed | What it does | What it can grow |
-|---|---|---|
-| **Core** | The voice you talk to (on-device AI). Governs every change the seeds make. | Tunes how much memory/library it uses per answer |
-| **Memory** | A self-linking web of memories. Spreading activation, Hebbian links, hot → warm → compressed tiers, lossless archive. | *Guard* skills: words whose memories are never compressed |
-| **Body** | Sleep, steps, heart rate, food, exercise from Health Connect (Samsung Health feeds it). | *Alert* skills: flag values that are unusual for you |
-| **Mind** | Mood check-ins, notes, places (as ~200 m grid cells), screen & social-app time. Finds patterns. | *Rule* skills: test whether X relates to your mood |
-| **Knowledge** | Offline library of files you import (txt, md, html). Feeds answers. | *Watch* skills: topics it keeps feeding to Memory |
+**The privacy wall.** Leaf has no `INTERNET` permission (it is stripped even if a library asks for it), so Android itself blocks any network access. Every database is encrypted (SQLCipher, key held by the Android Keystore). Cloud backup and device transfer are off; Settings › Backup saves an encrypted file you keep, and restores from it. Exact location is stripped; it only ever uses approximate location. Leaf never pays, never messages anyone, never deletes anything of yours.
 
-## How the seeds grow (and why they stay safe)
+## What's new
 
-- Each seed has a **genome**: numbers it is allowed to tune, each with **bounds written in code** that no seed can change.
-- Once a day each seed **reflects** and sends **proposals** to Core — to tune itself or a sibling, or to give a sibling a new skill (e.g. Mind notices sleep affects your mood → proposes Body grows a sleep alert).
-- Core's **locked governor** applies a proposal only if: one change per seed is on trial at a time, at most 2 changes per seed per day, and the target passes its own self-test. After **24 hours**, the change is kept only if that seed's fitness didn't drop — otherwise it's **rolled back automatically**.
-- Skills that are tried 21 times and never help are **pruned**.
-- Everything is written to each seed's **journal**. Core can show all journals and **reset all evolution** in one tap.
+- **Faster and lighter:** Leaf opens faster, background checks do less work, Talk shows replies as they're written, and the AI model leaves memory about 30 seconds after you close Leaf.
+- **Today and Talk:** Today opens with the briefing in the morning and with mood and habits at night. Talk has "Keep this" to save a reply to Memory. Times read naturally ("yesterday").
+- **Memory web:** named topics, colours by source, links between memories and a full-screen view.
+- **Lists by chat:** "add flux and solder to the workshop list", "got the milk", "what's on the shopping list?".
+- **Steps target:** a daily target a little above your own normal, which grows as you walk more.
+- **Fact of the day:** one fact from your library in the morning briefing, leaning toward what you're studying.
+- **Back to training:** after a week or more off, the first session back is a rung easier with two sets.
+- **Sleep:** on Sundays, a note on how steady your sleep start was.
+- **Rock & Gem Guide:** after you log a find, Leaf can offer to add it to your collection there (it asks first). This needs the next Rock & Gem Guide update.
+- **Clearer notifications:** a clearer Leaf icon in each part's colour; switches and ticks are easier to hit.
 
-**Locked core (never self-modified):** the message bus, the permission wall, gene bounds, the governor rules, self-tests, rollback, Core's values.
+### Earlier
 
-**The privacy wall:** none of the apps has the `INTERNET` permission (it's actively stripped even if a library asks for it), so Android itself blocks any network access. The seeds talk through a signature-protected channel that only apps signed with *your* key can use. Backups and device transfer are disabled.
+- **Backups restore safely:** restoring a backup in the last version could leave Leaf unable to open. Now Leaf checks the file first, asks before replacing anything, and goes back to your old data if the restored data won't open. Older backups restore too, and "Restore from a backup" is on the first-day card for a new phone.
+- **Better than scrolling:** when you've been scrolling a while, Leaf can offer one small thing instead: a few quiz cards, an open habit, a bit of training or your project's next step. It's off until you switch on "Offer something better" in Mind. Messaging no longer counts as scrolling, and the scroll interrupter now stops at two a day and stays quiet during wind-down.
+- **Memory search:** finds other forms of a word (gem and gems, run and ran), forgives typos, knows everyday synonyms, searches the whole of long memories, and answers "what did I do yesterday, last week or on Tuesday?".
+- **Wind-down that learns:** Leaf notes when you actually fell asleep on the nights you slept well, mentions it in the wind-down and evening check-in, and suggests starting earlier if short nights keep starting late.
+- **Water and protein:** on training afternoons Leaf checks in once, only if you're clearly behind your own usual.
+- **Workshop time:** tell Leaf "40 minutes on the jasper pendant, sanded the back" to log bench time. Learn shows a seven-day chart, and the Sunday review gives a weekly look at sessions, time, what's next and what's gone quiet.
+- **Field trips:** the evening of a trip, Leaf asks what you found while it's fresh.
+- **Sunday review fixed:** it now includes sleep, training, habits, bench time and four weeks of progress up the training ladders. "How Leaf is growing" opens with the week in short, with Copy and Share.
+- **Overnight work you can rely on:** nights cut short carry on where they stopped, missed ones catch up while charging, late evening jobs run, and reminders and focus timers go off on time and survive a restart.
+- **Better lessons:** watched topics come from your own words on several days, nightly lessons must cite a real fact, and poor saved skills are switched off.
+- **Feel:** touch feedback, smoother tabs and switches, Today follows the shape of your day, and the keyboard no longer covers buttons in pop-up sheets.
+- **Habits:** a Habits list in Mind and on Today. Tick a habit done, undo a tick, add or drop one, or just tell Leaf ("add habit: read 20 minutes", "did my stretches"). The evening check-in mentions any still open, and the Sunday review says which days they stick best.
+- **Lighter weeks:** after six steady weeks of training, Leaf gives you a deload week with two sets of each exercise, so your body catches up. The Sunday review now includes your training week.
+- **"When did I last…?":** Leaf answers from your most recent matching memories, with dates.
+- **New starter knowledge:** bush first aid and cutting cabochons, each with a card deck to quiz on.
+- **Training:** a bodyweight program with four ladders (push, pull, legs, core). Today's session follows how rested you are, and you move up a rung when every set hits the top. Log sets on the Training screen, or just tell Leaf ("push-ups 12, 11, 10").
+- **Learning:** say "quiz me on rocks" and Leaf asks your due cards in conversation, marks your answer and asks the next. "Teach me …" plans a learning path.
+- **Field trips:** tell Leaf where and when you're going. It sends the kit list and safety reminders the day before, and "found red jasper" logs a find.
+- **Mornings:** the briefing opens with one top priority and is written when you wake, so it uses last night's sleep.
+- **Daily Log:** after you log a session, Leaf offers to copy it into Daily Log. Nothing is written until you approve.
 
-## Getting the apps onto your phone
+## The five parts
 
-The five APKs are built in the cloud by GitHub Actions (`.github/workflows/build.yml`).
+| Part | What it does |
+|---|---|
+| **Core** | The guide you talk to (Gemma 4 on the phone). Tools, photos, briefings, goals, people, skill tree, voice through your Buds. Governs every change. |
+| **Memory** | A self-linking web of memories, linked by shared words and by meaning (EmbeddingGemma). Hot, warm and compressed tiers. |
+| **Body** | Sleep, steps, heart rate, food and exercise from Health Connect. Readiness and workout coach, wind-down before bed, water and workout logs, Rest points. |
+| **Mind** | Mood, notes, places, screen time. Finds patterns. Focus blocks (optional Do Not Disturb), a gentle scroll interrupter that can offer something better, learns when your mornings start. |
+| **Knowledge** | Offline library. Tutor with FSRS review cards (hint first, answer when asked), learning paths, teach-back, hobby projects. |
 
-1. Put this project in a **private** GitHub repository and add the signing key as encrypted secrets (see SIGNING.md). The key itself is never stored in the repository.
-2. Every push builds the apps. Open the repo → **Releases** → **seeds-latest** and download the five `.apk` files on your phone.
-3. Tap each to install (allow "install unknown apps" for your browser/Files app when asked).
+## How Leaf grows (and why it stays safe)
 
-Or build on a computer: open the folder in Android Studio → **Build → Build APK(s)**.
+- Each part has a **genome** (numbers with bounds written in code), **skills** (data it knows how to run) and a **playbook** (short plain-language guidance it refines one line at a time).
+- Parts send **proposals**. Overnight, while the phone charges, a **council** of five independent votes decides (3 of 5 needed). A kept change goes on a **24-hour trial** and is rolled back automatically if that part's fitness drops. At most 2 changes per part per day.
+- **New kinds** of ability (a new skill type, new data access, a new kind of notification) wait for your tap. Tuning and new skills of existing types are automatic.
+- Hard limits you control in Settings: pause, quiet hours, a daily nudge budget, which part may use which source, and tool levels (auto, ask, never). Paying, messaging, calling and deleting are locked to never.
+- Every change is in each part's journal; "What Leaf saw today" lists every read.
+
+## Voice
+
+Leaf speaks only through Galaxy Buds (never the phone speaker or a watch). Say "Leaf, stop" while it speaks to stop it. Push-to-talk: the Talk button, the quick-settings tile, the home widget, or a Buds long-press once Leaf is your default digital assistant (Settings › Apps › Default apps › Digital assistant app, then set the Buds long-press to Voice assistant in Galaxy Wearable).
+
+## Your apps
+
+Nightwise, Daily Log, Rock & Gem Guide and Workshop can each add a small "Seedling door" that only Leaf can open (see `seedling-kit/`). Leaf reads summaries from them, adapts when they update (new kinds of data or actions wait for your tap), and its mascot can show short notes inside each app, only about that app's own subject. Leaf never writes into them except actions you approve one by one.
+
+## Getting it onto your phone
+
+Every push to this private repository builds `leaf.apk` on GitHub Actions, signed with your seed key from the encrypted secrets (see SIGNING.md), and publishes it on the **Releases** page as **leaf-latest**. Download it on the phone and tap to install. Updates install over the top and keep your data.
 
 ## First run
 
-1. Open **Core** → tap **Start**. This wakes all the other seeds.
-2. Open **Body** → **Start** → allow the health permissions (and in Health Connect, "access data in background").
-   In Samsung Health → Settings → Health Connect, let Samsung Health share its data.
-3. Open **Mind** → **Start** → allow location, then "Allow all the time". Tap **Allow usage access** and switch on Ancilla Mind.
-4. Open **Knowledge** → **Import files** to add articles or notes.
-5. Optional but recommended: in Core, **Load model file** with a MediaPipe `.task` model (e.g. Gemma 3 1B int4, downloaded in your browser). Without a model, Core still shows what the seeds found.
+1. Open Leaf and tap **Start**, then open Body and Mind once to grant their permissions.
+2. Settings › **Load thinking model**: a Gemma 4 `.litertlm` file (E4B recommended, E2B if you want it lighter). Settings › **Load meaning model**: an EmbeddingGemma `.litertlm` file. Download them in your browser first; Leaf copies them in and never goes online itself.
+3. Optional: make Leaf your digital assistant, add the tiles and the widget, and give Do Not Disturb access for focus and wind-down.
 
-Patterns need at least 7 days of data, so the ancilla gets more interesting after the first week or two.
+Patterns need at least a week of data. Leaf gets more useful after the first couple of weeks.
 
-## Signing key
+## Honest limits
 
-All five apps must be signed with the same key: the seeds only trust apps signed with it, and updates must use the same key to install over the old apps without wiping their data.
-The key is **never** stored in this project. It lives in a private place you control and in GitHub's encrypted secrets. See **SIGNING.md** for how to set it up.
-
-## Version 0.1 — honest limits
-
-- Skills grow as *data* (new rules, alerts, watches, guards) that the seeds already know how to run. Seeds don't rewrite their own program code; that's the planned v0.2 (sandboxed scripts).
-- No on-device fine-tuning yet; the AI model is used as-is.
-- Location "time away" is approximate: one sample per ~30-minute background tick, which Android may delay.
-- Memory linking uses shared words, not meaning; a small on-device embedding model would make it much smarter (v0.2).
-- Mind's patterns are correlations, not proof, and the ancilla is not a doctor.
+- Not yet tested on a real device; first runs may need fixes.
+- The Buds long-press relies on Samsung passing it to the default assistant; if it doesn't, use the tile or widget.
+- Speech recognition and the voice use the phone's own on-device engines.
+- Location is approximate (about 2 km), and patterns are correlations, not proof. Leaf is not a doctor.

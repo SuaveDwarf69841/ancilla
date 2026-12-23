@@ -2,12 +2,13 @@ package com.ancilla.mind
 
 import android.content.ContentValues
 import android.content.Context
-import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteOpenHelper
+import net.zetetic.database.sqlcipher.SQLiteDatabase
+import com.ancilla.seed.SecureDb
 import com.ancilla.seed.Bus
 import com.ancilla.seed.Gene
 import com.ancilla.seed.Metrics
 import com.ancilla.seed.Msg
+import com.ancilla.seed.Policy
 import com.ancilla.seed.Proposals
 import com.ancilla.seed.SeedBrain
 import com.ancilla.seed.SeedMessage
@@ -15,12 +16,14 @@ import com.ancilla.seed.SeedRuntime
 import com.ancilla.seed.Seeds
 import com.ancilla.seed.SkillDef
 import com.ancilla.seed.Text
+import com.ancilla.seed.Topics
+import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.abs
 
-class MindDb(ctx: Context) : SQLiteOpenHelper(ctx, "mind.db", null, 1) {
+class MindDb(ctx: Context) : SecureDb(ctx, "mind.db", 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, date TEXT NOT NULL, text TEXT NOT NULL)")
         db.execSQL("CREATE TABLE mood (date TEXT PRIMARY KEY, score INTEGER NOT NULL, word TEXT, ts INTEGER NOT NULL)")
@@ -28,8 +31,15 @@ class MindDb(ctx: Context) : SQLiteOpenHelper(ctx, "mind.db", null, 1) {
         db.execSQL("CREATE TABLE places (ts INTEGER NOT NULL, date TEXT NOT NULL, hour INTEGER NOT NULL, cell TEXT NOT NULL)")
         db.execSQL("CREATE INDEX idx_places_date ON places(date)")
         db.execSQL("CREATE TABLE insights (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, rule TEXT NOT NULL, text TEXT NOT NULL)")
+        v2(db)
     }
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) v2(db)
+    }
+    private fun v2(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE focus (id INTEGER PRIMARY KEY, start INTEGER NOT NULL, minutes INTEGER NOT NULL, topic TEXT NOT NULL DEFAULT '', " +
+            "done INTEGER NOT NULL DEFAULT 0, actual INTEGER NOT NULL DEFAULT 0)")
+    }
 }
 
 /**
@@ -44,9 +54,10 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
     override val genes = listOf(
         Gene("minR", 0.4, 0.25, 0.8),         // how strong a relationship must be to mention it
         Gene("windowDays", 30.0, 14.0, 90.0), // how far back to look for relationships
+        Gene("scrollMinutes", 25.0, 15.0, 60.0), // unbroken social scrolling before a gentle interruption
     )
 
-    private val db = MindDb(ctx)
+    internal val db = MindDb(ctx)
     private val zone: ZoneId get() = ZoneId.systemDefault()
 
     companion object {
@@ -74,13 +85,20 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
     // ------------------------------------------------------------------ messages
 
     override suspend fun handle(msg: SeedMessage): JSONObject? {
+        when (msg.type) {
+            Msg.ACT -> return act(msg.payload.optString("tool"), msg.payload.optJSONObject("args") ?: JSONObject())
+            Msg.BRIEF -> return JSONObject().put("lines", org.json.JSONArray(briefLines(msg.payload.optString("kind"))))
+        }
         if (msg.type != Msg.METRIC) return null
+        if (msg.payload.has("app")) { onAppData(msg.payload); return SeedRuntime.ok() }
         val days = msg.payload.optJSONArray("days") ?: return null
-        for (i in 0 until days.length()) {
-            val d = days.optJSONObject(i) ?: continue
-            val date = d.optString("date")
-            val m = d.optJSONObject("metrics") ?: continue
-            for (k in m.keys()) if (KEY.matches(k)) putMetric(date, k, m.optDouble(k))
+        db.together {
+            for (i in 0 until days.length()) {
+                val d = days.optJSONObject(i) ?: continue
+                val date = d.optString("date")
+                val m = d.optJSONObject("metrics") ?: continue
+                for (k in m.keys()) if (KEY.matches(k)) putMetric(date, k, m.optDouble(k))
+            }
         }
         return SeedRuntime.ok()
     }
@@ -137,14 +155,22 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
     override suspend fun tick() {
         val now = System.currentTimeMillis()
         val nowDate = LocalDate.now(zone)
-        Senses.currentCell(ctx)?.let { cell ->
+        val place = if (Policy.allowed(ctx, Seeds.MIND, Policy.LOCATION)) Senses.currentCell(ctx) else null
+        place?.let { cell ->
             val hour = java.time.LocalTime.now(zone).hour
             val cv = ContentValues().apply { put("ts", now); put("date", nowDate.toString()); put("hour", hour); put("cell", cell) }
             db.writableDatabase.insert("places", null, cv)
         }
-        derive(nowDate)
-        derive(nowDate.minusDays(1))
+        db.together { derive(nowDate) }
+        // Yesterday is finished, so it only needs one last look.
+        val yesterday = nowDate.minusDays(1)
+        if (store.get("derived") != yesterday.toString()) {
+            db.together { derive(yesterday) }
+            store.put("derived", yesterday.toString())
+        }
         db.writableDatabase.delete("places", "ts < ?", arrayOf((now - 120L * 86_400_000L).toString()))
+
+        try { Breaks.check(this) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { journal("Scroll break problem: ${e.message}") }
 
         if (store.get("rulesDate") != nowDate.toString()) {
             store.put("rulesDate", nowDate.toString())
@@ -174,7 +200,7 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
                 putMetric(d, "away_hours", cells.count { it != home } * SeedRuntime.TICK_MINUTES / 60.0)
             }
         }
-        Senses.usage(ctx, date)?.let { (screen, social) ->
+        if (Policy.allowed(ctx, Seeds.MIND, Policy.USAGE)) Senses.usage(ctx, date)?.let { (screen, social) ->
             putMetric(d, "screen_min", screen)
             putMetric(d, "social_min", social)
         }
@@ -230,6 +256,89 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
         return tried.count { it.useful > 0 }.toDouble() / tried.size
     }
 
+    override fun detail(): JSONObject = JSONObject()
+        .put("wake", store.get("wake") ?: "")
+        .put("focusToday", Focus.minutesOn(ctx, LocalDate.now(zone)))
+        .put("focusEnd", Focus.active(ctx)?.optLong("end") ?: 0L)
+        .put("mood", todayMood()?.first ?: 0)
+        .put("habits", JSONArray(Routines.list(this).map { JSONObject().put("name", it.name).put("perWeek", it.perWeek).put("week", JSONArray(it.week)) }))
+
+    override suspend fun overnight() {
+        Habits.learnWakeTime(ctx)?.let {
+            val t = String.format("%02d:%02d", it.hour, it.minute)
+            if (store.get("wake") != t) journal("Your mornings usually start around $t.")
+            store.put("wake", t)
+        }
+    }
+
+    private fun act(tool: String, a: JSONObject): JSONObject? = when (tool) {
+        "log_mood" -> {
+            val score = a.optInt("score", 0)
+            if (score !in 1..5) JSONObject().put("message", "Mood needs a score from 1 to 5.")
+            else { logMood(score, a.optString("word")); JSONObject().put("message", "Logged mood $score/5.") }
+        }
+        "start_focus" -> JSONObject().put("message", Focus.start(ctx, a.optInt("minutes", 25), a.optString("topic")))
+        "add_habit" -> JSONObject().put("message", Routines.add(this, a.optString("name"), a.optInt("per_week", 7)))
+        "habit_done" -> JSONObject().put("message", Routines.done(this, a.optString("name")))
+        "drop_habit" -> JSONObject().put("message", Routines.drop(this, a.optString("name")))
+        else -> null
+    }
+
+    private fun briefLines(kind: String): List<String> {
+        val out = ArrayList<String>()
+        val today = LocalDate.now(zone)
+        when (kind) {
+            "morning" -> {
+                metric("mood", today.minusDays(1))?.let { out.add("Yesterday's mood: ${it.toInt()}/5.") }
+                metric("screen_min", today.minusDays(1))?.let { out.add("Screen time yesterday: ${Metrics.fmt("screen_min", it)}.") }
+            }
+            "evening" -> {
+                val f = Focus.minutesOn(ctx, today)
+                if (f > 0) out.add("Focused for $f minutes today.")
+                Senses.usage(ctx, today)?.let { (screen, social) ->
+                    out.add("Screen ${screen.toInt()} min today, ${social.toInt()} of it social.")
+                }
+                if (todayMood() == null) out.add("No mood logged today.")
+                Routines.eveningLine(this)?.let { out.add(it) }
+            }
+            "review" -> {
+                var f = 0
+                for (i in 0..6) f += Focus.minutesOn(ctx, today.minusDays(i.toLong()))
+                out.add("Focus this week: $f minutes.")
+                recentInsights(1).firstOrNull()?.let { out.add("Pattern: ${it.second}") }
+                out.addAll(Routines.weekLines(this))
+                Breaks.weekLine(this)?.let { out.add(it) }
+            }
+        }
+        return out
+    }
+
+    /** Numbers your apps share (Daily Log's mood, habits, journal counts) join Mind's timeline. */
+    private fun onAppData(p: JSONObject) {
+        val app = p.optString("app")
+        val data = p.optJSONObject("data") ?: return
+        val today = LocalDate.now(zone).toString()
+        for (k in data.keys()) {
+            val v = data.opt(k)
+            if (v is Number) {
+                val key = "${app}_$k".lowercase().replace(Regex("[^a-z_]"), "_").take(30)
+                if (KEY.matches(key)) putMetric(today, key, v.toDouble())
+            }
+        }
+    }
+
+    fun playbookLine(topic: String): String? =
+        com.ancilla.seed.Playbook.lines(this)
+            .firstOrNull { it.lowercase().startsWith("$topic:") }?.substringAfter(':')?.trim()?.takeIf { it.isNotBlank() }
+
+    override fun starterPlaybook() = listOf(
+        "interrupt: You've been scrolling for about {min} minutes. Still choosing this, or drifting?",
+        "Point at patterns, never diagnose. Say 'tends to', not 'causes'.",
+        "Back off when a nudge is ignored twice in a row.",
+        "Suggest a focus block when they say they're stuck or putting something off.",
+        "Notice good days as well as bad ones.",
+    )
+
     override fun summary(): String {
         val sb = StringBuilder()
         todayMood()?.let { (s, w) -> sb.append("Mood today: $s/5").append(if (w.isNotBlank()) " ($w)" else "").append(". ") }
@@ -237,7 +346,8 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
         val parts = listOf("places", "away_hours", "screen_min", "social_min")
             .mapNotNull { k -> metric(k, y)?.let { "${Metrics.label(k)} ${Metrics.fmt(k, it)}" } }
         if (parts.isNotEmpty()) sb.append("Yesterday: ").append(parts.joinToString(", ")).append(". ")
-        recentInsights(1).firstOrNull()?.let { sb.append("Latest pattern: ").append(it.second) }
+        recentInsights(1).firstOrNull()?.let { sb.append("Latest pattern: ").append(it.second).append(" ") }
+        Routines.summary(this)?.let { sb.append(it) }
         return sb.toString().trim().ifBlank { "Nothing observed yet." }
     }
 
@@ -266,7 +376,7 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
 
         // 2. Any metric without a rule yet → Mind grows a rule for it.
         val withRule = skills.list("rule", activeOnly = false).map { it.spec.optString("a") }.toSet()
-        val keys = db.readableDatabase.rawQuery("SELECT DISTINCT key FROM metrics", null).use { c ->
+        val keys = db.readableDatabase.rawQuery("SELECT DISTINCT key FROM metrics", arrayOf<String>()).use { c ->
             val o = ArrayList<String>()
             while (c.moveToNext()) o.add(c.getString(0))
             o
@@ -278,27 +388,25 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
 
         // 3. Curiosities you keep writing about → Knowledge watches them.
         val since = System.currentTimeMillis() - 14L * 86_400_000L
-        val recentNotes = db.readableDatabase.rawQuery("SELECT text FROM notes WHERE ts > ?", arrayOf(since.toString())).use { c ->
-            val o = ArrayList<String>()
-            while (c.moveToNext()) o.add(c.getString(0))
+        val recentNotes = db.readableDatabase.rawQuery("SELECT date, text FROM notes WHERE ts > ?", arrayOf(since.toString())).use { c ->
+            val o = ArrayList<Pair<String, String>>()
+            while (c.moveToNext()) o.add(c.getString(0) to c.getString(1))
             o
         }
-        val counts = HashMap<String, Int>()
-        for (n in recentNotes) for (t in Text.terms(n).distinct()) counts[t] = (counts[t] ?: 0) + 1
-        for ((term, c) in counts.entries.filter { it.value >= 3 }.sortedByDescending { it.value }.take(2)) {
+        for (t in Topics.pick(recentNotes).take(2)) {
             proposeOnce(
-                "watch:$term",
-                Proposals.skill(Seeds.KNOWLEDGE, SkillDef("watch:$term", "watch", JSONObject().put("topic", term)),
-                    "You've written about '$term' in $c notes lately."),
+                "watch:${t.word}",
+                Proposals.skill(Seeds.KNOWLEDGE, SkillDef("watch:${t.word}", "watch", JSONObject().put("topic", t.word)),
+                    "You wrote about '${t.word}' on ${t.days} different days in the last two weeks."),
                 out
             )
         }
 
         // 4. Things you asked to remember → Memory guards those words forever.
-        for (n in recentNotes) {
+        for ((_, n) in recentNotes) {
             val low = n.trim().lowercase()
             if (!(low.startsWith("remember") || low.contains("important"))) continue
-            for (term in Text.terms(n).filter { it != "remember" && it != "important" }.take(2)) {
+            for (term in Text.terms(n).filter { Text.watchable(it) }.take(2)) {
                 proposeOnce(
                     "guard:$term",
                     Proposals.skill(Seeds.MEMORY, SkillDef("guard:$term", "guard", JSONObject().put("word", term)),

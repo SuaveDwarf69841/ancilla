@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <style name="Theme.Leaf" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">#1C6848</item>
+        <item name="android:colorPrimaryDark">#EDF2EE</item>
+        <item name="android:colorAccent">#1C6848</item>
+        <item name="android:windowBackground">@color/leaf_bg</item>
+        <item name="android:statusBarColor">@color/leaf_bg</item>
+        <item name="android:navigationBarColor">@color/leaf_bg</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:textColorPrimary">#11201A</item>
+        <item name="android:textColorSecondary">#55675E</item>
+        <item name="android:fontFamily">@font/leaf_regular</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/leaf_bg</item>
+    </style>
+</resources>

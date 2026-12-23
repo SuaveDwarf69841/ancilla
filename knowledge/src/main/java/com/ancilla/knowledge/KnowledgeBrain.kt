@@ -2,13 +2,14 @@ package com.ancilla.knowledge
 
 import android.content.ContentValues
 import android.content.Context
-import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteOpenHelper
+import net.zetetic.database.sqlcipher.SQLiteDatabase
+import com.ancilla.seed.SecureDb
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.ancilla.seed.Bus
 import com.ancilla.seed.Gene
 import com.ancilla.seed.Msg
+import com.ancilla.seed.Offer
 import com.ancilla.seed.Proposals
 import com.ancilla.seed.SeedBrain
 import com.ancilla.seed.SeedMessage
@@ -18,13 +19,28 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.sqrt
 
-class KnowledgeDb(ctx: Context) : SQLiteOpenHelper(ctx, "knowledge.db", null, 1) {
+class KnowledgeDb(ctx: Context) : SecureDb(ctx, "knowledge.db", 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE docs (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, added INTEGER NOT NULL, chars INTEGER NOT NULL)")
         db.execSQL("CREATE VIRTUAL TABLE chunks USING fts4(doc_id, title, body)")
         db.execSQL("CREATE TABLE sent (chunk INTEGER PRIMARY KEY)")
+        v2(db)
     }
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) v2(db)
+    }
+    private fun v2(db: SQLiteDatabase) {
+        // Tutor: review cards scheduled with FSRS.
+        db.execSQL("CREATE TABLE cards (id INTEGER PRIMARY KEY AUTOINCREMENT, front TEXT NOT NULL, back TEXT NOT NULL, topic TEXT NOT NULL DEFAULT '', " +
+            "created INTEGER NOT NULL, due INTEGER NOT NULL, stability REAL NOT NULL DEFAULT 0, difficulty REAL NOT NULL DEFAULT 0, " +
+            "reps INTEGER NOT NULL DEFAULT 0, lapses INTEGER NOT NULL DEFAULT 0, last INTEGER NOT NULL DEFAULT 0)")
+        db.execSQL("CREATE TABLE reviews (ts INTEGER NOT NULL, card INTEGER NOT NULL, grade INTEGER NOT NULL)")
+        // Learning paths: an ordered set of steps toward something you want to understand.
+        db.execSQL("CREATE TABLE paths (id INTEGER PRIMARY KEY AUTOINCREMENT, topic TEXT NOT NULL, steps TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL)")
+        // Hobby projects: what you're making, where it's at, and the next step.
+        db.execSQL("CREATE TABLE projects (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active', " +
+            "next_step TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', updated INTEGER NOT NULL)")
+    }
 }
 
 /**
@@ -41,7 +57,8 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
         Gene("digestPerTopic", 2.0, 1.0, 5.0),
     )
 
-    private val db = KnowledgeDb(ctx)
+    internal val db = KnowledgeDb(ctx)
+    val tutor by lazy { Tutor(this) }
 
     data class Passage(val rowid: Long, val title: String, val text: String, val score: Double)
 
@@ -49,19 +66,76 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
         if (type != "watch") return "Knowledge only grows 'watch' skills"
         val t = spec.optString("topic")
         if (Text.terms(t) != listOf(t) || t.length > 30) return "topic must be one meaningful lowercase word"
+        if (!Text.watchable(t)) return "'$t' is too general to watch"
         return null
+    }
+
+    /** Watching a topic means passing on library passages about it, so there must be some, and not everywhere. */
+    override fun worthGrowing(type: String, spec: JSONObject): String? {
+        if (type != "watch") return null
+        val topic = spec.optString("topic")
+        val n = db.readableDatabase.rawQuery("SELECT COUNT(*) FROM chunks WHERE chunks MATCH ?", arrayOf(topic)).use { c ->
+            if (c.moveToFirst()) c.getLong(0) else 0L
+        }
+        val all = chunkCount()
+        return when {
+            n == 0L -> "nothing in the library about '$topic' yet"
+            all >= 20 && n * 5 > all * 2 -> "'$topic' is all through the library, so it isn't a topic"
+            else -> null
+        }
     }
 
     // ------------------------------------------------------------------ messages
 
     override suspend fun handle(msg: SeedMessage): JSONObject? {
+        when (msg.type) {
+            Msg.ACT -> {
+                val a = msg.payload.optJSONObject("args") ?: JSONObject()
+                when (msg.payload.optString("tool")) {
+                    "plan_trip" -> return JSONObject().put("message", Trips.plan(this, a.optString("place"), a.optString("date")))
+                    "log_bench" -> return JSONObject().put("message", Workshop.log(this, a.optString("project"), a.optInt("minutes", 0), a.optString("done"), a.optString("next")))
+                    "log_find" -> return JSONObject().put("message", Trips.logFind(this, a.optString("what"), a.optString("where"), a.optString("note")))
+                    "quiz_me" -> return JSONObject().put("message", Quiz.start(this, a.optString("topic")))
+                    "grade_card" -> return JSONObject().put("message", Quiz.grade(this, a.optString("result")))
+                    "start_path" -> {
+                        val t = a.optString("topic").trim()
+                        if (t.isBlank()) return JSONObject().put("message", "What would they like to learn?")
+                        val p = Paths.create(this, t) ?: return JSONObject().put("message", "Couldn't plan that without the thinking model.")
+                        return JSONObject().put("message", "Learning path for $t (${p.steps.size} steps). First: ${p.steps.first()}")
+                    }
+                }
+                if (msg.payload.optString("tool") != "add_card") return null
+                val front = a.optString("front").trim()
+                val back = a.optString("back").trim()
+                if (front.isBlank() || back.isBlank()) return JSONObject().put("message", "A card needs a question and an answer.")
+                tutor.add(front, back, a.optString("topic"))
+                return JSONObject().put("message", "Added a review card: \"${Text.clip(front, 60)}\". It will come up tomorrow.")
+            }
+            Msg.OFFER -> return JSONObject().put("offers", JSONArray(offers().map { it.json() }))
+            Msg.BRIEF -> return JSONObject().put("lines", org.json.JSONArray(briefLines(msg.payload.optString("kind"))))
+            Msg.METRIC -> { onAppData(msg.payload); return null }
+        }
         if (msg.type != Msg.QUERY) return null
-        val hits = search(msg.payload.optString("text"), msg.payload.optInt("k", 3))
-        store.ema("hitRate", if (hits.isEmpty()) 0.0 else 1.0)
-        store.putNum("queries", store.getLong("queries") + 1)
+        val k = msg.payload.optInt("k", 3)
+        val hits = if (k > 0) search(msg.payload.optString("text"), k) else emptyList()
+        if (k > 0) {
+            store.ema("hitRate", if (hits.isEmpty()) 0.0 else 1.0)
+            store.putNum("queries", store.getLong("queries") + 1)
+        }
         return JSONObject().put("results", JSONArray(hits.map {
             JSONObject().put("title", it.title).put("text", it.text).put("score", it.score)
-        }))
+        })).also { r -> Quiz.pending(this)?.let { c -> r.put("quiz", JSONObject().put("front", c.front).put("back", c.back)) } }
+    }
+
+    /** Small things to do instead of scrolling: a few cards, a project's next step, a learning step. */
+    private fun offers(): List<Offer> {
+        val learn = "com.ancilla.knowledge.LearnActivity"
+        val out = ArrayList<Offer>()
+        val n = minOf(tutor.dueCount(), LearnActivity.FEW)
+        if (n >= 3) out.add(Offer("cards", "$n quiz cards, about ${tutor.minutesFor(n)} minute${if (tutor.minutesFor(n) == 1) "" else "s"}", learn, "review"))
+        Projects.active(this).firstOrNull { it.next.isNotBlank() }?.let { out.add(Offer("project", "${it.name}, next step: ${it.next.trim().trimEnd('.')}", learn)) }
+        Paths.current(this)?.let { (topic, step) -> out.add(Offer("path", "the next step in $topic: ${step.trim().trimEnd('.')}", learn)) }
+        return out
     }
 
     // ------------------------------------------------------------------ library
@@ -78,7 +152,14 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
         } ?: return "Couldn't open $name."
         val lower = name.lowercase()
         val text = if (lower.endsWith(".html") || lower.endsWith(".htm") || raw.trimStart().startsWith("<")) stripHtml(raw) else raw
-        val title = name.substringBeforeLast('.')
+        return importText(name.substringBeforeLast('.'), text)
+    }
+
+    fun hasDoc(title: String): Boolean =
+        db.readableDatabase.rawQuery("SELECT 1 FROM docs WHERE title = ?", arrayOf(title)).use { it.moveToFirst() }
+
+    fun importText(title: String, text: String): String {
+        val name = title
         val chunks = chunk(text)
         if (chunks.isEmpty()) return "$name had no readable text."
 
@@ -156,8 +237,8 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
         return found.sortedByDescending { it.score }.take(k.coerceIn(1, 10))
     }
 
-    fun docCount(): Long = db.readableDatabase.rawQuery("SELECT COUNT(*) FROM docs", null).use { c -> if (c.moveToFirst()) c.getLong(0) else 0 }
-    fun chunkCount(): Long = db.readableDatabase.rawQuery("SELECT COUNT(*) FROM chunks", null).use { c -> if (c.moveToFirst()) c.getLong(0) else 0 }
+    fun docCount(): Long = db.readableDatabase.rawQuery("SELECT COUNT(*) FROM docs", arrayOf<String>()).use { c -> if (c.moveToFirst()) c.getLong(0) else 0 }
+    fun chunkCount(): Long = db.readableDatabase.rawQuery("SELECT COUNT(*) FROM chunks", arrayOf<String>()).use { c -> if (c.moveToFirst()) c.getLong(0) else 0 }
 
     fun recentDocs(n: Int): List<String> =
         db.readableDatabase.rawQuery("SELECT title FROM docs ORDER BY id DESC LIMIT ?", arrayOf(n.toString())).use { c ->
@@ -169,10 +250,13 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
     // ------------------------------------------------------------------ ticking
 
     override suspend fun tick() {
+        tutor.nudgeIfDue()
+        try { Trips.tick(this) } catch (e: Exception) { journal("Trip reminder problem: ${e.message}") }
+        Projects.checkStale(this)
         val today = java.time.LocalDate.now().toString()
         if (store.get("watchDate") == today) return
         store.put("watchDate", today)
-        val sent = db.readableDatabase.rawQuery("SELECT chunk FROM sent", null).use { c ->
+        val sent = db.readableDatabase.rawQuery("SELECT chunk FROM sent", arrayOf<String>()).use { c ->
             val s = HashSet<Long>()
             while (c.moveToNext()) s.add(c.getLong(0))
             s
@@ -199,12 +283,16 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
     }
 
     override fun selfTest(): Boolean {
-        val probe = db.readableDatabase.rawQuery("SELECT body FROM chunks LIMIT 1", null).use { c ->
+        val probe = db.readableDatabase.rawQuery("SELECT body FROM chunks LIMIT 1", arrayOf<String>()).use { c ->
             if (c.moveToFirst()) c.getString(0) else null
         } ?: return true
         if (Text.terms(probe).isEmpty()) return true
         return search(probe.take(200), 1).isNotEmpty()
     }
+
+    override fun detail(): JSONObject = JSONObject()
+        .put("due", tutor.dueCount()).put("cards", tutor.count()).put("docs", docCount())
+        .put("step", Paths.current(this)?.second ?: "")
 
     override fun summary(): String {
         val d = docCount()
@@ -229,4 +317,55 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
         }
         return out
     }
+
+    // ------------------------------------------------------------------ briefings, apps, playbook
+
+    private fun briefLines(kind: String): List<String> {
+        val out = ArrayList<String>()
+        val due = tutor.dueCount()
+        when (kind) {
+            "morning" -> {
+                if (due > 0) out.add("$due review card${if (due == 1) "" else "s"} ready (about ${tutor.minutesFor(due)} min).")
+                Projects.active(this).firstOrNull { it.next.isNotBlank() }?.let { out.add("Next on ${it.name}: ${it.next}") }
+                Paths.current(this)?.let { (topic, step) -> out.add("Learning $topic, next step: $step") }
+                Trips.briefLine(this)?.let { out.add(it) }
+                if (store.get("fact:on") != "0") try { DailyFact.briefLine(this)?.let { out.add(it) } } catch (e: Exception) { journal("Daily fact problem: ${e.message}") }
+            }
+            "evening" -> {
+                val n = tutor.reviewedToday()
+                if (n > 0) out.add("You reviewed $n card${if (n == 1) "" else "s"} today.")
+            }
+            "review" -> {
+                out.add("Cards reviewed this week: ${tutor.reviewedSince(System.currentTimeMillis() - 7L * 86_400_000L)}; retention ${tutor.retentionText()}.")
+                val a = Projects.active(this)
+                val bench = Workshop.weekLines(this)
+                if (bench.isNotEmpty()) out.addAll(bench)
+                else if (a.isNotEmpty()) out.add("Projects on the go: " + a.joinToString(", ") { it.name } + ".")
+            }
+        }
+        return out
+    }
+
+    /** Rock & Gem Guide finds arrive here: each new find becomes a card, so you learn your own collection. */
+    private fun onAppData(p: JSONObject) {
+        if (p.optString("app") != "rockgem") return
+        val finds = p.optJSONObject("data")?.optJSONArray("recent_finds") ?: return
+        for (i in 0 until finds.length()) {
+            val f = finds.optJSONObject(i) ?: continue
+            val name = f.optString("name").trim()
+            val key = "find:" + f.optString("id", name)
+            if (name.isBlank() || store.get(key) != null) continue
+            store.put(key, "1")
+            val clues = listOf("hardness", "lustre", "streak", "colour", "where").mapNotNull { k -> f.optString(k).takeIf { it.isNotBlank() }?.let { "$k: $it" } }
+            if (clues.isNotEmpty()) tutor.add("Which of your finds: ${clues.joinToString(", ")}?", name, "rocks")
+        }
+    }
+
+    override fun starterPlaybook() = listOf(
+        "Teach hint-first: give the smallest useful hint, then a bigger one, then the answer only if asked.",
+        "Keep review sessions short; ten cards a day beats fifty once a week.",
+        "Tie new ideas to something they already know or own (their tools, their finds, their work).",
+        "Suggest a teach-back when a topic has been studied three times.",
+        "Projects need one concrete next step, small enough to start in ten minutes.",
+    )
 }

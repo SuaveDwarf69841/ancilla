@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Uses Leaf the way a person would: taps, types, and checks what the screen says afterwards.
+tap_through.py <folder for pictures> <light|dark>. Prints one TAPS line per flow."""
+import re, subprocess, sys, time
+import xml.etree.ElementTree as ET
+
+PKG = "com.seedling.leaf"
+OUT, THEME = sys.argv[1], sys.argv[2]
+
+
+def adb(*a, raw=False):
+    r = subprocess.run(["adb", *a], capture_output=True, timeout=120).stdout
+    return r if raw else r.decode(errors="replace")
+
+
+def shot(name):
+    with open(f"{OUT}/{THEME}-tap-{name}.png", "wb") as f:
+        f.write(adb("exec-out", "screencap", "-p", raw=True))
+
+
+def nodes():
+    for _ in range(5):
+        adb("shell", "uiautomator", "dump", "/sdcard/u.xml")
+        x = adb("exec-out", "cat", "/sdcard/u.xml")
+        if x.startswith("<?xml"):
+            return [n.attrib for n in ET.fromstring(x[: x.rindex(">") + 1]).iter("node")]
+        time.sleep(1)
+    return []
+
+
+def says(n):
+    return (n["text"], n["content-desc"])
+
+
+def find(label, scrolls=0):
+    """The node that says exactly [label], swiping down the page up to [scrolls] times to reach it."""
+    for i in range(scrolls + 1):
+        for n in nodes():
+            if label in says(n):
+                l, t, r, b = map(int, re.findall(r"\d+", n["bounds"]))
+                if b - t > 20: return (l + r) // 2, (t + b) // 2
+        if i < scrolls: adb("shell", "input", "swipe", "540", "1500", "540", "900", "400"); time.sleep(1)
+    return None
+
+
+def need(label, scrolls=0):
+    at = find(label, scrolls)
+    if not at: raise AssertionError(f"couldn't find '{label}'; on screen: {[s for n in nodes() for s in says(n) if s][:40]}")
+    return at
+
+
+def tap(label, scrolls=0, wait=1.5):
+    x, y = need(label, scrolls)
+    adb("shell", "input", "tap", str(x), str(y)); time.sleep(wait)
+
+
+def write(words):
+    adb("shell", "input", "text", words.replace(" ", "%s")); time.sleep(1)
+
+
+def back():
+    adb("shell", "input", "keyevent", "BACK"); time.sleep(1.5)
+
+
+def show(cls, *extra):
+    adb("shell", "am", "force-stop", PKG)
+    adb("shell", "am", "start", "-W", "-n", f"{PKG}/{cls}", *extra); time.sleep(4)
+
+
+def sets():
+    show("com.ancilla.body.TrainingActivity", "--es", "log", "legs")
+    tap("More in set 1"); tap("Save"); time.sleep(1)
+    for _ in range(5):
+        if any(n["text"].startswith("Done today: reverse lunges") for n in nodes()): shot("sets"); return
+        adb("shell", "input", "swipe", "540", "1500", "540", "900", "400"); time.sleep(1)
+    raise AssertionError("the saved sets are not on screen")
+
+
+def habits():
+    """'read' sits beside 'read 20 minutes', so this also checks that one never stands in for the other."""
+    show("com.ancilla.mind.MainActivity")
+    tap('A habit, like "stretch"', 6); write("read"); shot("habit-typed")
+    tap("Add", 2); need("Read"); shot("habit-sheet")
+    tap("5"); tap("Start", wait=3)
+    need("0 of 5 days this week", 3)
+    tap("Mark read done today", wait=3); need("read, done today"); need("1 of 5 days this week"); need("Mark read 20 minutes done today"); shot("habit-done")
+    tap("read, done today", wait=3); need("Mark read done today"); need("0 of 5 days this week")
+    tap("Stop tracking read"); shot("habit-stop"); tap("Stop tracking", wait=3)
+    if find("Mark read done today"): raise AssertionError("the dropped habit is still listed")
+    need("Mark read 20 minutes done today")
+
+
+def today():
+    show("com.ancilla.core.MainActivity")
+    tap("Mark read 20 minutes done today", 8, wait=4); need("read 20 minutes, done today")
+
+
+def talk():
+    show("com.ancilla.core.MainActivity")
+    tap("Ask Leaf anything", 3, wait=2); write("What should I cut first today?"); shot("talk-typing")
+    back()
+    tap("Guide"); shot("talk-mode"); back()
+    tap("Ask about a photo"); shot("talk-photo"); back()
+    tap("Send", wait=12); shot("talk-reply"); tap("Keep this", wait=3)
+    if find("Keep this"): raise AssertionError("the reply can be kept twice")
+    show("com.ancilla.memory.MainActivity"); need("Newest", 6); shot("talk-kept")
+
+
+def focus():
+    show("com.ancilla.mind.MainActivity")
+    tap("Start", wait=4); need("left" if find("left") else "End early"); shot("focus")
+    tap("End early", wait=3); need("Start")
+
+
+def person():
+    show("com.ancilla.core.GuideActivity", "--es", "section", "people")
+    tap("Add someone", 4); tap("Name"); write("Priya"); shot("person-sheet")
+    b = next((n["bounds"] for n in nodes() if "Add" in says(n)), "[0,0][0,0]")
+    _, top, _, bottom = map(int, re.findall(r"\d+", b))
+    if bottom - top < 120: raise AssertionError(f"the keyboard hides the Add button: {b}")
+
+
+def bench():
+    show("com.ancilla.knowledge.LearnActivity")
+    tap("Jasper pendant", 8); tap("30m"); tap("What did you do?"); write("sanded the back"); shot("bench-sheet")
+    tap("Log progress", wait=3); need("3 h 55 min at the bench", 2); shot("bench")
+
+
+def web():
+    """From a memory to one it is linked to, then the whole web, moved by hand."""
+    show("com.ancilla.memory.MainActivity")
+    tap("Search your memories"); write("jasper"); tap("Search", wait=3)
+    hit = next((n["text"] for n in nodes() if "jasper" in n["text"].lower() and len(n["text"]) > 20), None)
+    if not hit: raise AssertionError("no memory found for jasper")
+    tap(hit); need("Linked to"); shot("memory-linked")
+    show("com.ancilla.memory.MainActivity")
+    tap("Explore the web", 4, wait=3); need("Your web")
+    adb("shell", "input", "swipe", "540", "1200", "300", "900", "400"); shot("web-moved")
+
+
+def tabs():
+    show("com.ancilla.core.MainActivity")
+    for t in ("Talk", "Life", "Leaf", "Today"): tap(t, wait=1)
+    need("Today")
+
+
+adb("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "1")
+for flow in (sets, habits, today, talk, focus, person, bench, web, tabs):
+    try:
+        flow(); print(f"TAPS {flow.__name__}: ok", flush=True)
+    except Exception as e:
+        shot(f"failed-{flow.__name__}"); print(f"TAPS {flow.__name__}: FAILED, {e}", flush=True)
