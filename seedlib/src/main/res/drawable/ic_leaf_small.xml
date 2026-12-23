@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Leaf's five parts around one light. For notifications and quick-settings tiles. -->
+<!-- Leaf's five parts, with space between them so they still read as petals at notification size. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="#FFFFFF" android:fillAlpha="1" android:pathData="M12.00,12.00C8.19,9.31 8.64,4.38 12.00,0.80C15.36,4.38 15.81,9.31 12.00,12.00Z" />
-    <path android:fillColor="#FFFFFF" android:fillAlpha="1" android:pathData="M12.00,12.00C13.19,8.17 17.34,7.23 21.16,9.02C19.12,12.72 15.21,14.40 12.00,12.00Z" />
-    <path android:fillColor="#FFFFFF" android:fillAlpha="1" android:pathData="M12.00,12.00C16.38,11.94 18.76,15.94 18.19,20.52C13.65,19.65 10.59,16.15 12.00,12.00Z" />
-    <path android:fillColor="#FFFFFF" android:fillAlpha="1" android:pathData="M12.00,12.00C13.29,15.80 10.49,19.00 6.34,19.79C5.81,15.60 7.99,11.95 12.00,12.00Z" />
-    <path android:fillColor="#FFFFFF" android:fillAlpha="1" android:pathData="M12.00,12.00C8.49,14.62 4.22,12.79 1.99,8.75C6.17,6.78 10.70,7.81 12.00,12.00Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M12.00,9.90C8.00,7.30 9.00,3.50 12.00,1.10C15.00,3.50 16.00,7.30 12.00,9.90Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M14.47,11.70C15.71,7.09 19.63,6.87 22.84,8.98C21.49,12.57 18.18,14.70 14.47,11.70Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M13.53,14.60C18.29,14.36 19.72,18.02 18.70,21.72C14.86,21.54 11.82,19.06 13.53,14.60Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M10.47,14.60C12.18,19.06 9.14,21.54 5.30,21.72C4.28,18.02 5.71,14.36 10.47,14.60Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M9.53,11.70C5.82,14.70 2.51,12.57 1.16,8.98C4.37,6.87 8.29,7.09 9.53,11.70Z" />
 </vector>

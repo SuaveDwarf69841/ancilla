@@ -181,6 +181,7 @@ object Nudge {
         val id = noteId ?: (System.currentTimeMillis() % 1_000_000).toInt()
         val b = Notification.Builder(app, if (urgent) URGENT_CHANNEL else CHANNEL)
             .setSmallIcon(R.drawable.ic_leaf_small)
+            .setColor(Look.part(part, dark = false))
             .setContentTitle(if (part == Seeds.CORE) "Leaf" else "Leaf · ${Seeds.name(part)}")
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
