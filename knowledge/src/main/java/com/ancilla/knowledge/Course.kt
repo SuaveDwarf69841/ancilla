@@ -59,6 +59,8 @@ object CourseText {
     private const val TOGETHER = 110
 
     private val SKIP = setOf("references", "see also", "external links", "further reading", "contents", "bibliography", "notes", "sources", "navigation menu")
+    /** A capital in the middle of a sentence. */
+    private val NAME = Regex("(?<=[\\p{Ll},;] )(\\p{Lu}[\\p{L}'’]*)")
     private val HASH = Regex("^#{1,6}\\s+(.+?)\\s*#*$")
 
     private class Part(val head: String, val paras: ArrayList<String> = ArrayList()) { fun words() = paras.sumOf { count(it) } }
@@ -117,13 +119,13 @@ object CourseText {
         val lessons = if (parts.isEmpty()) plain(intro).also { intro.clear() } else {
             // A long opening is worth reading in its own right; a line or two is only a note.
             if (intro.sumOf(::count) > 2 * SHORT) parts.add(0, Part("Introduction", ArrayList(intro))).also { intro.clear() }
-            join(parts, Regex("(?<![\\p{L}'’-])\\p{Ll}[\\p{L}'’]*").findAll(text).map { it.value }.toSet())
+            join(parts, NAME.findAll(text).map { it.groupValues[1] }.toSet())
         }
         return Course(guide, intro.joinToString("\n\n"), unique(lessons))
     }
 
     /** Short neighbours become one lesson, each keeping its heading; long ones are cut. */
-    private fun join(parts: List<Part>, small: Set<String>): List<Lesson> {
+    private fun join(parts: List<Part>, names: Set<String>): List<Lesson> {
         val out = ArrayList<Lesson>()
         var i = 0
         while (i < parts.size) {
@@ -131,7 +133,7 @@ object CourseText {
             while (i < parts.size && run.size < 3 && run.last().words() < SHORT && parts[i].words() < SHORT && run.sumOf { it.words() } + parts[i].words() <= TOGETHER) run.add(parts[i++])
             if (run.size > 1) {
                 val heads = run.map { it.head }
-                out.add(Lesson(heads.first() + heads.drop(1).joinToString("") { ", " + soft(it, small) }, run.joinToString("\n\n") { it.head + ". " + it.paras.joinToString("\n\n") }, heads))
+                out.add(Lesson(heads.first() + heads.drop(1).joinToString("") { ", " + soft(it, names) }, run.joinToString("\n\n") { it.head + ". " + it.paras.joinToString("\n\n") }, heads))
                 continue
             }
             val p = run[0]
@@ -141,10 +143,12 @@ object CourseText {
         return out
     }
 
-    /** A heading in the middle of a title starts small, unless its first word is a name: one the guide never writes small. */
-    private fun soft(head: String, small: Set<String>): String {
+    /** A heading in the middle of a title starts small, unless it opens with a name. */
+    private fun soft(head: String, names: Set<String>): String {
         val first = head.takeWhile { it.isLetter() || it in "'’" }
-        return if (first.isNotEmpty() && first.lowercase() in small && first.drop(1).none { it.isUpperCase() }) first.lowercase() + head.substring(first.length) else head
+        val next = head.drop(first.length).trimStart().firstOrNull()
+        val name = first.length < 2 || first.drop(1).any { it.isUpperCase() } || first in names || next?.isUpperCase() == true
+        return if (name) head else first.replaceFirstChar { it.lowercase() } + head.drop(first.length)
     }
 
     /** Text without headings: lessons of a page or so, each named by how it begins. */

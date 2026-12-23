@@ -74,16 +74,17 @@ class CourseTest {
     @Test fun marksAreLeftOutOfWhatYouRead() {
         val c = CourseText.cut("Notes", "# Notes\n\n## Tools\n\n**Files** come in *several* cuts, see [the chart](http://x.y/z) and `2/0` blades.\n\n- A flat file\n- A round file\n\n" +
             "| Grit | Use |\n|---|---|\n| 400 | Shaping |\n\n## Safety\n\nWear glasses whenever you cut, and keep the bench clear of anything you don't need for the job in hand.")
-        assertEquals(listOf("Tools, Safety"), c.lessons.map { it.title })
+        assertEquals(listOf("Tools, safety"), c.lessons.map { it.title })
         assertEquals("Tools. Files come in several cuts, see the chart and 2/0 blades.\n\n• A flat file\n• A round file\n\n• Grit: Use\n\n• 400: Shaping",
             c.lessons[0].text.substringBefore("\n\nSafety."))
     }
 
     @Test fun sharedLessonsHaveReadableTitles() {
         assertEquals("If you can't sleep, naps, training and sleep", course("Sleep").lessons.first { "Naps" in it.heads }.title)
-        // A word the guide only ever writes with a capital is a name, and keeps it.
-        val c = CourseText.cut("Places", "# Places\n\n## Where to look\n\nCreek beds after rain are good for agate, and so are old mullock heaps.\n\n## Coober Pedy\n\nOpal country, eight hours north of Adelaide.\n\n## Rain\n\nWait two days.")
-        assertEquals("Where to look, Coober Pedy, rain", c.lessons.single().title)
+        assertEquals("Deload, skills to aim for later", course("Calisthenics").lessons.last().title)
+        // Names keep their capital: two capitals in a row, or a capital in the middle of a sentence.
+        val c = CourseText.cut("Places", "# Places\n\n## Where to look\n\nCreek beds after rain are good for agate, and so are old mullock heaps.\n\n## Coober Pedy\n\nOpal country, eight hours north of Adelaide.\n\n## Perth to Broome\n\nThree days from Perth by road.")
+        assertEquals("Where to look, Coober Pedy, Perth to Broome", c.lessons.single().title)
     }
 
     @Test fun plainTextIsCutIntoShortReads() {

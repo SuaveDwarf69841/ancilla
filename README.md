@@ -8,6 +8,7 @@ Leaf is a private guide that lives only on your phone (built for a Galaxy S24 Ul
 
 - **Short lessons:** Learn now turns the starter guides, and your own files, into lessons of a minute or two in the guide's own words, each followed by a few questions that become your cards. "Teach me about rocks" starts the guide that covers it. Answers always come from your library: when it has nothing on a topic, Leaf says so instead of guessing.
 - **Practice on what slipped:** cards you miss come first next time, and "Practise what slipped" starts the stubborn ones with a choice of answers. A missed card no longer jumps straight back to its old long gap.
+- **Quiz cards on tall phones:** the question no longer pushes Show answer and the marks off the bottom of the page.
 - **What you've learned:** a page of what you still knew after a week or more away, topic by topic, and what needs practice.
 - **Faster and lighter:** Leaf opens faster, background checks do less work, Talk shows replies as they're written, and the AI model leaves memory about 30 seconds after you close Leaf.
 - **Today and Talk:** Today opens with the briefing in the morning and with mood and habits at night. Talk has "Keep this" to save a reply to Memory. Times read naturally ("yesterday").
