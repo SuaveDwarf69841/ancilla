@@ -89,7 +89,7 @@ class ListsActivity : ComponentActivity() {
     }
 
     /** Scrolls so that what you just added is above the keyboard. The newest item comes first. */
-    private fun showNewest() = items.post { items.requestRectangleOnScreen(Rect(0, 0, items.width, items.dp(110).coerceAtMost(items.height))) }
+    private fun showNewest() = items.post { items.requestRectangleOnScreen(Rect(0, 0, items.width, dp(110).coerceAtMost(items.height))) }
 
     /** Something already ticked. Tap to put it back. */
     private fun LinearLayout.doneRow(item: String) {
