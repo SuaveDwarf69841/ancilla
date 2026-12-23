@@ -46,7 +46,6 @@ jobs:
           python3 training/check/serve.py "$RUNNER_TEMP/gemma-4-$MODEL-it.litertlm" > serve.log 2>&1 &
           for i in $(seq 120); do grep -q ^ready serve.log && break; sleep 1; done; tail -5 serve.log
           T=""; for a in $ASK; do T="$T --tests *LiveModelTest.$a"; done
-          [ "$ASK" = selfcheck ] && python3 training/check/before.py
           set -f; bash .github/scripts/gradle.sh :core:testDebugUnitTest $T --rerun -q
       - name: Scores
         if: always()
