@@ -78,6 +78,7 @@ Examples:
     private val NOT_DONE = re("\\b(skipped|skip|missed|didn'?t|did not|haven'?t|have not|couldn'?t|can'?t|won'?t|forgot|no time|never|not today|don'?t feel)\\b")
     private val REMEMBER = re("\\b(remember|don'?t forget|do not forget|note( that| down|:)?|write (this|that|it)? ?down|jot|keep in mind|for the record|save (this|that|to memory)|make a note|memori[sz]e)\\b")
     private val BENCH = re("\\b(bench|workshop|log|project|worked on|next (is|step|up|i))\\b")
+    private val QUIZ = re("\\b(quiz\\w*|tests?|ask me|(flash ?)?cards?|revis\\w+|review|practi[cs]e|question me|questions?|another( one)?|next( one)?|go again|one more|more)\\b")
     private val MOOD = re("\\b(moods?|out of (5|five)|/ ?5)\\b")
     /** Tools that record something they say happened. */
     private val RECORDS = setOf("log_water", "log_workout", "log_sets", "log_mood", "log_bench", "log_find", "habit_done", "step_done", "list_tick", "remember")
@@ -105,6 +106,8 @@ Examples:
             name == "app_write" && !Links.named(t, a.optString("app")) -> return null
             // "I can't face the call today" isn't asking to be reminded of it.
             name == "set_reminder" && !REMIND.containsMatchIn(t) && Moment.spoken(t) == null && Moment.seconds(t) == null -> return null
+            // Asking about rocks isn't asking to be quizzed on them.
+            name == "quiz_me" && !QUIZ.containsMatchIn(t) -> return null
             name == "remember" && !REMEMBER.containsMatchIn(t) -> return null
             name == "log_mood" && !MOOD.containsMatchIn(t) && Moment.numbers(t).none { it in 1.0..5.0 } -> return null
         }
@@ -219,7 +222,7 @@ Examples:
     }
 
     private val ORDER = re("\\b(remind|reminder|timer|alarm|wake me|time me|quiz|test me|log|track(ing)?|remember|don'?t forget|note|add|start|stop|plan (a|my|the)? ?(trip|visit)|flash ?card|card|record|save|put|make|set|teach me|move me|focus|lists?)\\b")
-    private val ASKING = re("^\\s*(so |and |but |ok(ay)?,? |hey,? |leaf,? )*((did|do|am|was|were) (i|we|you|it|they|that|the)|(what|how|why|when|where|who|whose|which|is|are|does|should|would))\\b")
+    private val ASKING = re("^\\s*(so |and |but |ok(ay)?,? |hey,? |leaf,? |(just |please )?tell me[,:]? )*((did|do|am|was|were) (i|we|you|it|they|that|the)|(what|how|why|when|where|who|whose|which|is|are|does|should|would))\\b")
 
     /** Plain questions skip the choosing step, so they're answered sooner. */
     fun worthAsking(said: String, quiz: Boolean): Boolean {

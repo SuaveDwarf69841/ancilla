@@ -19,6 +19,8 @@ import java.time.LocalDateTime
 class LiveModelTest {
     private val url = System.getenv("LEAF_MODEL")
     private val name = System.getenv("LEAF_NAME") ?: "model"
+    /** Ask only these questions, by id: a quick look at a few after a change. */
+    private val only = System.getenv("LEAF_ONLY")?.split(',')
     private val times = System.getenv("LEAF_TIMES")?.toInt() ?: 1
 
     private fun ask(system: String, prompt: String, temperature: Double, seed: Int): String {
@@ -79,12 +81,12 @@ class LiveModelTest {
 
     private fun questions(what: String, qs: List<JSONObject>, now: LocalDateTime, facts: (JSONObject) -> String = { it.optString("facts") }) {
         assumeTrue("LEAF_MODEL isn't set", url != null)
-        report(what, qs.flatMap { q -> (0 until times).map { answer(q, facts(q), now, it) } })
+        report(what, qs.filter { only == null || it.getString("id") in only }.flatMap { q -> (0 until times).map { answer(q, facts(q), now, it) } })
     }
 
     private fun messages(what: String, ms: List<JSONObject>) {
         assumeTrue("LEAF_MODEL isn't set", url != null)
-        report(what, ms.map { m ->
+        report(what, ms.filter { only == null || it.getString("say") in only }.map { m ->
             val (raw, call) = choose(m.getString("say"), around(m.optJSONObject("around")))
             val want = m.getString("tool")
             val q = JSONObject().put("id", m.getString("say")).also { if (want == "none") it.put("noTool", true) else it.put("tool", want).put("args", m.optJSONObject("args") ?: JSONObject()) }

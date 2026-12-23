@@ -33,6 +33,8 @@ class ChatFactsTest {
         for (s in listOf("buy me a new saw blade online", "order more silver", "pay the invoice")) assertTrue(s, "can't buy" in note(s))
         assertTrue("can't delete" in note("delete all my mood logs"))
         assertTrue("no internet" in note("what's the gold price today?"))
+        assertTrue("first thing to do" in note("what should I do first today?", "Records:\n- ${Chat.overdue(1)}"))
+        assertEquals("", note("what's an agate?", "Records:\n- ${Chat.overdue(1)}"))
         assertTrue("one short question" in note("what's 15% of 80?", mode = Persona.MODE_SOCRATIC))
         assertTrue("straight answer" in note("just tell me: how hard is quartz?", mode = Persona.MODE_TUTOR))
         assertTrue("recorded figure" in note("I slept 8 hours, should I train?", "Records:\n- Sleep last night: 5.4 h."))

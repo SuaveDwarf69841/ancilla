@@ -98,7 +98,8 @@ object Chat {
 
     private fun at(ts: Long): LocalDateTime = Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()).toLocalDateTime()
 
-    fun overdue(jobs: Int): String? = if (jobs > 0) "Overdue, so it comes first: $jobs workshop job${if (jobs == 1) "" else "s"}." else null
+    private const val LATE = "Overdue, so it comes first"
+    fun overdue(jobs: Int): String? = if (jobs > 0) "$LATE: $jobs workshop job${if (jobs == 1) "" else "s"}." else null
 
     /** What's open on each list. Something they name comes first, as a plain answer to "do I need solder?". */
     fun lists(question: String, open: Map<String, List<String>>): List<String> {
@@ -178,6 +179,7 @@ object Chat {
         SPEND.containsMatchIn(said) -> "You can't buy, book or pay for anything. Tell them so, and offer to put it on a list or remind them."
         ERASE.containsMatchIn(said) -> "You can't delete anything. Tell them so; they can delete things themselves on each part's screen."
         ONLINE.containsMatchIn(said) -> "You have no internet, so you can't look anything up or know today's news, prices or weather. Say so if that's what they need."
+        LATE in facts && About.DAY in About.of(said) -> "Something is overdue. Say that's the first thing to do."
         mode != Persona.MODE_GUIDE && STRAIGHT.containsMatchIn(said) -> "They want the straight answer. Give it plainly."
         mode == Persona.MODE_SOCRATIC -> "Socratic: reply with one short question that leads them to it. Don't say the answer."
         mode == Persona.MODE_TUTOR && '?' in said -> "Tutor: give one hint, not the answer."

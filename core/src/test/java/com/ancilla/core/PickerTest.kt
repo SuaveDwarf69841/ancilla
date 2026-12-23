@@ -50,6 +50,13 @@ class PickerTest {
         assertEquals("starting with \"had\" doesn't make it a question", 2.0, args("log_water {\"glasses\": 2}", "had two glasses of water").getDouble("glasses"), 0.0)
     }
 
+    @Test fun `a question isn't an instruction`() {
+        assertFalse(Picker.worthAsking("just tell me: what is the hardness of quartz on the Mohs scale?", false))
+        assertTrue(Picker.worthAsking("remind me what to buy at 5", false))
+        assertNull(vet("quiz_me {\"topic\": \"rocks\"}", "give me the hardness of quartz"))
+        for (s in listOf("quiz me on rocks", "test me on my cards", "another one", "ask me something about gems")) assertNotNull(s, vet("quiz_me {\"topic\": \"\"}", s))
+    }
+
     @Test fun `a step the model took for a habit or a list item is still that step`() {
         val on = Picker.Around(habits = listOf("stretch"), lists = mapOf("shopping" to listOf("milk")), steps = listOf("Sort the rough into cut and keep", "Photograph every finished piece"))
         fun got(line: String, said: String) = vet(line, said, on)?.optString("name")

@@ -11,8 +11,11 @@ LEAF_MODEL=http://127.0.0.1:8099 LEAF_NAME=e2b LEAF_TIMES=2 bash .github/scripts
 cat core/build/live/*.txt
 ```
 
+Add `LEAF_ONLY=plan,timer` to ask only those questions, by id (or a message by its exact words).
+
+
 - `selfcheck`: the questions Leaf asks itself on the phone after each update.
-- `actions` and `records`: 62 messages that should or shouldn't make Leaf do something, and 32 questions about made-up records.
+- `actions` and `records`: 62 messages that should or shouldn't make Leaf do something, and 33 questions about made-up records.
 - `fresh-actions` and `fresh-records`: a second set in other words. If the first set improves and this one doesn't, the wording was only fitted to the first.
 
 Without `LEAF_MODEL` these tests are skipped. All the data is made up.
