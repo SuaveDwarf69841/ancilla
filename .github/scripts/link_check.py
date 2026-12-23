@@ -155,7 +155,7 @@ def write():
     """Leaf asks before it adds anything, and an app takes it in when it's next opened."""
     call = {"name": "app_write", "args": {"app": "Daily Log", "action": "log_water", "details": {"glasses": 2}}}
     r = leaf("tool", call)
-    expect("Waiting for your approval" in r["said"], "Leaf asks before adding water to Daily Log", r["said"])
+    expect("needs your yes first. Add 2 glasses of water to Daily Log?" in r["said"], "Leaf asks before adding water to Daily Log", r["said"])
     open_app("dailylog"); r = leaf()
     expect(r["dailylog"]["data"].get("water_glasses") == 0, "nothing is added while the question is open", r["dailylog"])
     home(); shot("light-ask"); tap("Yes, do it", 6, wait=4); r = leaf()

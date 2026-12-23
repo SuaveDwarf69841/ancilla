@@ -116,7 +116,8 @@ object Tools {
             Level.NEVER -> "Refused: you've set \"$name\" to never."
             Level.ASK -> {
                 val id = queue(ctx, t, args)
-                "That needs your yes first. ${sentence(name, args, "")} It's waiting on the Today screen (request #$id)."
+                val what = if (name == "app_write") Connect.sentence(ctx, args).first else sentence(name, args, "")
+                "That needs your yes first. $what It's waiting on the Today screen (request #$id)."
             }
             Level.AUTO -> run(ctx, t, args)
         }
