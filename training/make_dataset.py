@@ -27,10 +27,11 @@ ACTIONS = re.findall(r'^        Tool\("(\w+)", [\w.]+, [\w.]+, """(.*?)""", "(.*
 NAMES = {n for n, _, _ in ACTIONS}
 assert len(ACTIONS) > 20, "Tools.kt has changed shape; fix ACTIONS above"
 # What the connected apps take, as Connect.canWrite() lists it for the phone.
-APPS = "Daily Log: log_water (add water (ml or glasses)), add_note (add a note), log_workout (log a bodyweight exercise (exercise, reps like 12,11,10)); Rock & Gem Guide: add_find (add a find (name, date, where, note))"
-ACTIONS = [(n, ex, what + ". Only these: " + APPS if n == "app_write" else what) for n, ex, what in ACTIONS]
-def picker_system(quiz=False):
-    return text_of(PICKER, "HEAD") + "\n" + "\n".join(f"{n} {ex} - {what}" for n, ex, what in ACTIONS if quiz or n != "grade_card") + "\n\n" + text_of(PICKER, "TAIL")
+APPS = "Daily Log: log_water (add water (ml or glasses)), add_note (add a note), log_workout (log a bodyweight exercise (exercise, reps like 12,11,10))"
+def picker_system(quiz=False, apps=False):
+    # Writing into an app is only offered when the message names it.
+    shown = [(n, ex, what + ". Only these: " + APPS if n == "app_write" else what) for n, ex, what in ACTIONS if (quiz or n != "grade_card") and (apps or n != "app_write")]
+    return text_of(PICKER, "HEAD") + "\n" + "\n".join(f"{n} {ex} - {what}" for n, ex, what in shown) + "\n\n" + text_of(PICKER, "TAIL")
 
 MODES = {
     "guide": "Mode: guide.",
@@ -84,7 +85,7 @@ def add(said, answer, facts=None, mode="guide", history="", style=None, tag="", 
         assert call["name"] in NAMES, call["name"]
         around = f'A study question is waiting: "{quiz[0]}" The right answer: "{quiz[1]}" If this message answers it, or gives up on it, choose grade_card with right, close or wrong.\n' if quiz else ""
         if steps: around = "Their steps: " + "; ".join(steps) + "\n" + around
-        example(tag, picker_system(quiz is not None), around + '"' + said.replace('"', "'") + '" ->', call["name"] + " " + json.dumps(call["args"], ensure_ascii=False))
+        example(tag, picker_system(quiz is not None, "daily log" in said.lower()), around + '"' + said.replace('"', "'") + '" ->', call["name"] + " " + json.dumps(call["args"], ensure_ascii=False))
         return
     if not QUESTION.search(said) and mode == "guide" and not history:  # Not an action, which is just as worth learning.
         example("none", picker_system(), '"' + said.replace('"', "'") + '" ->', "none")

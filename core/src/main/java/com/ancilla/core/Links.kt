@@ -149,7 +149,19 @@ object Links {
         )
     }
 
-    // ------------------------------------------------------------------ who a question is about
+    // ------------------------------------------------------------------ who or what a message names
+
+    /** Whether they name an app: "daily log", "dailylog", "rock and gem". Leaf also has a workshop list, so Workshop alone counts only as "workshop app" or "in Workshop". */
+    fun named(said: String, app: String): Boolean {
+        val s = said.lowercase(Locale.ENGLISH).replace("&", "and")
+        return when (app.lowercase(Locale.ENGLISH).replace("&", "and").substringBefore(' ')) {
+            "daily", "dailylog" -> Regex("\\bdaily ?log\\b").containsMatchIn(s)
+            "rock", "rockgem" -> Regex("\\brock( and |-?)?gem\\b").containsMatchIn(s)
+            "nightwise" -> "nightwise" in s
+            "workshop" -> Regex("\\bworkshop app\\b").containsMatchIn(s) || Regex("\\b(in|into|to) Workshop\\b(?! list)").containsMatchIn(said)
+            else -> false
+        }
+    }
 
     /** First names that are also ordinary words, plenty of them stones: on their own they don't mean the person. */
     private val WORDS = ("will may june april august grace hope faith joy rose ruby jade opal pearl amber gem jasper garnet coral crystal " +

@@ -50,6 +50,19 @@ class PickerTest {
         assertEquals("starting with \"had\" doesn't make it a question", 2.0, args("log_water {\"glasses\": 2}", "had two glasses of water").getDouble("glasses"), 0.0)
     }
 
+    @Test fun `a step the model took for a habit or a list item is still that step`() {
+        val on = Picker.Around(habits = listOf("stretch"), lists = mapOf("shopping" to listOf("milk")), steps = listOf("Sort the rough into cut and keep", "Photograph every finished piece"))
+        fun got(line: String, said: String) = vet(line, said, on)?.optString("name")
+        assertEquals("step_done", got("habit_done {\"name\": \"sorting the rough\"}", "done with sorting the rough"))
+        assertEquals("step_done", got("list_tick {\"list\": \"photos\", \"item\": \"every finished piece\"}", "tick off the photos"))
+        assertEquals("move_step", got("drop_habit {\"name\": \"Photograph every finished piece\"}", "the photos can wait"))
+        assertEquals("habit_done", got("step_done {\"step\": \"stretch\"}", "did my stretches"))
+        assertEquals("list_tick", got("step_done {\"step\": \"milk\"}", "got the milk"))
+        assertEquals("drop_habit", got("drop_habit {\"name\": \"stretch\"}", "stop tracking my stretching"))
+        assertNull(got("set_reminder {\"at\": \"today\", \"text\": \"call the dentist\"}", "I can't face the dentist call today"))
+        assertEquals("set_reminder", got("set_reminder {\"at\": \"16:00\", \"text\": \"call the bank\"}", "at 4"))
+    }
+
     @Test fun `names come from their words, not the examples`() {
         val on = Picker.Around(projects = listOf("Opal pendant", "Garnet ring"))
         val said = "spent an hour on the opal pendant, soldered the bail"
@@ -74,6 +87,7 @@ class PickerTest {
         assertEquals("Ring the dentist", step("step_done {\"step\": \"dentist\"}", "rang the dentist")!!.getString("step"))
         assertNull(step("step_done {\"step\": \"ring the dentist\"}", "I haven't rung the dentist"))
         assertNull(step("step_done {\"step\": \"ring the dentist\"}", "sold a brooch to Dana's sister"))
+        assertNull(step("step_done {\"step\": \"ring the dentist\"}", "sold my first ring today!"))
         assertNull(step("step_done {\"step\": \"ring the dentist\"}", "did I ring the dentist?"))
         assertEquals("asked by name, Leaf says it can't find it", "wash the car", step("step_done {\"step\": \"wash the car\"}", "tick off washing the car")!!.getString("step"))
         fun to(said: String, guess: String = "tomorrow") = step("move_step {\"step\": \"photograph every finished piece\", \"to\": \"$guess\"}", said)!!.getString("to")
@@ -91,6 +105,9 @@ class PickerTest {
         val note = "app_write {\"app\": \"Daily Log\", \"action\": \"add_note\", \"details\": {\"text\": \"knee is sore\"}}"
         assertNotNull(vet(note, "add a note in daily log that my knee is sore"))
         assertNull(vet(note, "my knee is sore"))
+        for (s in listOf("put it in Daily Log", "add to dailylog: slept badly")) assertTrue(s, Links.named(s, "Daily Log"))
+        assertTrue(Links.named("add it to Rock & Gem", "Rock & Gem Guide") && Links.named("save the find in rock and gem", "Rock & Gem Guide"))
+        assertFalse(Links.named("add solder to my workshop list", "Workshop"))
         assertTrue(Tools.offered(Tools.ALL, "").none { it.name == "app_write" })
         assertTrue(Picker.system(Tools.offered(Tools.ALL, "Daily Log: add_note (add a note)")).contains("only when they name the app. Only these: Daily Log: add_note (add a note)"))
     }

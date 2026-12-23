@@ -355,8 +355,8 @@ object Connect {
 
     private fun offered(ctx: Context, app: App): List<Links.Act> = core(ctx).let { if (usable(ctx, it, app)) contract(it, app)?.actions.orEmpty() else emptyList() }
 
-    /** What can be written where, for the model. Blank when no connected app takes anything. */
-    fun canWrite(ctx: Context): String = APPS.mapNotNull { app ->
+    /** What your apps can take, for the model: only the ones [said] names, since a longer list muddles a small model. Blank when that leaves nothing. */
+    fun canWrite(ctx: Context, said: String? = null): String = APPS.filter { said == null || Links.named(said, it.label) }.mapNotNull { app ->
         offered(ctx, app).takeIf { it.isNotEmpty() }?.let { l -> "${app.label}: " + l.joinToString(", ") { "${it.name} (${it.what})" } }
     }.joinToString("; ")
 

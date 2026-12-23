@@ -88,9 +88,9 @@ Examples:
 
     /** The choice, corrected from their own words, or null if they didn't really ask for it. */
     fun vet(call: JSONObject, said: String, around: Around = Around(), today: LocalDate = StepPlan.dayOf(LocalDateTime.now())): JSONObject? {
-        val name = call.optString("name")
         val a = JSONObject((call.optJSONObject("args") ?: JSONObject()).toString())
         val t = said.replace('’', '\'').trim()
+        val name = sorted(call.optString("name"), a, t, around)
         val asks = QUESTION.containsMatchIn(t)
         when {
             name == "grade_card" && around.quiz == null -> return null
@@ -102,7 +102,9 @@ Examples:
             // "I sold my first ring!" is news worth an answer, not an hour at the bench.
             name == "log_bench" && Moment.seconds(t) == null && !BENCH.containsMatchIn(t) && around.projects.none { it.lowercase() in t.lowercase() } -> return null
             // Their other apps are only written to when they name one.
-            name == "app_write" && a.optString("app").let { app -> app.isBlank() || !re("\\b${Regex.escape(app.substringBefore(' '))}").containsMatchIn(t) } -> return null
+            name == "app_write" && !Links.named(t, a.optString("app")) -> return null
+            // "I can't face the call today" isn't asking to be reminded of it.
+            name == "set_reminder" && !REMIND.containsMatchIn(t) && Moment.spoken(t) == null && Moment.seconds(t) == null -> return null
             name == "remember" && !REMEMBER.containsMatchIn(t) -> return null
             name == "log_mood" && !MOOD.containsMatchIn(t) && Moment.numbers(t).none { it in 1.0..5.0 } -> return null
         }
@@ -130,7 +132,7 @@ Examples:
             }
             "step_done", "move_step" -> {
                 // Only a step they have, and one their words point to. Asked by name, the tool itself says it can't find it.
-                val hits = StepPlan.match(around.steps, a.optString("step")) { it }.filter { points(it, t) }
+                val hits = steps(a.optString("step"), t, around)
                 if (hits.isEmpty() && !STEP.containsMatchIn(t)) return null
                 if (hits.size == 1) a.put("step", hits[0])
                 if (name == "move_step") a.put("to", whichDay(t, today))
@@ -150,13 +152,42 @@ Examples:
         return if (theirs.none { it in ".!?;" } && all.containsAll(terms) && all.size in terms.size + 1..terms.size + 3) theirs else text
     }
 
+    private val REMIND = re("\\b(remind\\w*|forget|nudge|ping|prompt|poke|alert|heads up|tell me|let me know|give me a \\w+|set)\\b")
     private val STEP = re("\\b(steps?|tick|mark)\\b")
     private val LATER = re("\\b(later|some ?(day|time)|whenever|can wait|another (day|time)|no rush|not (now|today))\\b")
 
-    /** Their words share a word with the step, give or take its ending: "the photos" is "Photograph every piece". */
+    /** The open steps [what] can mean, going by what they said. */
+    private fun steps(what: String, said: String, around: Around) = StepPlan.match(around.steps, what) { it }.filter { points(it, said) }
+
+    /**
+     * Their words share a word with the step, give or take its ending: "the photos" is "Photograph every piece".
+     * But "sold my first ring" is a thing, not the doing of "Ring the dentist".
+     */
     private fun points(step: String, said: String): Boolean {
         val own = Text.terms(said).map { it.take(5) }
-        return re("\\b(that|it)\\b").containsMatchIn(said) || Text.terms(step).any { it.take(5) in own }
+        val its = Text.terms(step)
+        val verb = its.firstOrNull() ?: return false
+        return re("\\b(that|it)\\b").containsMatchIn(said) || its.drop(1).any { it.take(5) in own } ||
+            (verb.take(5) in own && !re("\\b(an?|the|my|his|her|our|their|first|new|this|another) $verb\\b").containsMatchIn(said))
+    }
+
+    /**
+     * Habits, steps and list items are all things to tick off, and a small model mixes them up. What they named
+     * is only in one place, so that settles which it is.
+     */
+    private fun sorted(name: String, a: JSONObject, said: String, around: Around): String {
+        val key = mapOf("habit_done" to "name", "drop_habit" to "name", "list_tick" to "item", "step_done" to "step", "move_step" to "step")
+        val what = a.optString(key[name] ?: return name).ifBlank { return name }
+        val habit = around.habits.firstOrNull { About.names(what, it) }
+        val item = around.lists.values.any { items -> Lists.tick(items.map { Lists.Entry(it, false) }, what).second != null }
+        val step = steps(what, said, around).isNotEmpty()
+        return when {
+            key[name] == "name" && habit != null || key[name] == "item" && item || key[name] == "step" && step -> name
+            step && (name != "drop_habit" || LATER.containsMatchIn(said)) -> { a.put("step", what); if (LATER.containsMatchIn(said)) "move_step" else "step_done" }
+            habit != null && name == "step_done" -> { a.put("name", habit); "habit_done" }
+            item && name != "drop_habit" && name != "move_step" -> { a.put("item", what); "list_tick" }
+            else -> name
+        }
     }
 
     /** The day a step goes to, as they said it: the one after "to" when they name two. Empty when they didn't say, so Leaf asks. */
@@ -200,7 +231,7 @@ Examples:
     /** The tool call this message asks for, checked, or null. Needs the thinking model. */
     suspend fun choose(ctx: Context, said: String, around: Around): JSONObject? {
         if (!worthAsking(said, around.quiz != null)) return null
-        val tools = Tools.offered(Tools.ALL.filter { Tools.level(ctx, it) != Level.NEVER && (it.name != "grade_card" || around.quiz != null) }, Connect.canWrite(ctx))
+        val tools = Tools.offered(Tools.ALL.filter { Tools.level(ctx, it) != Level.NEVER && (it.name != "grade_card" || around.quiz != null) }, Connect.canWrite(ctx, said))
         val reply = Ai.generate(ctx, system(tools), prompt(Text.clip(said, 600), around), temperature = 0.0) ?: return null
         return parse(reply)?.let { vet(it, said, around) }
     }
