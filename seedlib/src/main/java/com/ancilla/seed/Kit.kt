@@ -428,8 +428,13 @@ fun Activity.sheet(title: String, sub: String = "", build: LinearLayout.(Dialog)
         @Suppress("DEPRECATION") navigationBarColor = pal.surface
         if (Build.VERSION.SDK_INT >= 30) {
             // The sheet reaches the bottom edge of the screen, and its words stay clear of the gesture bar and the keyboard.
+            // The window has to fill the screen: Android tells a shorter one nothing about the keyboard.
             setDecorFitsSystemWindows(false)
             attributes = attributes.apply { fitInsetsTypes = 0 }
+            setLayout(MATCH, MATCH); frame.layoutParams = FrameLayout.LayoutParams(MATCH, MATCH)
+            @Suppress("DEPRECATION") run { statusBarColor = Color.TRANSPARENT; navigationBarColor = Color.TRANSPARENT }
+            frame.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            frame.setOnClickListener { d.cancel() } // The space above the sheet is part of the window now.
             frame.setOnApplyWindowInsetsListener { _, i ->
                 val keyboard = i.getInsets(WindowInsets.Type.ime()).bottom
                 frame.setPadding(0, i.getInsets(WindowInsets.Type.statusBars()).top, 0, keyboard)

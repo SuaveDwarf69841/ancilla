@@ -165,6 +165,7 @@ def person():
     b = next((n["bounds"] for n in nodes() if "Add" in says(n)), "[0,0][0,0]")
     _, top, _, bottom = map(int, re.findall(r"\d+", b))
     if bottom - top < 120: raise AssertionError(f"the keyboard hides the Add button: {b}")
+    tap("Add", wait=3); need("Priya", 4)  # a button behind the keyboard can still look fine in the numbers above
 
 
 def bench():
@@ -298,6 +299,8 @@ def weeks():
     adb("shell", "input", "swipe", "540", str(top), "540", str(top + 90), "600"); time.sleep(1); need(f"{day + timedelta(days=2):%A} {(day + timedelta(days=2)).day} {day + timedelta(days=2):%B}, good")
     adb("shell", "input", "swipe", "540", str(top), "540", str(top + 700), "300"); time.sleep(1.5)
     if find("The stronger the colour, the better the day. Faint days have nothing logged."): raise AssertionError("the sheet didn't close when pulled down")
+    tap("See the last eight weeks", 3, wait=2); adb("shell", "input", "tap", "540", "250"); time.sleep(1.5)
+    if find("The stronger the colour, the better the day. Faint days have nothing logged."): raise AssertionError("a tap above the sheet didn't close it")
 
 
 def widget():
