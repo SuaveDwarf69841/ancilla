@@ -67,7 +67,24 @@ object WindDown {
         return "Good nights in the last two weeks: ${p.good} of ${p.nights}, usually asleep by ${clock(on)}."
     }
 
-    fun reviewLine(b: BodyBrain): String? = reviewLine(pattern(b))
+    fun reviewLine(b: BodyBrain): String? = listOfNotNull(reviewLine(pattern(b)), consistencyLine(nights(b, 7).mapNotNull { it.onset }))
+        .joinToString(" ").ifBlank { null }
+
+    /**
+     * How much your sleep start moved around this week (median distance from your middle time).
+     * A steady sleep time is one of the simplest things that helps sleep, so it's worth a line on Sundays.
+     */
+    fun consistencyLine(onsets: List<Int>): String? {
+        if (onsets.size < 4) return null
+        val mid = median(onsets) ?: return null
+        val spread = median(onsets.map { kotlin.math.abs(it - mid) }) ?: return null
+        val s = spread.roundTo5()
+        return when {
+            s <= 20 -> "You fell asleep around ${clock(mid)} most nights this week, within about $s min. That steadiness helps."
+            s <= 45 -> "Sleep start moved about $s min either side of ${clock(mid)} this week."
+            else -> "Sleep start moved about $s min either side of ${clock(mid)} this week. Keeping it within half an hour most nights tends to help."
+        }
+    }
 
     fun reviewLine(p: Pattern): String? {
         val poor = p.poorLate ?: return null

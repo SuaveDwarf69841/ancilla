@@ -41,3 +41,12 @@ class WindDownTest {
         assertNull(WindDown.hint(WindDown.pattern(ns, 7.5), bed)) // one good night isn't enough to quote
     }
 }
+
+class SleepConsistencyTest {
+    @Test fun steadyAndWobblyWeeks() {
+        assertEquals(null, WindDown.consistencyLine(listOf(270, 280)))
+        assertEquals("You fell asleep around 22:40 most nights this week, within about 10 min. That steadiness helps.",
+            WindDown.consistencyLine(listOf(270, 280, 280, 290, 300)))
+        assertTrue(WindDown.consistencyLine(listOf(200, 280, 330, 390, 250))!!.endsWith("tends to help."))
+    }
+}

@@ -38,6 +38,8 @@ object Chat {
         People.mentioned(ctx, question).takeIf { it.isNotBlank() }?.let { sb.append("People you asked about (from Workshop):\n").append(it) }
         val goals = core.db.goals().take(6)
         if (goals.isNotEmpty()) sb.append("Open goals and steps: ").append(goals.joinToString("; ") { "${it.title} (${it.level})" }).append("\n")
+        if (Regex("(?i)\\blists?\\b|\\bgot (the|some)\\b|\\bbuy\\b|\\bshopping\\b").containsMatchIn(question))
+            Lists.facts(core.store).takeIf { it.isNotBlank() }?.let { sb.append("Their lists:\n").append(it).append("\n") }
         mem?.optJSONArray("results")?.let { arr ->
             val today = java.time.LocalDate.now()
             val about = mem.optString("askedAbout")

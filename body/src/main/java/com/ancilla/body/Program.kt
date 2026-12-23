@@ -45,7 +45,18 @@ object Program {
     data class Item(val move: String, val index: Int, val rung: Rung, val sets: Int, val lo: Int, val hi: Int, val done: String?)
 
     /** Today's session. [light] means every movement is a rung easier than usual. */
-    data class Session(val light: Boolean, val items: List<Item>, val deload: Boolean = false)
+    data class Session(val light: Boolean, val items: List<Item>, val deload: Boolean = false, val returning: Int = 0)
+
+    /**
+     * Days since the last session when coming back from a week or more off (0 otherwise). The first
+     * session back is a rung easier with two sets, so tendons get a gentle start.
+     */
+    fun daysOff(days: List<LocalDate>, today: LocalDate): Int {
+        if (today in days) return 0
+        val last = days.filter { it.isBefore(today) }.maxOrNull() ?: return 0
+        val gap = java.time.temporal.ChronoUnit.DAYS.between(last, today).toInt()
+        return if (gap >= 8 && days.size >= 3) gap else 0
+    }
 
     /** Days with any sets logged, newest last (kept for ten weeks). */
     fun trainingDays(b: BodyBrain): List<LocalDate> =
@@ -87,12 +98,14 @@ object Program {
             else -> return null
         }
         val deload = deloadWeek(b)
-        return Session(drop > 0, LADDERS.keys.map { move ->
-            val lv = (level(b, move) - drop).coerceAtLeast(0)
+        val off = daysOff(trainingDays(b), LocalDate.now())
+        val d = if (off > 0) maxOf(drop, 1) else drop
+        return Session(d > 0, LADDERS.keys.map { move ->
+            val lv = (level(b, move) - d).coerceAtLeast(0)
             val r = LADDERS.getValue(move)[lv]
             val (lo, hi) = range(r)
-            Item(move, lv, r, if (deload) minOf(sets, 2) else sets, lo, hi, doneToday(b, move))
-        }, deload)
+            Item(move, lv, r, if (deload || off > 0) minOf(sets, 2) else sets, lo, hi, doneToday(b, move))
+        }, deload, off)
     }
 
     /** What was logged for this movement today, like "push-ups 12, 11, 10", or null. */
@@ -104,6 +117,7 @@ object Program {
         val s = session(b) ?: return null
         val done = b.store.get("prog:done") == LocalDate.now().toString()
         val head = when {
+            s.returning > 0 -> "Welcome back after ${s.returning} days off: an easy first session (a rung easier, two sets)"
             s.deload -> "Deload week (two sets each, let your joints catch up)"
             s.light -> "Light session (a rung easier today)"
             else -> "Today's session"

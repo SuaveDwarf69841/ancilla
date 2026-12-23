@@ -343,6 +343,7 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
                 Courses.current(this)?.let { out.add("Next short lesson: ${it.next}, from ${it.guide} (about ${it.minutes} min).") }
                 Paths.current(this)?.let { (topic, step) -> out.add("Learning $topic, next step: $step") }
                 Trips.briefLine(this)?.let { out.add(it) }
+                if (store.get("fact:on") != "0") try { DailyFact.briefLine(this)?.let { out.add(it) } } catch (e: Exception) { journal("Daily fact problem: ${e.message}") }
             }
             "evening" -> {
                 val n = tutor.reviewedToday()
