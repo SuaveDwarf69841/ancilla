@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Holds a hands-free conversation with Leaf on the emulator, with a stand-in for the voice and the Buds.
+hands_free.py <folder for pictures> <light|dark>. Prints one TAPS line per check."""
+import re, subprocess, sys, time
+import xml.etree.ElementTree as ET
+
+PKG = "com.seedling.leaf"
+OUT, THEME = sys.argv[1], sys.argv[2]
+VOICE = f"{PKG}/com.ancilla.core.VoiceActivity"
+
+
+def adb(*a, raw=False):
+    r = subprocess.run(["adb", *a], capture_output=True, timeout=120).stdout
+    return r if raw else r.decode(errors="replace")
+
+
+def shot(name):
+    with open(f"{OUT}/{THEME}-hands-free-{name}.png", "wb") as f: f.write(adb("exec-out", "screencap", "-p", raw=True))
+
+
+def nodes():
+    for _ in range(5):
+        adb("shell", "uiautomator", "dump", "/sdcard/u.xml")
+        x = adb("exec-out", "cat", "/sdcard/u.xml")
+        if x.startswith("<?xml"): return [n.attrib for n in ET.fromstring(x[: x.rindex(">") + 1]).iter("node")]
+        time.sleep(1)
+    return []
+
+
+def on_screen(): return [s for n in nodes() for s in (n["text"], n["content-desc"]) if s]
+
+
+def need(part, tries=6):
+    for _ in range(tries):
+        seen = on_screen()
+        if any(part in s for s in seen): return
+        time.sleep(1)
+    raise AssertionError(f"'{part}' isn't on screen: {seen[:30]}")
+
+
+def tap(label):
+    for n in nodes():
+        if label in (n["text"], n["content-desc"]):
+            l, t, r, b = map(int, re.findall(r"\d+", n["bounds"]))
+            adb("shell", "input", "tap", str((l + r) // 2), str((t + b) // 2)); time.sleep(1.5); return
+    raise AssertionError(f"couldn't find '{label}': {on_screen()[:30]}")
+
+
+def do(what, words=None):
+    cmd = f"am broadcast -n {PKG}/.RehearsalReceiver --es do {what}" + (f" --es words '{words}'" if words else "")
+    adb("shell", cmd)
+
+
+def logged(): return adb("logcat", "-d", "-v", "brief", "-s", "LeafTalk")
+
+
+def heard(part, wait=20):
+    for _ in range(wait):
+        if part in logged(): return
+        time.sleep(1)
+    raise AssertionError(f"never logged '{part}': {logged()[-1500:]}")
+
+
+def service():
+    d = adb("shell", "dumpsys", "activity", "services", f"{PKG}/com.ancilla.core.TalkService")
+    return "isForeground=true" in d, d
+
+
+def on():
+    for _ in range(8):
+        if service()[0]: break
+        time.sleep(1)
+    else: raise AssertionError(f"the conversation has no notification: {service()[1][:1500]}")
+    if "leaf-talk" not in adb("shell", "dumpsys", "notification", "--noredact"): raise AssertionError("the notification isn't showing")
+
+
+def off():
+    for _ in range(8):
+        if "TalkService" not in service()[1].split("ServiceRecord", 1)[-1] or "ServiceRecord" not in service()[1]: return
+        time.sleep(1)
+    raise AssertionError(f"still listening: {service()[1][:1500]}")
+
+
+def without_buds():
+    """No Buds here, so hands-free must not start, and Leaf must say why."""
+    adb("shell", "am", "force-stop", PKG); adb("shell", "am", "start", "-W", "-n", VOICE); time.sleep(4); shot("one-question")
+    tap("Hands-free"); need("Connect your Buds"); need("Microphone off"); off(); shot("no-buds")
+    tap("Hands-free")
+
+
+def conversation():
+    adb("shell", "am", "force-stop", PKG); adb("logcat", "-c")
+    adb("shell", "am", "start", "-W", "-n", VOICE); time.sleep(3); do("on")
+    tap("Hands-free"); need("Microphone on"); on(); shot("listening")
+    do("say", "What grit comes after 400?"); heard("saying: Go to 600"); need("Microphone on"); need("Skip the rest"); shot("speaking")
+    heard("said: Go to 600"); need("Listening")
+
+
+def screen_off():
+    adb("shell", "input", "keyevent", "HOME"); adb("shell", "input", "keyevent", "SLEEP"); time.sleep(3)
+    do("say", "Leaf, how many sets are left?"); heard("said: Two sets to go"); on()
+    adb("shell", "input", "keyevent", "WAKEUP"); adb("shell", "wm", "dismiss-keyguard"); time.sleep(2)
+    adb("shell", "cmd", "statusbar", "expand-notifications"); time.sleep(2); shot("notification"); need("Hands-free is on")
+    adb("shell", "cmd", "statusbar", "collapse"); time.sleep(1)
+
+
+def stop_by_voice():
+    do("say", "What grit comes after 400?"); time.sleep(4); do("say", "Leaf, stop"); off()
+    if logged().count("said: Go to 600") != 1: raise AssertionError("it finished the answer after being told to stop")
+    adb("shell", "am", "start", "-W", "-n", VOICE, "-a", "com.ancilla.core.LOOK"); need("Stopped."); need("Microphone off"); off(); shot("stopped")
+
+
+def stop_from_notification():
+    tap("Listen"); need("Microphone on"); on()
+    adb("shell", "input", "keyevent", "HOME"); adb("shell", "cmd", "statusbar", "expand-notifications"); time.sleep(2)
+    if "Stop" not in on_screen(): tap("Expand")
+    tap("Stop"); adb("shell", "cmd", "statusbar", "collapse"); off()
+
+
+def turning_the_phone():
+    """Turning the phone neither ends a conversation nor starts one."""
+    adb("shell", "am", "start", "-W", "-n", VOICE, "-a", "com.ancilla.core.LOOK"); need("Microphone off")
+    adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
+    try:
+        adb("shell", "settings", "put", "system", "user_rotation", "1"); time.sleep(3); off()
+        adb("shell", "settings", "put", "system", "user_rotation", "0"); time.sleep(3); need("Microphone off")
+        tap("Listen"); on(); adb("shell", "settings", "put", "system", "user_rotation", "1"); time.sleep(3); on(); shot("sideways")
+    finally: adb("shell", "settings", "put", "system", "user_rotation", "0"); time.sleep(3)
+    tap("Close"); off()
+
+
+def probe():
+    """Not a check of Leaf: what this emulator's own speech services answer."""
+    do("off"); adb("shell", "am", "start", "-W", "-n", VOICE, "-a", "com.ancilla.core.LOOK"); do("probe"); heard("probe done", 60)
+    for l in logged().splitlines():
+        if "probe" in l: print("PROBE", l.split("probe", 1)[1].strip(), flush=True)
+
+
+for flow in (without_buds, conversation, screen_off, stop_by_voice, stop_from_notification, turning_the_phone, probe):
+    try: flow(); print(f"TAPS hands_free.{flow.__name__}: ok", flush=True)
+    except Exception as e:
+        shot(f"failed-{flow.__name__}"); print(f"TAPS hands_free.{flow.__name__}: FAILED, {e}", flush=True)
+crash = adb("logcat", "-d", "-b", "crash")
+print("TAPS hands_free.crashes: " + (f"FAILED, {crash[-1500:]}" if PKG in crash else "ok"), flush=True)

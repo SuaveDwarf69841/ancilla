@@ -14,12 +14,13 @@ import android.widget.RemoteViews
 import com.ancilla.seed.Nudge
 import com.ancilla.seed.Policy
 
-/** Quick-settings tile: tap to talk to Leaf. */
+/** Quick-settings tile: tap to talk to Leaf, or to end a hands-free conversation. */
 class TalkTile : TileService() {
     override fun onStartListening() {
-        qsTile?.apply { state = Tile.STATE_INACTIVE; label = "Talk to Leaf"; updateTile() }
+        qsTile?.apply { state = if (Talk.on) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE; label = if (Talk.on) "Leaf is listening" else "Talk to Leaf"; updateTile() }
     }
     override fun onClick() {
+        if (Talk.on) { Voice.stop(); return }
         val i = Intent(this, VoiceActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (Build.VERSION.SDK_INT >= 34) {
             startActivityAndCollapse(PendingIntent.getActivity(this, 0, i, PendingIntent.FLAG_IMMUTABLE))
@@ -58,7 +59,9 @@ class LeafWidget : AppWidgetProvider() {
 
     override fun onReceive(ctx: Context, intent: Intent) {
         if (intent.action == ACTION_PAUSE) {
-            Policy.setPaused(ctx, !Policy.paused(ctx))
+            val now = !Policy.paused(ctx)
+            Policy.setPaused(ctx, now)
+            if (now) Voice.stop()
             refresh(ctx)
             return
         }

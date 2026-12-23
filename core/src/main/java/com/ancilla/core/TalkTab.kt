@@ -105,8 +105,8 @@ class TalkTab(private val a: MainActivity) : Tab {
 
     private fun drawGo() {
         val typing = box.text.isNotBlank()
-        go.setImageDrawable(a.icon(when { typing -> S.drawable.i_send; Voice.isSpeaking() -> S.drawable.i_stop; else -> S.drawable.i_mic }, pal.onPrimary))
-        go.contentDescription = when { typing -> "Send"; Voice.isSpeaking() -> "Stop speaking"; else -> "Talk out loud" }
+        go.setImageDrawable(a.icon(when { typing -> S.drawable.i_send; !Talk.on && Voice.isSpeaking() -> S.drawable.i_stop; else -> S.drawable.i_mic }, pal.onPrimary))
+        go.contentDescription = when { typing -> "Send"; Talk.on -> "Back to the hands-free conversation"; Voice.isSpeaking() -> "Stop speaking"; else -> "Talk out loud" }
         go.alpha = if (thinking && typing) 0.4f else 1f
     }
 
@@ -114,7 +114,7 @@ class TalkTab(private val a: MainActivity) : Tab {
         val t = box.text.toString().trim()
         when {
             t.isNotEmpty() -> send(t)
-            Voice.isSpeaking() -> { Voice.stop(); box.postDelayed({ drawGo() }, 200) }
+            !Talk.on && Voice.isSpeaking() -> { Voice.stop(); box.postDelayed({ drawGo() }, 200) }
             else -> a.open(VoiceActivity::class.java)
         }
     }
@@ -124,6 +124,7 @@ class TalkTab(private val a: MainActivity) : Tab {
         small.mood = when { thinking -> LeafPresence.Mood.THINKING; s.paused || !s.started -> LeafPresence.Mood.ASLEEP; else -> LeafPresence.Mood.IDLE }
         state.text = when {
             thinking -> "Thinking"
+            Talk.on -> "Hands-free is on"
             !Ai.canThink(a) -> "No thinking model yet"
             Voice.budsName(a) != null -> "Speaking through your Buds"
             else -> "On this phone only"

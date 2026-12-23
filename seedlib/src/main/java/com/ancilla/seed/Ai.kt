@@ -101,6 +101,7 @@ object Ai {
     private val busy = AtomicInteger()
     @Volatile private var lastUse = 0L
     @Volatile private var onScreen = false
+    @Volatile private var talking = false
 
     /** Runs [block] as a use of the models: they stay loaded during it and for a while after. */
     private inline fun <T> using(block: () -> T): T {
@@ -112,7 +113,7 @@ object Ai {
         }
     }
 
-    private fun hold() = if (onScreen) HOLD_ON_SCREEN_MS else HOLD_AWAY_MS
+    private fun hold() = if (onScreen || talking) HOLD_ON_SCREEN_MS else HOLD_AWAY_MS
     private var check: ScheduledFuture<*>? = null
     @Synchronized private fun checkLater() {
         check?.cancel(false)
@@ -128,6 +129,12 @@ object Ai {
     /** The app says whether any of Leaf's screens are showing. Away from Leaf, the models are put away sooner. */
     fun setOnScreen(on: Boolean) {
         onScreen = on
+        if (!on && (engine != null || embedder != null)) checkLater()
+    }
+
+    /** A hands-free conversation can go on with the screen off, so the models stay ready for it as if Leaf were showing. */
+    fun setTalking(on: Boolean) {
+        talking = on
         if (!on && (engine != null || embedder != null)) checkLater()
     }
 
