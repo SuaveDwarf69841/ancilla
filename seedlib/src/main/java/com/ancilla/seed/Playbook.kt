@@ -59,6 +59,7 @@ object Playbook {
         Regex("\\b(database|schema|automatically tagged|metadata)\\b", RegexOption.IGNORE_CASE),
         Regex("\\b(senior )?colleague|\\bmanager\\b|\\bboss\\b", RegexOption.IGNORE_CASE),
         Regex("\\bwatch:\\w+", RegexOption.IGNORE_CASE),
+        Regex("\\bnew skills? (is|are) (identified|added|grown|created)", RegexOption.IGNORE_CASE),
     )
 
     fun unsuitable(line: String): Boolean = UNSUITABLE.any { it.containsMatchIn(line) }
@@ -68,17 +69,6 @@ object Playbook {
         val x = Text.terms(a).toSet(); val y = Text.terms(b).toSet()
         if (x.isEmpty() || y.isEmpty()) return clean(a).equals(clean(b), ignoreCase = true)
         return x.intersect(y).size.toDouble() / x.union(y).size >= 0.6
-    }
-
-    /** The same lines, cleaned, without unsuitable lines or near-duplicates (the first one stays). */
-    fun tidy(lines: List<String>): List<String> {
-        val out = ArrayList<String>()
-        for (raw in lines) {
-            val l = clean(raw)
-            if (l.isBlank() || unsuitable(l) || out.any { similar(it, l) }) continue
-            out.add(l)
-        }
-        return out
     }
 
     /** The locked test set. Returns why the playbook fails, or null if it passes. */

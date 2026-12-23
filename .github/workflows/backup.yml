@@ -10,7 +10,12 @@ on:
       - core/src/main/java/com/ancilla/core/RestoreSwap.kt
       - seedlib/src/main/java/com/ancilla/seed/SecureDb.kt
       - app/src/main/java/com/seedling/leaf/LeafApp.kt
+      # Where the databases and their versions are defined.
       - "**/*Db.kt"
+      - "**/*Brain.kt"
+      - seedlib/src/main/java/com/ancilla/seed/SeedStore.kt
+      - seedlib/src/main/java/com/ancilla/seed/Guard.kt
+      - core/src/main/java/com/ancilla/core/Connect.kt
       - .github/scripts/backup_check.py
       - .github/workflows/backup.yml
   workflow_dispatch:

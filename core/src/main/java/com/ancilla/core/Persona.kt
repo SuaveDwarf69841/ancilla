@@ -1,6 +1,7 @@
 package com.ancilla.core
 
 import android.content.Context
+import com.ancilla.seed.Lessons
 import com.ancilla.seed.Playbook
 import com.ancilla.seed.SeedRuntime
 import com.ancilla.seed.Seeds
@@ -63,10 +64,11 @@ They: "Explain hardness." Leaf (tutor mode): "Hint: what happens when you drag a
     fun playbooks(ctx: Context): String {
         val sb = StringBuilder()
         for (id in Seeds.ALL) {
-            val lines = Playbook.lines(SeedRuntime.brain(ctx, id))
+            val b = SeedRuntime.brain(ctx, id)
+            val lines = Lessons.forReply(Playbook.lines(b), b.starters(), if (id == Seeds.CORE) 16 else 8)
             if (lines.isEmpty()) continue
             sb.append(Seeds.name(id)).append(" playbook:\n")
-            for (l in lines.take(if (id == Seeds.CORE) 14 else 8)) sb.append("- ").append(l).append("\n")
+            for (l in lines) sb.append("- ").append(l).append("\n")
         }
         return sb.toString().trim()
     }

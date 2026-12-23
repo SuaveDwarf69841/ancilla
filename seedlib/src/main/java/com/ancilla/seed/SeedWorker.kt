@@ -38,6 +38,7 @@ class SeedWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
 
         if (now - b.store.getLong("lastReflect") > SeedRuntime.REFLECT_EVERY_MS) {
             b.store.putNum("lastReflect", now)
+            b.retireUnfit()
             val pruned = b.skills.prune(SeedRuntime.PRUNE_AFTER_USES)
             if (pruned.isNotEmpty()) b.journal("Let go of skills that never helped: ${pruned.joinToString()}")
             try {

@@ -22,7 +22,8 @@ object SelfCheck {
     private fun questions(ctx: Context): JSONArray =
         JSONObject(ctx.assets.open("selfcheck/questions.json").bufferedReader().use { it.readText() }).getJSONArray("questions")
 
-    private fun build(ctx: Context): Long = try {
+    /** This version of Leaf, as a number. */
+    fun build(ctx: Context): Long = try {
         val pi = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
         if (android.os.Build.VERSION.SDK_INT >= 28) pi.longVersionCode else @Suppress("DEPRECATION") pi.versionCode.toLong()
     } catch (e: Exception) { 0L }
@@ -87,6 +88,12 @@ object SelfCheck {
     fun last(core: CoreBrain): List<Result> {
         val a = core.store.get("selfcheck:last")?.let { JSONObject(it) }?.optJSONArray("results") ?: return emptyList()
         return (0 until a.length()).map { a.getJSONObject(it) }.map { Result(it.optString("id"), it.optBoolean("pass"), it.optString("why")) }
+    }
+
+    /** How many questions passed, out of how many, in a saved run ("selfcheck:last" or "selfcheck:prev"). */
+    fun passed(core: CoreBrain, run: String): Pair<Int, Int>? {
+        val a = core.store.get(run)?.let { JSONObject(it) }?.optJSONArray("results") ?: return null
+        return (0 until a.length()).count { a.getJSONObject(it).optBoolean("pass") } to a.length()
     }
 
     /** "Self-check, build 124: 14 of 16 passed (build 123: 12). Newly failing: …" or null if never run. */
