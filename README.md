@@ -8,6 +8,11 @@ Leaf is a private guide that lives only on your phone (built for a Galaxy S24 Ul
 
 - **Answers from your records:** ask about sleep, water, moods, habits, screen time, jobs, trips or goals and Leaf reads the exact, dated record. If something isn't recorded it says so and doesn't guess.
 - **Does what you ask:** Leaf now chooses the action first, then replies, so "set a timer for an hour and a half" sets one, "remind me at 5" means the next 5 o'clock, and it checks its own reply so it doesn't claim something it didn't do. If you leave out the amount or the time, it asks.
+- **Habit and mood calendars:** tap a habit in Mind to see its last eight weeks, and fill in a day you forgot or clear a mistake. Mood has the same calendar.
+- **Sunday review:** now adds your average mood and resting heart rate against your usual, and how many short lessons you read against the week before.
+
+### Earlier
+
 - **Short lessons:** Learn now turns the starter guides, and your own files, into lessons of a minute or two in the guide's own words, each followed by a few questions that become your cards. "Teach me about rocks" starts the guide that covers it. Answers always come from your library: when it has nothing on a topic, Leaf says so instead of guessing.
 - **Practice on what slipped:** cards you miss come first next time, and "Practise what slipped" starts the stubborn ones with a choice of answers. A missed card no longer jumps straight back to its old long gap.
 - **Quiz cards on tall phones:** the question no longer pushes Show answer and the marks off the bottom of the page.
@@ -26,9 +31,6 @@ Leaf is a private guide that lives only on your phone (built for a Galaxy S24 Ul
 - **Streaks:** the evening check-in mentions your review streak and habits you've kept up several days running.
 - **Caffeine cut-off:** the morning briefing says when to have your last coffee or tea so it's out of the way by bedtime.
 - **Sunday review:** adds this week's training volume against last week, focus time against last week, how you ate, how steady your sleep was, and finds over the last month of field trips.
-
-### Earlier
-
 - **Faster and lighter:** Leaf opens faster, background checks do less work, Talk shows replies as they're written, and the AI model leaves memory about 30 seconds after you close Leaf.
 - **Today and Talk:** Today opens with the briefing in the morning and with mood and habits at night. Talk has "Keep this" to save a reply to Memory. Times read naturally ("yesterday").
 - **Memory web:** named topics, colours by source, links between memories and a full-screen view.
