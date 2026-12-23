@@ -248,6 +248,39 @@ def welcome():
     show("com.ancilla.body.TrainingActivity"); need("Today's session")
 
 
+def steps():
+    """A guide keeps its place when you leave it, swipes both ways, and ends."""
+    show("com.ancilla.knowledge.MainActivity")
+    tap("Step-by-step guides", 1, wait=2); shot("steps-pick"); tap("Soldering a bezel", wait=2)
+    n = int(next(t for x in nodes() for t in says(x) if t.startswith("Step 1 of ")).split()[-1])
+    tap("Next"); need(f"Step 2 of {n}")
+    adb("shell", "input", "swipe", "900", "1100", "200", "1100", "120"); time.sleep(1); need(f"Step 3 of {n}"); shot("steps")
+    adb("shell", "input", "swipe", "200", "1100", "900", "1100", "120"); time.sleep(1); need(f"Step 2 of {n}")
+    show("com.ancilla.knowledge.MainActivity")
+    tap("Step-by-step guides", 1, wait=2); need(f"Carry on at step 2 of {n}"); tap("Soldering a bezel", wait=2); need(f"Step 2 of {n}")
+    for _ in range(n - 2): tap("Next", wait=0.5)
+    tap("Finish"); need(f"All {n} steps done"); shot("steps-done"); tap("Close"); need("Library")
+
+
+def rest_day():
+    """Training after a very short night."""
+    demo = lambda h: (adb("shell", "am", "start", "-W", "-n", f"{PKG}/.DemoActivity", "--ef", "slept", h), time.sleep(3))
+    try:
+        demo("4.0"); show("com.ancilla.body.TrainingActivity"); need("Rest today"); need("Ten minutes of mobility"); shot("rest-day")
+    finally:
+        demo("7.2")
+    show("com.ancilla.body.TrainingActivity"); need("Today's session")
+
+
+def skills():
+    """Tapping a branch of the tree goes to that skill's card."""
+    show("com.ancilla.core.StatsActivity"); time.sleep(1)
+    b = next(n["bounds"] for n in nodes() if n["content-desc"].startswith("Your skills: Rest "))
+    l, t, r, _ = map(int, re.findall(r"\d+", b))
+    adb("shell", "input", "tap", str(l + (r - l) * 3 // 4), str(t + 150)); time.sleep(2)  # Trade, the top branch on the right
+    need("Trade"); need("At 30: cash-flow forecast in the business sidekick"); shot("skills")
+
+
 def widget():
     """Ticks the next step off from the home screen widget, and checks Leaf agrees."""
     show(".WidgetPreviewActivity".replace(".", PKG + ".", 1))
@@ -290,7 +323,7 @@ def lock():
         adb("shell", "am", "start", "-W", "-n", f"{PKG}/.WidgetPreviewActivity"); time.sleep(2); shot("lock-widget")
         need("Leaf is here when you need it.")
         if any(n["content-desc"].startswith("Done: ") for n in nodes()): raise AssertionError("the widget shows your step while the lock is on")
-        for where, secret in (("com.ancilla.body.MainActivity", "Readiness"), ("com.ancilla.core.VoiceActivity", "Listen again"), ("com.ancilla.core.MainActivity", "Talk")):
+        for where, secret in (("com.ancilla.body.MainActivity", "Readiness"), ("com.ancilla.core.VoiceActivity", "Microphone off"), ("com.ancilla.core.MainActivity", "Talk")):
             show(where); shut(where, secret)
         shot("locked"); back()  # Back leaves Leaf; it doesn't get past the lock
         if find("Talk"): raise AssertionError("Back got past the lock")
@@ -304,8 +337,8 @@ def lock():
 
 
 adb("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "1")
-# One flow a line, so two people adding one don't trip over each other.
-FLOWS = (
+# One a line, so two branches can each add a flow without clashing.
+for flow in (
     sets,
     habits,
     today,
@@ -323,11 +356,13 @@ FLOWS = (
     week,
     rest,
     welcome,
+    steps,
+    rest_day,
+    skills,
     widget,
     tabs,
     lock,
-)
-for flow in FLOWS:
+):
     try:
         flow(); print(f"TAPS {flow.__name__}: ok", flush=True)
     except Exception as e:

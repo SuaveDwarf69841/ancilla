@@ -1,7 +1,9 @@
 package com.ancilla.core
 
+import android.graphics.Rect
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
 import android.widget.LinearLayout
 import androidx.activity.ComponentActivity
 import com.ancilla.seed.Look
@@ -39,8 +41,17 @@ class StatsActivity : ComponentActivity() {
         super.onResume()
         val pal = Look.p(this)
         tree.removeAllViews()
-        for (s in Stats.ALL) {
-            val v = Stats.value(this, s.key)
+        val values = Stats.ALL.map { Stats.value(this, it.key) }
+        val cards = ArrayList<View>()
+        tree.card(pad = 12, top = 14) {
+            addView(SkillTree(context, Stats.ALL.mapIndexed { i, s -> SkillTree.Skill(s.label, values[i], hue(s.key), s.unlocks.map { it.first }) }) { i ->
+                // Asking for a screenful below the card's top brings the card itself to the top.
+                cards[i].let { it.requestRectangleOnScreen(Rect(0, -dp(12), it.width, resources.displayMetrics.heightPixels - dp(120))) }
+            }, lp(-1, -2))
+            label("Leaves grow with the number. A filled bud is something you've unlocked.", 13.5f, pal.muted).gravity = Gravity.CENTER
+        }
+        for ((i, s) in Stats.ALL.withIndex()) {
+            val v = values[i]
             val c = hue(s.key)
             tree.card(top = 12) {
                 val top = LinearLayout(context).apply { gravity = Gravity.BOTTOM }
@@ -57,6 +68,7 @@ class StatsActivity : ComponentActivity() {
                     r.label(if (got) what else "At $at: ${if (what.startsWith("Leaf ")) what else what.replaceFirstChar { it.lowercase() }}", 14.5f, if (got) pal.ink else pal.muted).layoutParams = lp(0, -2, 1f)
                     addView(r)
                 }
+                cards.add(this)
             }
         }
         val dl = Connect.dailyLogStats(this)

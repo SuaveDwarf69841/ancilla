@@ -178,8 +178,8 @@ object Daily {
 
     /** In your ears if your Buds are in; otherwise as text. */
     fun deliver(ctx: Context, text: String, kind: String) {
-        val spoken = Voice.sayIfBuds(ctx, text)
-        if (!spoken) Nudge.post(ctx, Seeds.CORE, text, kind = kind, urgent = true)
+        fun show() { Nudge.post(ctx, Seeds.CORE, text, kind = kind, urgent = true) }
+        if (!Voice.sayIfBuds(ctx, text) { show() }) show()
     }
 
     // ------------------------------------------------------------------ journal, people, review

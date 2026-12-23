@@ -157,7 +157,7 @@ object Chat {
     // ------------------------------------------------------------------ answering
 
     /** The message as the model sees it. [done] is what a tool just did, already told to them. */
-    fun prompt(now: LocalDateTime, facts: String, history: List<Pair<String, String>>, said: String, done: String? = null, mode: String = Persona.MODE_GUIDE): String = buildString {
+    fun prompt(now: LocalDateTime, facts: String, history: List<Pair<String, String>>, said: String, done: String? = null, mode: String = Persona.MODE_GUIDE, aloud: Boolean = false): String = buildString {
         append(Moment.now(now)).append("\n\n")
         if (facts.isNotBlank()) append("Facts for this message:\n").append(facts).append("\n\n")
         else if (About.them(said)) append("Facts for this message: nothing recorded matches it.\n\n")
@@ -167,6 +167,7 @@ object Chat {
         append("They say: ").append(said)
         if (done != null) append("\n\nDone just now, and already told to them: ").append(done).append("\nReply to the rest of what they said in one or two sentences, without repeating that.")
         else note(said, facts, mode)?.let { append("\n\n(").append(it).append(")") }
+        if (aloud) append("\n\n(They are listening, not reading. Answer in one to three short spoken sentences, with no lists or headings.)")
     }
 
     private const val ASKED = "(?i:^\\s*(?:hey |please |leaf,? |can you |could you |would you |will you )*)"
@@ -220,8 +221,9 @@ object Chat {
     /**
      * Ask Leaf something. Uses the parts' knowledge, the current mode, and (if they ask for it) one tool.
      * [onText] gets the words so far while they're being written; it isn't called on the main thread.
+     * [aloud] is for an answer they'll hear, not read.
      */
-    suspend fun answer(ctx: Context, question: String, mode: String = Persona.MODE_GUIDE, imagePath: String? = null, onText: ((String) -> Unit)? = null): Reply {
+    suspend fun answer(ctx: Context, question: String, mode: String = Persona.MODE_GUIDE, imagePath: String? = null, aloud: Boolean = false, onText: ((String) -> Unit)? = null): Reply {
         val core = SeedRuntime.brain(ctx, Seeds.CORE) as CoreBrain
         val said = question.trim()
         val history = recent(core)
@@ -248,7 +250,7 @@ object Chat {
             val done = toolResult
             val show = onText?.let { f -> { s: String -> Tools.visible(s).let { if (it.isNotEmpty()) f(if (done == null) it else "$done\n\n$it") } } }
             val known = gather(ctx, core, said, about, before)
-            val first = Ai.generate(ctx, Persona.system(ctx, core, mode, about), prompt(LocalDateTime.now(), known, history, said, done, mode), imagePath, TEMPERATURE, onText = show)
+            val first = Ai.generate(ctx, Persona.system(ctx, core, mode, about), prompt(LocalDateTime.now(), known, history, said, done, mode, aloud), imagePath, TEMPERATURE, onText = show)
                 ?: return@withContext done ?: "The model couldn't answer (${Ai.lastError ?: "unknown error"}). Here is what the parts found:\n\n${found(known)}"
             var (written, words) = Tools.parse(first)
             if (done == null && written != null) {
