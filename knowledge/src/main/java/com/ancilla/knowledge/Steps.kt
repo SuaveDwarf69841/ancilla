@@ -15,10 +15,18 @@ object Steps {
 
     /** Best guide for what they said, by shared words. */
     fun match(names: List<String>, said: String): String? {
-        val want = com.ancilla.seed.Text.terms(said).map { it.trimEnd('s') }.toSet()
+        val want = com.ancilla.seed.Text.terms(said).map(::stem).toSet()
         if (want.isEmpty()) return names.singleOrNull()
-        return names.maxByOrNull { n -> com.ancilla.seed.Text.terms(n).count { it.trimEnd('s') in want } }
-            ?.takeIf { n -> com.ancilla.seed.Text.terms(n).any { it.trimEnd('s') in want } }
+        return names.maxByOrNull { n -> com.ancilla.seed.Text.terms(n).count { stem(it) in want } }
+            ?.takeIf { n -> com.ancilla.seed.Text.terms(n).any { stem(it) in want } }
+    }
+
+    /** Rough word root, so "soldering", "solder" and "solders" match, and "cutting" matches "cut". */
+    fun stem(w: String): String {
+        var s = w.lowercase().trimEnd('s')
+        for (suf in listOf("ing", "ed")) if (s.length > suf.length + 2 && s.endsWith(suf)) { s = s.dropLast(suf.length); break }
+        if (s.length > 3 && s[s.length - 1] == s[s.length - 2] && s.last() !in "aeiouls") s = s.dropLast(1) // cutt -> cut, but keep "bell"
+        return s
     }
 
     /** Pure stepping, so it can be tested: the new index and what to say. */

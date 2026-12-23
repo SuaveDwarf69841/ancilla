@@ -29,3 +29,18 @@ class StepsBriefTest {
         org.junit.Assert.assertNull(Steps.briefLine(names, "Garden bed", "buy timber", null))
     }
 }
+
+class StepsStemTest {
+    private val names = listOf("Cutting a cabochon", "Setting a cabochon", "Soldering a bezel")
+    @Test fun stems() {
+        org.junit.Assert.assertEquals("solder", Steps.stem("soldering"))
+        org.junit.Assert.assertEquals("solder", Steps.stem("solders"))
+        org.junit.Assert.assertEquals("cut", Steps.stem("cutting"))
+        org.junit.Assert.assertEquals("set", Steps.stem("setting"))
+        org.junit.Assert.assertEquals("bezel", Steps.stem("bezels"))
+    }
+    @Test fun verbForms() {
+        org.junit.Assert.assertEquals("Soldering a bezel", Steps.match(names, "how do I solder"))
+        org.junit.Assert.assertEquals("Cutting a cabochon", Steps.match(names, "walk me through how to cut a cab"))
+    }
+}
