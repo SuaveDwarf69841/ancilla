@@ -26,7 +26,7 @@ class BackgroundCheckReceiver : BroadcastReceiver() {
         val core = SeedRuntime.brain(ctx, Seeds.CORE)
         when (intent.getStringExtra("do")) {
             "wake" -> {
-                for (id in Seeds.ALL) SeedRuntime.start(SeedRuntime.seedContext(ctx, id))
+                for (id in Seeds.ALL) { SeedRuntime.start(SeedRuntime.seedContext(ctx, id)); Log.i(TAG, "woke ${Seeds.short(id)}") }
                 NightWorker.schedule(ctx)
             }
             "remind" -> Reminders.add(ctx, intent.getIntExtra("minutes", 1).toLong(), intent.getStringExtra("text") ?: "Reminder")
@@ -46,6 +46,15 @@ class BackgroundCheckReceiver : BroadcastReceiver() {
             for ((_, t) in st.journalList(15)) Log.i(TAG, "journal ${Seeds.short(id)}: ${t.lineSequence().first()}")
         }
         Log.i(TAG, "end ${intent.getStringExtra("tag")}")
+        // For the speed check: when has every part also had its first turn?
+        if (intent.getBooleanExtra("turns", false)) {
+            val waiting = Seeds.ALL.toMutableList()
+            for (i in 0 until 450) {
+                waiting.removeAll { id -> (SeedRuntime.brain(ctx, id).store.getLong("lastTick") > 0).also { if (it) Log.i(TAG, "turn ${Seeds.short(id)}") } }
+                if (waiting.isEmpty()) { Log.i(TAG, "all turns"); break }
+                Thread.sleep(100)
+            }
+        }
     }
 
     private companion object { const val TAG = "LeafCheck" }

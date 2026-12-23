@@ -100,25 +100,31 @@ def measure_model(out):
 
 
 def first_wake(apk, tag):
-    """Milliseconds from starting the process until all five parts of a fresh install are awake."""
+    """Milliseconds from starting the process until a fresh install's parts are awake, and until each has had its first turn."""
     adb("uninstall", PKG); adb("install", "-g", apk); time.sleep(8); adb("logcat", "-c")
-    sh(f"am broadcast --include-stopped-packages -n {PKG}/.BackgroundCheckReceiver --es do wake --es tag {tag}")
+    sh(f"am broadcast --include-stopped-packages -n {PKG}/.BackgroundCheckReceiver --es do wake --ez turns true --es tag {tag}")
     for _ in range(90):
         log = adb("logcat", "-d", "-v", "epoch")
-        began = re.search(rf"^\s*([\d.]+).*Start proc \d+:{re.escape(PKG)}/", log, re.M)
-        ended = re.search(rf"^\s*([\d.]+).*LeafCheck.*end {tag}\b", log, re.M)
-        if began and ended: return round((float(ended.group(1)) - float(began.group(1))) * 1000)
+        if "LeafCheck: all turns" in log: break
         time.sleep(1)
-    print("never woke:\n" + "\n".join(l for l in log.splitlines() if "seedling" in l)[-6000:]); return None
+    began = re.search(rf"^\s*([\d.]+).*Start proc \d+:{re.escape(PKG)}/", log, re.M)
+    if not began: return {}
+    at = {}
+    for t, what in re.findall(r"^\s*([\d.]+).*(LeafCheck: (?:woke|turn|all|end).*|keying operation)", log, re.M):
+        ms = round((float(t) - float(began.group(1))) * 1000)
+        if what.startswith("keying"): at["unlocks"] = at.get("unlocks", 0) + 1
+        else: at["awake" if " end " in what else what[11:]] = ms
+        if " end " in what: at["unlocks before awake"] = at.get("unlocks", 0)
+    return at
 
 
 def first_wakes(rounds=10):
-    times = {name: [] for name, _ in BUILDS}
+    runs = {name: [] for name, _ in BUILDS}
     for i in range(rounds):
-        for name, apk in BUILDS if i % 2 else BUILDS[::-1]: times[name].append(first_wake(apk, f"{name}{i}"))
-    for name, ts in times.items():
-        ok = [t for t in ts if t]
-        print(f"first wake, {name}: median {statistics.median(ok) if ok else None} ms, never finished {len(ts) - len(ok)}, all {ts}")
+        for name, apk in BUILDS if i % 2 else BUILDS[::-1]:
+            runs[name].append(first_wake(apk, f"{name}{i}")); print(name, i, runs[name][-1], flush=True)
+    for k in dict.fromkeys(k for rs in runs.values() for r in rs for k in r):
+        print(f"first wake | {k} | " + " | ".join(f"{name} {round(statistics.median([r[k] for r in rs if k in r] or [-1]))}" for name, rs in runs.items()))
 
 
 def measure(apk):
