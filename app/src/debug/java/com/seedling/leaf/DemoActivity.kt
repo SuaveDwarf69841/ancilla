@@ -106,8 +106,9 @@ class DemoActivity : Activity() {
             val id = c.db.addGoal(month, "week", listOf("Trim a practice stone", "Set up the polishing wheel", "Mark out two cabochons")[(i / 2 % 3).toInt()])
             c.db.writableDatabase.execSQL("UPDATE goals SET status = 'done', created = ?, done_at = ? WHERE id = ?", arrayOf<Any>(at - DAY, at, id))
         }
-        c.db.addPerson("Sam", 14, "ask about the new job")
-        c.db.addPerson("Riley", 30, "")
+        c.db.lastTouched(c.db.addPerson("Sam", 14, "ask about the new job"), System.currentTimeMillis() - 16 * DAY)
+        c.db.lastTouched(c.db.addPerson("Riley", 30, ""), System.currentTimeMillis() - 12 * DAY)
+        c.db.addReview("decision", com.ancilla.core.Decision(0, 0, "Trim saw now, or keep using the club's until winter?", chose = "Buy the trim saw", choseAt = System.currentTimeMillis() - 20 * DAY).toText())
         c.db.add("chat", "user", "How did I sleep this week?")
         c.db.add("chat", "leaf", "About **6.9 hours** a night, roughly half an hour under your need.\n\n- Tuesday was the short one at 5.6 h\n- Your two best nights both followed an early wind-down\n\nWant the wind-down nudge fifteen minutes earlier?")
         c.db.add("chat", "user", "Yes. And what should I train today?")

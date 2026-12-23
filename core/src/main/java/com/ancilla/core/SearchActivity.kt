@@ -106,7 +106,8 @@ class SearchActivity : ComponentActivity() {
         val store = core.store
         val items = Lists.names(store).flatMap { n -> (if (Find.match(q, n)) listOf<Lists.Entry?>(null) else emptyList()).plus(Lists.entries(store, n).filter { Find.match(q, it.item) }).map { n to it } }.take(6)
         group("Lists", S.drawable.i_note, items.map { (n, e) -> Row(e?.item ?: cap(n), if (e == null) "List" else cap(n) + if (e.ticked) ", ticked off" else "", ListsActivity::class.java.name, n) })
-        group("People", S.drawable.i_people, core.db.people().filter { Find.match(q, "${it.name} ${it.note}") }.take(4).map { Row(it.name, it.note, GuideActivity::class.java.name, "people") })
+        group("People", S.drawable.i_people, core.db.people().filter { Find.match(q, "${it.name} ${it.note}") }.take(4).map { Row(it.name, it.note, GuideActivity::class.java.name, "people", it.id) })
+        group("Decisions", S.drawable.i_decide, core.db.decisions().filter { Find.match(q, "${it.asked} ${it.chose}") }.take(4).map { Row(Text.clip(it.asked.replace('\n', ' '), 90), if (it.open) "Still deciding" else "You chose: ${it.chose}", GuideActivity::class.java.name, "decide", it.id) })
         group("Pages", S.drawable.i_leaf, Find.pages(q).map { Row(it.name, "", it.cls, it.section) })
         return any
     }

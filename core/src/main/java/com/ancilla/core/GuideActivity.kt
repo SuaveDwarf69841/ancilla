@@ -4,10 +4,8 @@ import android.os.Bundle
 import android.view.View
 import android.widget.LinearLayout
 import androidx.activity.ComponentActivity
-import androidx.lifecycle.lifecycleScope
 import com.ancilla.seed.Btn
 import com.ancilla.seed.Look
-import com.ancilla.seed.Prose
 import com.ancilla.seed.SeedRuntime
 import com.ancilla.seed.Seeds
 import com.ancilla.seed.Text
@@ -25,12 +23,10 @@ import com.ancilla.seed.label
 import com.ancilla.seed.lp
 import com.ancilla.seed.navRow
 import com.ancilla.seed.page
-import com.ancilla.seed.say
 import com.ancilla.seed.section
 import com.ancilla.seed.segmented
 import com.ancilla.seed.sheet
 import com.ancilla.seed.tickRow
-import kotlinx.coroutines.launch
 import com.ancilla.seed.R as S
 
 /** Goal ladder, the people you want to keep in touch with, and the decision helper. */
@@ -42,6 +38,8 @@ class GuideActivity : ComponentActivity() {
     private lateinit var ladder: LinearLayout
     private lateinit var lately: LinearLayout
     private lateinit var peopleBox: LinearLayout
+    private lateinit var decided: LinearLayout
+    private val decisions by lazy { DecideSheets(this, core) { refresh() } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,7 +50,12 @@ class GuideActivity : ComponentActivity() {
         buildGoals(); buildPeople(); buildDecide()
         show(first)
         refresh()
-        if (savedInstanceState == null) core.db.goal(intent.getLongExtra(SearchActivity.ID, 0))?.takeIf { it.status == "open" }?.let(::reveal)
+        val id = intent.getLongExtra(SearchActivity.ID, 0)
+        if (savedInstanceState == null && id > 0) when (first) {
+            "goals" -> core.db.goal(id)?.takeIf { it.status == "open" }?.let(::reveal)
+            "people" -> core.db.people().firstOrNull { it.id == id }?.let(::person)
+            "decide" -> core.db.decision(id)?.let(decisions::open)
+        }
     }
 
     /** Brings a goal picked in Find into view, and opens what you can do with a step or a milestone. */
@@ -171,23 +174,49 @@ class GuideActivity : ComponentActivity() {
         val list = core.db.people().sortedByDescending { (now - it.last).toDouble() / it.everyDays }
         if (list.isEmpty()) peopleBox.card(top = 14) { label("No one here yet. Add someone you'd like to stay close to.", 15f, pal.muted) }
         for (p in list) {
-            val days = (now - p.last) / 86_400_000L
+            val days = Touch.days(p.last, now)
             val due = days >= p.everyDays
             val hue = if (due) Look.part(this, Seeds.MIND) else pal.primary
-            peopleBox.card(top = 12) {
-                label(p.name, 19f, face = Look.medium(context))
-                label((if (days == 0L) "In touch today" else "$days day${if (days == 1L) "" else "s"} since you were in touch") + ". Every ${p.everyDays} days.", 14f, pal.muted)
-                if (p.note.isNotBlank()) label(p.note.replaceFirstChar { it.uppercase() }, 14.5f).setPadding(0, dp(6), 0, 0)
-                addView(Track(context, hue, days.toFloat() / p.everyDays), lp(-1, dp(18), top = dp(6)))
-                btnRow(
-                    Triple("Remove", Btn.TONAL) { confirm("Remove ${p.name}?", "Leaf stops reminding you about them.", "Remove", danger = true) { core.db.removePerson(p.id); refresh() } },
-                    Triple("We talked", if (due) Btn.PRIMARY else Btn.TONAL) { core.db.touchedPerson(p.id); refresh() },
-                )
+            peopleBox.card(pad = 12, top = 12) {
+                navRow(null, p.name, "${Touch.since(p.last, now)}, ${Touch.every(p.everyDays)}") { person(p) }
+                box().apply {
+                    setPadding(dp(10), 0, dp(10), dp(4))
+                    if (p.note.isNotBlank()) label(p.note.replaceFirstChar { it.uppercase() }, 15f).setPadding(0, 0, 0, dp(4))
+                    addView(Track(context, hue, days.toFloat() / p.everyDays), lp(-1, dp(18)))
+                    label(Touch.next(p.last, p.everyDays, now), 14f, if (due) hue else pal.muted)
+                    btn("We talked", if (due) Btn.PRIMARY else Btn.TONAL) { talked(p) }
+                }
+            }
+        }
+        decisions.list(decided)
+    }
+
+    // ---- people
+
+    private fun person(p: CoreDb.Person) {
+        sheet(p.name, "Leaf nudges you when it's been longer than you'd like.") { d ->
+            var every = p.everyDays.toString()
+            segmented(RHYTHMS, every) { every = it }
+            val note = input("Something to ask or remember").apply { setText(p.note) }
+            btn("Save", Btn.PRIMARY) { core.db.changePerson(p.id, every.toInt(), note.text.toString().trim()); d.dismiss(); refresh() }
+            btn("Remove ${p.name}", Btn.DANGER, S.drawable.i_trash) {
+                d.dismiss()
+                confirm("Remove ${p.name}?", "Leaf stops reminding you about them.", "Remove", danger = true) { core.db.removePerson(p.id); refresh() }
             }
         }
     }
 
-    // ---- people
+    /** Counts straight away; the pop-up is only for what to pick up next time, or to take it back. */
+    private fun talked(p: CoreDb.Person) {
+        core.db.touchedPerson(p.id); refresh()
+        sheet("In touch with ${p.name}", "Anything to ask next time?") { d ->
+            val note = input("Something to ask or remember").apply { setText(p.note) }
+            btnRow(
+                Triple("Undo", Btn.TONAL) { core.db.lastTouched(p.id, p.last); d.dismiss(); refresh() },
+                Triple("Keep", Btn.PRIMARY) { core.db.changePerson(p.id, p.everyDays, note.text.toString().trim()); d.dismiss(); refresh() },
+            )
+        }
+    }
 
     private fun buildPeople() {
         val pal = Look.p(this)
@@ -197,7 +226,7 @@ class GuideActivity : ComponentActivity() {
             sheet("Add someone", "Leaf nudges you when it's been longer than you'd like.") { d ->
                 val name = input("Name")
                 var every = "14"
-                segmented(listOf("7" to "Weekly", "14" to "2 weeks", "30" to "Monthly", "90" to "Seasonal"), every) { every = it }
+                segmented(RHYTHMS, every) { every = it }
                 val note = input("A note, like \"ask about the new job\"")
                 btn("Add", Btn.PRIMARY) {
                     val n = name.text.toString().trim()
@@ -215,21 +244,19 @@ class GuideActivity : ComponentActivity() {
             label("What are you deciding?", 20f, face = Look.medium(context))
             label("Leaf lays out the options, the trade-offs and what your own data suggests. The choice stays yours.", 14.5f, pal.muted).setPadding(0, dp(4), 0, dp(4))
             val e = input("The decision, and the options you see", lines = 4)
-            lateinit var out: android.widget.TextView
             btn("Think it through", Btn.PRIMARY) {
                 val d = e.text.toString().trim()
-                if (d.isEmpty()) return@btn
-                hideKeyboard(); out.say("Thinking it over…")
-                lifecycleScope.launch {
-                    val facts = Chat.gather(this@GuideActivity, d)
-                    out.say(Prose.render(this@GuideActivity, Chat.compose(
-                        this@GuideActivity,
-                        "Help them decide: $d\nLay out each option with its main trade-offs, what their own data (below) suggests, " +
-                            "and one question worth asking themselves. Do not choose for them.", facts, 2500
-                    ) ?: "Thinking it through needs a thinking model, which you can load in Settings.\n\nWhat the parts know about it:\n$facts"))
-                }
+                if (d.isEmpty()) { e.requestFocus(); return@btn }
+                hideKeyboard()
+                val care = Care.fixed(d)
+                if (care != null) { sheet("Before anything else") { label(care, 16f).apply { setPadding(0, dp(8), 0, dp(12)); setTextIsSelectable(true) } }; return@btn }
+                e.setText(""); decisions.start(d)
             }
-            out = label("", 15.5f).apply { visibility = View.GONE; setPadding(0, dp(14), 0, 0); setLineSpacing(0f, 1.25f); setTextIsSelectable(true) }
         }
+        decided = decide.box()
+    }
+
+    private companion object {
+        val RHYTHMS = listOf("7" to "Weekly", "14" to "2 weeks", "30" to "Monthly", "90" to "Seasonal")
     }
 }

@@ -171,6 +171,20 @@ def person():
     _, top, _, bottom = map(int, re.findall(r"\d+", b))
     if bottom - top < 120: raise AssertionError(f"the keyboard hides the Add button: {b}")
     tap("Add", wait=3); need("Priya", 4)  # a button behind the keyboard can still look fine in the numbers above
+    show("com.ancilla.core.GuideActivity", "--es", "section", "people")
+    need("Time to say hello"); tap("We talked", wait=2); need("In touch with Sam"); shot("person-talked"); tap("Undo", wait=2); need("Time to say hello")
+    tap("Sam"); need("Remove Sam"); tap("Monthly"); shot("person-change"); tap("Save", wait=2); need("16 days since you were in touch, every month", 2)
+
+
+def decide():
+    """A decision is kept, can be settled, and comes back when it's searched for."""
+    at = ("com.ancilla.core.GuideActivity", "--es", "section", "decide")
+    show(*at); tap("The decision, and the options you see"); write("Two markets or one in March"); back()
+    tap("Think it through", wait=6); need("I've decided", 4); shot("decide-thought")
+    show(*at); need("Still deciding", 2); shot("decide-list"); tap("Two markets or one in March", wait=2)
+    tap("What you chose, once you know", 4); write("One market"); back(); tap("I've decided", 2, wait=3)
+    show(*at); need("Decided", 2); need("One market", 2); tap("Buy the trim saw", 2, wait=2); need("How did it go?"); tap("Well"); shot("decide-went")
+    show("com.ancilla.core.SearchActivity"); write("markets"); time.sleep(3); back(); need("You chose: One market", 2)
 
 
 def bench():
@@ -393,6 +407,7 @@ for flow in (
     focus,
     focus_week,
     person,
+    decide,
     bench,
     lesson,
     learned,
