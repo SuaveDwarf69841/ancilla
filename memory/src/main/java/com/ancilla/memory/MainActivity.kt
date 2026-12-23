@@ -81,7 +81,7 @@ class MainActivity : SeedActivity() {
                 MemoryWeb.legend(context, nodes)?.let { label(it, 13.5f, Look.p(context).muted).setPadding(dp(18), dp(4), dp(18), 0) }
                 val all = hot + warm + cold
                 val state = listOf(hot to "vivid", warm to "fading", cold to "compressed").filter { it.first > 0 }.joinToString(", ") { "${it.first} ${it.second}" }
-                label("$all ${if (all == 1) "memory" else "memories"}: $state. Tap a dot to read it.", 13.5f, Look.p(context).muted).setPadding(dp(18), dp(4), dp(18), dp(12))
+                label("$all ${if (all == 1L) "memory" else "memories"}: $state. Tap a dot to read it.", 13.5f, Look.p(context).muted).setPadding(dp(18), dp(4), dp(18), dp(12))
                 if (nodes.size > 8) box().apply { setPadding(dp(18), 0, dp(18), dp(16)); btn("Explore the web", Btn.TONAL) { startActivity(Intent(this@MainActivity, WebActivity::class.java)) } }
             }
             recent.section("Newest")
