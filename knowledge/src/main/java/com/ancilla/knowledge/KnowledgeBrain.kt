@@ -347,7 +347,10 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
         when (kind) {
             "morning" -> {
                 if (due > 0) out.add("$due review card${if (due == 1) "" else "s"} ready (about ${tutor.minutesFor(due)} min).")
-                Projects.active(this).firstOrNull { it.next.isNotBlank() }?.let { out.add("Next on ${it.name}: ${it.next}") }
+                Projects.active(this).firstOrNull { it.next.isNotBlank() }?.let { p ->
+                    out.add("Next on ${p.name}: ${p.next}")
+                    try { Steps.briefLine(Steps.guides(ctx), p.name, p.next, Steps.current(this))?.let { out.add(it) } } catch (e: Exception) { journal("Guide hint problem: ${e.message}") }
+                }
                 Courses.current(this)?.let { out.add("Next short lesson: ${it.next}, from ${it.guide} (about ${it.minutes} min).") }
                 Paths.current(this)?.let { (topic, step) -> out.add("Learning $topic, next step: $step") }
                 Trips.briefLine(this)?.let { out.add(it) }
