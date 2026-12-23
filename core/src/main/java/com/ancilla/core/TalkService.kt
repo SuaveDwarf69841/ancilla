@@ -49,7 +49,7 @@ class TalkService : Service() {
         val b = Notification.Builder(this, CHANNEL)
             .setSmallIcon(S.drawable.ic_leaf_small).setColor(Look.part(Seeds.CORE, dark = false))
             .setContentTitle("Hands-free is on").setContentText("Say \"Leaf, stop\" or tap Stop to end.")
-            .setOngoing(true).setShowWhen(true).setUsesChronometer(true).setCategory(Notification.CATEGORY_SERVICE)
+            .setOngoing(true).setShowWhen(true).setCategory(Notification.CATEGORY_SERVICE)
             .setVisibility(Notification.VISIBILITY_PUBLIC) // It says nothing about what you talked about.
             .setContentIntent(open).addAction(Notification.Action.Builder(null, "Stop", stop).build())
         if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)

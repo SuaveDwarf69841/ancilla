@@ -6,7 +6,6 @@ import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
-import android.widget.CompoundButton
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -46,7 +45,7 @@ class VoiceActivity : ComponentActivity() {
     private lateinit var said: TextView
     private lateinit var reply: TextView
     private lateinit var extra: LinearLayout
-    private lateinit var free: CompoundButton
+    private lateinit var free: LinearLayout
     private lateinit var go: ImageButton
     private var drawn: Talk.Now? = null
 
@@ -85,8 +84,8 @@ class VoiceActivity : ComponentActivity() {
         words.addView(extra, lp(-1, -2))
         root.addView(ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(words) }, lp(-1, 0, 1f))
 
-        root.card(pad = 14, top = 8) {
-            free = toggle("Hands-free", "Leaf answers in your Buds, then listens again until you say \"Leaf, stop\".", Talk.wanted(context)) { chooseFree(it) }
+        free = root.card(pad = 14, top = 8) {
+            toggle("Hands-free", "Leaf answers in your Buds, then listens again until you say \"Leaf, stop\".", Talk.wanted(context)) { chooseFree(it) }
         }
         go = iconButton(S.drawable.i_mic, "Listen", pal.onPrimary, pal.primary) { if (Talk.now.value.phase == Talk.Phase.OFF) begin() else Voice.stop() }
         go.background = Look.pressable(this, pal.primary, dp(38).toFloat())
@@ -136,7 +135,7 @@ class VoiceActivity : ComponentActivity() {
             Talk.Phase.STARTING -> "Getting ready"
             Talk.Phase.LISTENING -> when {
                 n.byName -> "Listening. Start with \"Leaf\" so I know it's for me."
-                buds != null -> "Listening"
+                n.handsFree || buds != null -> "Listening"
                 else -> "Listening. Your Buds aren't connected, so I'll answer in text."
             }
             Talk.Phase.THINKING -> "Thinking"
@@ -144,6 +143,11 @@ class VoiceActivity : ComponentActivity() {
         }
         said.say(n.hearing.ifEmpty { n.you }.let { if (it.isEmpty()) "" else "“$it”" })
         if (n.leaf != before?.leaf) reply.say(if (n.leaf.isEmpty()) "" else Prose.render(this, n.leaf))
+        // Once there's an answer to read, it gets the room.
+        val reading = n.leaf.isNotEmpty()
+        val size = dp(if (reading) 120 else 220)
+        if (presence.layoutParams.height != size) presence.layoutParams = presence.layoutParams.apply { width = size; height = size }
+        free.visibility = if (n.phase == Talk.Phase.OFF || !n.handsFree && !reading) View.VISIBLE else View.GONE
         if (before != null && n.phase == before.phase && n.handsFree == before.handsFree && n.pack == before.pack) return
 
         presence.mood = when (n.phase) {

@@ -20,7 +20,7 @@ def shot(name):
 
 def nodes():
     for _ in range(5):
-        adb("shell", "uiautomator", "dump", "/sdcard/u.xml")
+        adb("shell", "rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml")
         x = adb("exec-out", "cat", "/sdcard/u.xml")
         if x.startswith("<?xml"): return [n.attrib for n in ET.fromstring(x[: x.rindex(">") + 1]).iter("node")]
         time.sleep(1)
@@ -92,13 +92,13 @@ def conversation():
     adb("shell", "am", "force-stop", PKG); adb("logcat", "-c")
     adb("shell", "am", "start", "-W", "-n", VOICE); time.sleep(3); do("on")
     tap("Hands-free"); need("Microphone on"); on(); shot("listening")
-    do("say", "What grit comes after 400?"); heard("saying: Go to 600"); need("Microphone on"); need("Skip the rest"); shot("speaking")
-    heard("said: Go to 600"); need("Listening")
+    do("say", "What grit comes after 400?"); heard("saying: Go to 600"); shot("speaking"); need("Skip the rest"); need("Microphone on")
+    heard("said: Go to 600", 30); need("Listening"); shot("listening-again")
 
 
 def screen_off():
     adb("shell", "input", "keyevent", "HOME"); adb("shell", "input", "keyevent", "SLEEP"); time.sleep(3)
-    do("say", "Leaf, how many sets are left?"); heard("said: Two sets to go"); on()
+    do("say", "Leaf, how many sets are left?"); heard("said: Two sets to go", 30); on()
     adb("shell", "input", "keyevent", "WAKEUP"); adb("shell", "wm", "dismiss-keyguard"); time.sleep(2)
     adb("shell", "cmd", "statusbar", "expand-notifications"); time.sleep(2); shot("notification"); need("Hands-free is on")
     adb("shell", "cmd", "statusbar", "collapse"); time.sleep(1)

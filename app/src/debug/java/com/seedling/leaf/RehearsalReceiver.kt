@@ -61,7 +61,7 @@ class RehearsalReceiver : BroadcastReceiver() {
             }
         }
         val mouth = object : Mouth {
-            override suspend fun say(text: String) { log("saying: $text"); delay(text.length * 60L); log("said: $text") }
+            override suspend fun say(text: String) { log("saying: $text"); delay(text.length * 110L); log("said: $text") }
             override suspend fun chime(yourTurn: Boolean) { log(if (yourTurn) "chime: your turn" else "chime: heard you"); delay(200) }
         }
     }
