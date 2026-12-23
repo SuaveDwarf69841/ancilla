@@ -4,7 +4,7 @@ Leaf is a private guide that lives only on your phone (built for a Galaxy S24 Ul
 
 **The privacy wall.** Leaf has no `INTERNET` permission (it is stripped even if a library asks for it), so Android itself blocks any network access. Every database is encrypted (SQLCipher, key held by the Android Keystore). Cloud backup and device transfer are off; Settings › Backup saves an encrypted file you keep, and restores from it. Exact location is stripped; it only ever uses approximate location. Leaf never pays, never messages anyone, never deletes anything of yours.
 
-## What's new
+## What's new in this build
 
 - **Short lessons:** Learn now turns the starter guides, and your own files, into lessons of a minute or two in the guide's own words, each followed by a few questions that become your cards. "Teach me about rocks" starts the guide that covers it. Answers always come from your library: when it has nothing on a topic, Leaf says so instead of guessing.
 - **Practice on what slipped:** cards you miss come first next time, and "Practise what slipped" starts the stubborn ones with a choice of answers. A missed card no longer jumps straight back to its old long gap.
