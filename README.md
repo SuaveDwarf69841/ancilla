@@ -6,6 +6,8 @@ Leaf is a private guide that lives only on your phone (built for a Galaxy S24 Ul
 
 ## What's new
 
+- **One character:** Leaf now speaks with the same voice in chat, briefings, nudges and tutoring: capable, curious, dry, on your side, and honest about what it doesn't know. It is still a guide, not a friend, and says so if asked.
+- **When it matters most:** if you say you might hurt yourself, or describe a medical emergency, Leaf answers at once in fixed words with Lifeline or 000, never left to the AI model.
 - **Backups restore safely:** restoring a backup in the last version could leave Leaf unable to open. Now Leaf checks the file first, asks before replacing anything, and goes back to your old data if the restored data won't open. Older backups restore too, and "Restore from a backup" is on the first-day card for a new phone.
 - **Better than scrolling:** when you've been scrolling a while, Leaf can offer one small thing instead: a few quiz cards, an open habit, a bit of training or your project's next step. It's off until you switch on "Offer something better" in Mind. Messaging no longer counts as scrolling, and the scroll interrupter now stops at two a day and stays quiet during wind-down.
 - **Memory search:** finds other forms of a word (gem and gems, run and ran), forgives typos, knows everyday synonyms, searches the whole of long memories, and answers "what did I do yesterday, last week or on Tuesday?".
