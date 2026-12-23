@@ -1,6 +1,9 @@
 package com.ancilla.seed
 
 import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import java.util.Date
 import java.util.Locale
 import kotlin.math.sqrt
@@ -116,14 +119,21 @@ object Text {
 
     fun clip(s: String, n: Int): String = if (s.length <= n) s else s.take(n - 1).trimEnd() + "…"
 
-    fun ago(ts: Long): String {
+    /** How long ago, the way a person would say it. */
+    fun ago(ts: Long, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): String {
         if (ts <= 0) return "never"
-        val m = (System.currentTimeMillis() - ts) / 60_000
+        val m = (now - ts) / 60_000
+        fun day(t: Long) = Instant.ofEpochMilli(t).atZone(zone).toLocalDate()
+        val days = ChronoUnit.DAYS.between(day(ts), day(now))
+        fun some(n: Long, unit: String) = "$n $unit${if (n == 1L) "" else "s"} ago"
         return when {
             m < 1 -> "just now"
-            m < 60 -> "${m}m ago"
-            m < 60 * 24 -> "${m / 60}h ago"
-            else -> "${m / 1440}d ago"
+            m < 60 -> "$m min ago"
+            days == 0L || m < 6 * 60 -> some(m / 60, "hour")
+            days == 1L -> "yesterday"
+            days < 14 -> some(days, "day")
+            days < 60 -> some(days / 7, "week")
+            else -> some(days / 30, "month")
         }
     }
 

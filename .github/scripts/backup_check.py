@@ -136,7 +136,7 @@ if not find(r"^Choose a password$", secs=3):  # the heading has the same words a
     l, t, r, b = map(int, re.findall(r"\d+", at[0]["bounds"])); adb("shell", "input", "tap", str((l + r) // 2), str((t + b) // 2))
 write(r"8 characters or more", PW); write(r"The same again", PW); tap(r"^Continue$")
 tap(r"^Save$"); expect(r"^Backup saved$"); tap(r"^OK$")
-expect(r"Last saved just now|Last saved \dm ago")
+expect(r"Last saved just now|Last saved \d min ago")
 SAVED = adb("shell", "ls /sdcard/Download/leaf-backup-*").strip()
 GOOD = os.path.join(TMP, "good.zip"); adb("pull", SAVED, GOOD)
 with zipfile.ZipFile(GOOD) as z: names = [n for n in z.namelist() if n.startswith("db/")]
