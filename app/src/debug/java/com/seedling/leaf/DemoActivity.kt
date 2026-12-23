@@ -97,6 +97,9 @@ class DemoActivity : Activity() {
         c.journal("Kept Knowledge: new skill watch:garnet — score 0.50 → 0.50")
         c.journal("Rolled back Memory: spreadDecay → 0.6 — score fell 0.62 → 0.55")
         c.journal("Declined Mind → Knowledge: new skill watch:bench (council voted 2 of 5)")
+        com.ancilla.core.Lists.addItems(c.store, "workshop", "600 grit paper, flux and a new felt wheel")
+        com.ancilla.core.Lists.tickItem(c.store, "workshop", "flux")
+        com.ancilla.core.Lists.addItems(c.store, "shopping", "oats, eggs, coffee")
         c.store.put("trial:${Seeds.CORE}", JSONObject().put("desc", "add playbook line \"Lead with the answer.\"").put("start", System.currentTimeMillis()).toString())
         for (good in listOf(true, true, false)) com.ancilla.seed.Feedback.record(this, Seeds.BODY, "nudge", "demo", good)
         for ((k, n) in listOf("rest" to 40, "focus" to 26, "fieldcraft" to 12, "craft" to 55, "trade" to 8)) repeat(n) { Stats.award(this, k, 1.2, listOf("a steady session", "a checked result", "a finished step")[it % 3]) }

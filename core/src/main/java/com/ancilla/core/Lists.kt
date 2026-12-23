@@ -65,6 +65,11 @@ object Lists {
         else "Added ${fresh.joinToString(", ")} to the $list list ($open item${if (open == 1) "" else "s"})."
     }
 
+    /** Adds exactly what was typed, commas and all, or puts a ticked item back. */
+    fun addOne(store: SeedStore, list: String, item: String) = save(store, list, add(entries(store, list), listOf(item.trim().take(80))).first)
+
+    fun remove(store: SeedStore, list: String) { val o = load(store); o.remove(list); store.put(KEY, o.toString()) }
+
     fun tickItem(store: SeedStore, rawList: String, item: String): String {
         val list = name(rawList)
         val (next, hit) = tick(entries(store, list), item)
