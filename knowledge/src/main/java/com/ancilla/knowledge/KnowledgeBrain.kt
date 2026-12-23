@@ -33,9 +33,11 @@ class KnowledgeDb(ctx: Context) : SecureDb(ctx, "knowledge.db", 3) {
     }
     private fun v3(db: SQLiteDatabase) {
         // Lessons: the guides being learned from, which of their lessons were read, and where each card comes from.
-        db.execSQL("ALTER TABLE cards ADD COLUMN source TEXT NOT NULL DEFAULT ''")
-        db.execSQL("CREATE TABLE guides (title TEXT PRIMARY KEY, touched INTEGER NOT NULL, lessons INTEGER NOT NULL, next TEXT NOT NULL, minutes INTEGER NOT NULL)")
-        db.execSQL("CREATE TABLE lessons (guide TEXT NOT NULL, lesson TEXT NOT NULL, read INTEGER NOT NULL, PRIMARY KEY (guide, lesson))")
+        // The first backups didn't note their version, so a restored one may already have some of this.
+        val has = db.rawQuery("SELECT 1 FROM pragma_table_info('cards') WHERE name = 'source'", arrayOf<String>()).use { it.moveToFirst() }
+        if (!has) db.execSQL("ALTER TABLE cards ADD COLUMN source TEXT NOT NULL DEFAULT ''")
+        db.execSQL("CREATE TABLE IF NOT EXISTS guides (title TEXT PRIMARY KEY, touched INTEGER NOT NULL, lessons INTEGER NOT NULL, next TEXT NOT NULL, minutes INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS lessons (guide TEXT NOT NULL, lesson TEXT NOT NULL, read INTEGER NOT NULL, PRIMARY KEY (guide, lesson))")
     }
     private fun v2(db: SQLiteDatabase) {
         // Tutor: review cards scheduled with FSRS.
