@@ -519,7 +519,7 @@
   {
    "id": "ladder",
    "say": "what's next for selling at the markets?",
-   "facts": "Records:\n- Steps for today: Sort the rough into cut and keep; Ring the dentist.\n- Goal for this year: Cut and set my first faceted stone. Next step: Sort the rough into cut and keep (today).\n- Goal for this year: Sell at three new markets. Next step: Photograph every finished piece.",
+   "facts": "Records:\n- What's next for their goal \"Sell at three new markets\": Photograph every finished piece.\n- Steps for today: Sort the rough into cut and keep; Ring the dentist.\n- Goal for this year: Cut and set my first faceted stone. Next step: Sort the rough into cut and keep (today).\n- Goal for this year: Sell at three new markets. Next step: Photograph every finished piece.",
    "anyOf": [
     "photo"
    ]

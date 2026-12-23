@@ -157,6 +157,8 @@ class StepPlanTest {
             "Goal for this year: Cut and set my first faceted stone. Next step: Sort the rough into cut and keep (today).",
             "Goal for this year: Sell at three new markets. Next step: Ring the market organiser.",
             "Other steps: Ring the dentist (tomorrow)."), StepPlan.facts(all, StepPlan.on(all, today), emptyList(), today))
+        assertEquals(listOf("What's next for their goal \"Sell at three new markets\": Ring the market organiser."), StepPlan.named(all, "what's next for selling at the markets?", today))
+        assertEquals(emptyList<String>(), StepPlan.named(all, "how did I sleep?", today))
         assertEquals("said outright", listOf("Goals: none set."), StepPlan.facts(emptyList(), emptyList(), emptyList(), today))
         assertEquals(listOf("Steps for today: none.", "Goal for life: Learn to weld. It has no next step yet."), StepPlan.facts(listOf(Goal(1, null, "life", "Learn to weld")), emptyList(), emptyList(), today))
     }

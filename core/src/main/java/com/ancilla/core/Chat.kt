@@ -82,7 +82,7 @@ object Chat {
         val out = ArrayList<String>()
         val today = now.toLocalDate()
         val day = About.DAY in about
-        if (day || About.GOALS in about) out.addAll(Goals.forTalk(core))
+        out.addAll(Goals.forTalk(core, question, day || About.GOALS in about))
         if (day || About.REMINDERS in about) {
             val set = Later.all(ctx).filter { it.kind == Reminders.KIND && it.at > System.currentTimeMillis() }
             if (set.isNotEmpty() || About.REMINDERS in about) out.add("Reminders set in Leaf: " + (if (set.isEmpty()) "none" else set.take(6).joinToString("; ") {

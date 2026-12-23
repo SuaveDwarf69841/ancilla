@@ -230,10 +230,11 @@ object Goals {
         return out
     }
 
-    /** The ladder for Talk, a plain line for each thing it may be asked about. */
-    fun forTalk(core: CoreBrain): List<String> {
+    /** The ladder for Talk, a plain line for each thing it may be asked about. A goal they name comes first; [whole] adds the rest. */
+    fun forTalk(core: CoreBrain, question: String, whole: Boolean): List<String> {
         val all = core.db.ladder(1)
-        return StepPlan.facts(all.filter { it.status == "open" }, day(core), finishedOn(all, today()), today())
+        val open = all.filter { it.status == "open" }
+        return StepPlan.named(open, question, today()) + if (whole) StepPlan.facts(open, day(core), finishedOn(all, today()), today()) else emptyList()
     }
 
     /** Open steps by name, today's first, so a message can be matched to one. */

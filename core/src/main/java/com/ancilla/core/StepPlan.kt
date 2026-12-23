@@ -1,6 +1,7 @@
 package com.ancilla.core
 
 import com.ancilla.core.CoreDb.Goal
+import com.ancilla.seed.About
 import com.ancilla.seed.Text
 import java.time.DayOfWeek
 import java.time.Instant
@@ -168,6 +169,14 @@ object StepPlan {
     fun stuck(all: List<Goal>): List<Goal> {
         val tree = Tree(all.filter { it.status == "open" })
         return tree.roots.flatMap { tree.ready(it) }.filter { it.moved >= STUCK && it.day == null }.sortedByDescending { it.moved }
+    }
+
+    /** A goal their question names, as a plain answer to "what's next for the markets?". */
+    fun named(open: List<Goal>, question: String, today: LocalDate): List<String> {
+        val tree = Tree(open)
+        return open.filter { !isStep(it) && About.names(question, it.title) }.take(2).map { g ->
+            "What's next for their goal \"${g.title.trimEnd('.', ' ')}\": " + (tree.next(g)?.let { s -> s.title.trimEnd('.', ' ') + (s.day?.let { " (${dayPhrase(maxOf(it, today), today)})" } ?: "") } ?: "no step chosen yet") + "."
+        }
     }
 
     /** What Talk may say about the goals: today's steps ([on]), what's finished, then each goal with the step that comes next. */
