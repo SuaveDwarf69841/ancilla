@@ -300,6 +300,7 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
                 }
                 if (todayMood() == null) out.add("No mood logged today.")
                 Routines.eveningLine(this)?.let { out.add(it) }
+                Routines.streakLine(this)?.let { out.add(it) }
             }
             "review" -> {
                 var f = 0
