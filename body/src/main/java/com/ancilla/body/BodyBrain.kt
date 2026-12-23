@@ -145,6 +145,7 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
                 if (nights.isNotEmpty()) out.add(String.format("Sleep this week: %.1f h average over %d nights.", nights.average(), nights.size))
                 out.add("Training this week: ${recentWorkoutMinutes(7)} minutes.")
                 Steps.weekLine((1..7).mapNotNull { day(today.minusDays(it.toLong()).toString())["steps"] }, Steps.target(this))?.let { out.add(it) }
+                Steps.bestDayLine((1..7).mapNotNull { i -> val d = today.minusDays(i.toLong()); day(d.toString())["steps"]?.let { d to it } }.toMap())?.let { out.add(it) }
                 out.addAll(Program.weekLines(this))
                 WindDown.reviewLine(this)?.let { out.add(it) }
                 Fuel.weekLine(this)?.let { out.add(it) }

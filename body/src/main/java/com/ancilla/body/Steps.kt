@@ -39,5 +39,14 @@ object Steps {
         return "Steps target (${fmt(target)}) met on $hit of ${days.size} days."
     }
 
+    /** "Busiest day: Thursday, 12,400 steps." Only when it stood out (at least 30% above the week's average). */
+    fun bestDayLine(days: Map<java.time.LocalDate, Double>): String? {
+        if (days.size < 4) return null
+        val best = days.maxByOrNull { it.value } ?: return null
+        if (best.value < days.values.average() * 1.3) return null
+        val name = best.key.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)
+        return "Busiest day: $name, ${fmt((Math.round(best.value / 100.0) * 100).toInt())} steps."
+    }
+
     private fun fmt(n: Int) = String.format(java.util.Locale.US, "%,d", n)
 }
