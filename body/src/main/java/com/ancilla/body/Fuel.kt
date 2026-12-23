@@ -60,6 +60,13 @@ object Fuel {
     }
 
     /** Sunday's look at the week: water against the target, protein on training days against rest days. */
+    /** Evening: "Water: 5 of 8 glasses." or "Water: 9 glasses, target met." Nothing when none were logged. */
+    fun waterLine(glasses: Double, target: Double): String? {
+        if (glasses <= 0) return null
+        val n = fmt(glasses); val t = fmt(target)
+        return if (target > 0 && glasses >= target) "Water: $n glasses, target met." else if (target > 0) "Water: $n of $t glasses." else "Water: $n glasses."
+    }
+
     fun weekLine(water: List<Double>, target: Double, proteinTrain: List<Double>, proteinRest: List<Double>): String? {
         val parts = ArrayList<String>()
         if (water.size >= 3) {

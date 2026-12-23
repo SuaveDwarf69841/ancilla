@@ -134,7 +134,7 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
             "evening" -> {
                 Steps.eveningLine(day(today.toString())["steps"], Steps.target(this))?.let { out.add(it) }
                 val w = Logs.total(this, "water", today)
-                if (w > 0) out.add("Water: ${fmtNum(w)} glasses.")
+                Fuel.waterLine(w, g("waterGlasses"))?.let { out.add(it) }
                 out.add("Bed tonight: ${coach.bedtime()} (wind-down ${coach.windDownMinutes()} min before).")
                 WindDown.eveningLine(this)?.let { out.add(it) }
                 Program.eveningLine(this)?.let { out.add(it) }
