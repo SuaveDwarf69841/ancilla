@@ -104,6 +104,8 @@ class PickerTest {
         assertEquals("later", to("the photos can wait"))
         assertEquals("later", to("not today for the photos"))
         assertEquals("week", to("leave the photos till next week"))
+        assertNull(step("move_step {\"step\": \"ring the dentist\", \"to\": \"tomorrow\"}", "I can't face the dentist call today"))
+        assertEquals("2026-12-23", to("bring the photos forward to today"))
         assertEquals("no day said, so Leaf asks", "", to("move the photos step"))
         for (s in listOf("2026-12-25", "later", "week", "weekend")) assertTrue(s, StepPlan.dayFrom(s, day).second)
     }

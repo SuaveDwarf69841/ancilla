@@ -138,7 +138,11 @@ Examples:
                 val hits = steps(a.optString("step"), t, around)
                 if (hits.isEmpty() && !STEP.containsMatchIn(t)) return null
                 if (hits.size == 1) a.put("step", hits[0])
-                if (name == "move_step") a.put("to", whichDay(t, today))
+                if (name == "move_step") {
+                    a.put("to", whichDay(t, today))
+                    // "I can't face the call today" names no new day, so it's for Leaf to talk about, not to move.
+                    if (a.optString("to") in setOf("", "$today") && !MOVE.containsMatchIn(t)) return null
+                }
             }
             "plan_trip" -> a.put("said", t)
         }
@@ -157,6 +161,7 @@ Examples:
 
     private val REMIND = re("\\b(remind\\w*|forget|nudge|ping|prompt|poke|alert|heads up|tell me|let me know|give me a \\w+|set)\\b")
     private val STEP = re("\\b(steps?|tick|mark)\\b")
+    private val MOVE = re("\\b(mov(e|ing)|shift|push|put (it |that )?(off|back)|postpone|reschedule|bump|bring|swap|instead|delay|leave|steps?)\\b")
     private val LATER = re("\\b(later|some ?(day|time)|whenever|can wait|another (day|time)|no rush|not (now|today))\\b")
 
     /** The open steps [what] can mean, going by what they said. */
