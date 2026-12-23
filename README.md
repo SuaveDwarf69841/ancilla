@@ -6,7 +6,7 @@ Leaf is a private guide that lives only on your phone (built for a Galaxy S24 Ul
 
 ## What's new in this build
 
-- **Find anything:** a box in Life that searches your goals and steps, lists, people, Leaf's own pages, memories and the library as you type. Tap a list item to open its list.
+- **Find anything:** a box in Life that looks through your goals and steps, lists, people, Leaf's own pages, memories and the library as you type. Tap a list item to open that list.
 - **Sheets:** pop-up sheets now reach the bottom of the screen, stay above the keyboard, and close when you pull their handle down.
 - **Focus over the week:** Mind shows your focus time day by day, and the evening check-in says when today was your most this week.
 - **Briefings:** the morning lists today's habits, and if nothing turns up from a year ago, a note from six months or a month ago. The evening says what's left of today's training and shows water against your target. The Sunday review names your most practised and hardest topic.
