@@ -54,6 +54,10 @@ object Chat {
                     .append(Text.clip(o.optString("text").replace('\n', ' '), 280)).append("\n")
             }
         }
+        kn?.optString("guide")?.takeIf { it.isNotBlank() }?.let {
+            sb.append("They're following a step-by-step guide, now at ").append(it)
+                .append(". If they say next, back or repeat (or that they've done it), use guide_step.\n")
+        }
         kn?.optJSONObject("quiz")?.let { q ->
             sb.append("A review question is waiting for their answer: \"").append(q.optString("front"))
                 .append("\" Correct answer: \"").append(Text.clip(q.optString("back"), 300))

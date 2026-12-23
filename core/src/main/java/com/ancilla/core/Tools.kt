@@ -51,6 +51,8 @@ object Tools {
         Tool("quiz_me", Seeds.KNOWLEDGE, Level.AUTO, "topic (optional)", "ask them one of their due review cards", "quiz you on a card that's due"),
         Tool("grade_card", Seeds.KNOWLEDGE, Level.AUTO, "result (right|close|wrong)", "grade their answer to the waiting review question and get the next one", "mark your quiz answers"),
         Tool("start_path", Seeds.KNOWLEDGE, Level.AUTO, "topic", "plan a step-by-step learning path"),
+        Tool("guide_start", Seeds.KNOWLEDGE, Level.AUTO, "topic", "start a step-by-step guide they can follow hands-busy (e.g. cutting a cabochon)", "walk you through a task step by step"),
+        Tool("guide_step", Seeds.KNOWLEDGE, Level.AUTO, "action (next|back|repeat)", "move through the step-by-step guide they're following", "move through a step-by-step guide"),
         Tool("plan_trip", Seeds.KNOWLEDGE, Level.AUTO, "place, date (YYYY-MM-DD)", "plan a rock and gem field trip; Leaf sends the kit list the day before"),
         Tool("log_bench", Seeds.KNOWLEDGE, Level.AUTO, "project, minutes, done, next", "log workshop time on a hobby project (made if new): what they did and the next step", "log workshop time on a hobby project: what you did and the next step"),
         Tool("log_find", Seeds.KNOWLEDGE, Level.AUTO, "what, where, note", "log a rock, mineral or gem they found", "log a rock, mineral or gem you found"),

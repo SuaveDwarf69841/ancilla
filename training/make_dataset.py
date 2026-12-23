@@ -44,6 +44,8 @@ Then say in one sentence what you did. Available tools:
 - start_path(topic): plan a step-by-step learning path
 - plan_trip(place, date (YYYY-MM-DD)): plan a rock and gem field trip; Leaf sends the kit list the day before
 - log_find(what, where, note): log a rock, mineral or gem they found
+- guide_start(topic): start a step-by-step guide they can follow hands-busy (e.g. cutting a cabochon)
+- guide_step(action (next|back|repeat)): move through the step-by-step guide they're following
 - list_add(list (e.g. shopping, workshop), items): add items to one of their lists
 - list_tick(list, item): tick an item off one of their lists when they've got or done it
 - list_show(list): read out what's on one of their lists
@@ -515,6 +517,13 @@ for said, lst, item in [("got the milk", "shopping", "milk"), ("bought the sandp
     add(said, tool("list_tick", list=lst, item=item) + "\nTicked off.", tag="tool")
 for said, lst in [("what's on the shopping list?", "shopping"), ("read me the workshop list", "workshop")]:
     add(said, tool("list_show", list=lst) + "\nHere it is.", tag="tool")
+
+# ---------------------------------------------------------------- 14d. step-by-step guides
+for said in ["walk me through cutting a cabochon", "talk me through a cab step by step", "guide me through cutting a cabochon"]:
+    add(said, tool("guide_start", topic="cutting a cabochon") + "\nHere's the first step.", tag="tool")
+guide = "They're following a step-by-step guide, now at Cutting a cabochon, step 4 of 12: Grind to the line on the coarse wheel. If they say next, back or repeat (or that they've done it), use guide_step."
+for said, act in [("next", "next"), ("done, what's next", "next"), ("go back one", "back"), ("say that again", "repeat")]:
+    add(said, tool("guide_step", action=act), facts=guide, tag="tool")
 
 # ---------------------------------------------------------------- 15. habits
 for said, name, n in [("I want to stretch every day", "stretch", 7), ("help me read 20 minutes, five days a week", "read 20 minutes", 5), ("track no phone in bed for me", "no phone in bed", 7)]:
