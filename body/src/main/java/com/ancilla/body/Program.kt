@@ -114,6 +114,18 @@ object Program {
         }, deload, off)
     }
 
+    /** Evening: what's left of today's session. "Still to do from today's session: pull and core." */
+    fun openLine(open: List<String>, total: Int): String? = when {
+        open.isEmpty() || total == 0 -> null
+        open.size == total -> "Today's session is still open. Even one set of each keeps the habit going."
+        else -> "Still to do from today's session: " + (if (open.size == 1) open[0] else open.dropLast(1).joinToString(", ") + " and " + open.last()) + "."
+    }
+
+    fun eveningLine(b: BodyBrain): String? {
+        val s = session(b) ?: return null
+        return openLine(s.items.filter { it.done == null }.map { it.move }, s.items.size)
+    }
+
     /** What was logged for this movement today, like "push-ups 12, 11, 10", or null. */
     fun doneToday(b: BodyBrain, move: String): String? =
         b.store.get("prog:done:$move")?.split("|", limit = 2)?.takeIf { it.size == 2 && it[0] == LocalDate.now().toString() }?.get(1)

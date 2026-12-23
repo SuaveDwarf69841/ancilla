@@ -137,6 +137,7 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
                 if (w > 0) out.add("Water: ${fmtNum(w)} glasses.")
                 out.add("Bed tonight: ${coach.bedtime()} (wind-down ${coach.windDownMinutes()} min before).")
                 WindDown.eveningLine(this)?.let { out.add(it) }
+                Program.eveningLine(this)?.let { out.add(it) }
                 SleepDebt.line((0..2).mapNotNull { day(today.minusDays(it.toLong()).toString())["sleep_h"] },
                     SleepDebt.need((3..30).mapNotNull { day(today.minusDays(it.toLong()).toString())["sleep_h"] }))?.let { out.add(it) }
             }
