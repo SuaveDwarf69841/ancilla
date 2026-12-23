@@ -73,10 +73,11 @@ object Tools {
     }
 
     private val TAG = Regex("<tool>\\s*(\\{.*?\\})\\s*</tool>", RegexOption.DOT_MATCHES_ALL)
+    private val BROKEN = Regex("<tool>.*?(</tool>|$)", RegexOption.DOT_MATCHES_ALL)
 
-    /** Finds a tool call in the model's reply: (call, reply with the call removed). */
+    /** Finds a tool call in the model's reply: (call, reply with the call removed). A call that makes no sense is left out too. */
     fun parse(reply: String): Pair<JSONObject?, String> {
-        val m = TAG.find(reply) ?: return null to reply
+        val m = TAG.find(reply) ?: return null to reply.replace(BROKEN, "").trim()
         val call = try { JSONObject(m.groupValues[1]) } catch (e: Exception) { null }
         return call to reply.removeRange(m.range).trim()
     }
@@ -91,7 +92,7 @@ object Tools {
 
     /** Run or queue a tool call. Returns a short, plain result for Leaf to report. */
     suspend fun handle(ctx: Context, call: JSONObject): String {
-        val name = call.optString("name")
+        val name = call.optString("name").substringBefore('(').trim() // small models copy the "(…)" from the list
         val args = call.optJSONObject("args") ?: JSONObject()
         if (name in LOCKED_NEVER) return "Refused: Leaf never does \"$name\"."
         val t = ALL.firstOrNull { it.name == name } ?: return "There's no tool called \"$name\"."

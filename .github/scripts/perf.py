@@ -70,7 +70,7 @@ def film_reply():
     """Asks a question on the Talk screen and photographs it while the reply is being written."""
     os.makedirs("reply", exist_ok=True)
     stop(); sh(f"am start -W -n {MAIN} --es tab talk"); time.sleep(5)
-    tap(r'class="android.widget.EditText"'); sh("input text 'Name%sfive%srocks%s/no_think'"); time.sleep(1); tap(r'content-desc="Send"')
+    tap(r'class="android.widget.EditText"'); sh("input text 'Describe%sgranite%sin%sthree%ssentences%swithout%sa%stool%s/no_think'"); time.sleep(1); tap(r'content-desc="Send"')
     began = time.time()
     for i in range(200):  # the workflow keeps only the pictures where the words changed
         with open(f"reply/{i:03d}.png", "wb") as f: subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, timeout=60)
