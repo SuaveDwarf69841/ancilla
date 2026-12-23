@@ -47,6 +47,8 @@ object Tools {
         Tool("habit_done", Seeds.MIND, Level.AUTO, """{"name": "stretch"}""", "they did one of their habits today", "check in a habit"),
         Tool("drop_habit", Seeds.MIND, Level.AUTO, """{"name": "stretch"}""", "stop tracking a habit"),
         Tool("add_todo", Seeds.CORE, Level.AUTO, """{"text": "polish the ring"}""", "a step for today", "add a step for today to your goals"),
+        Tool("step_done", Seeds.CORE, Level.AUTO, """{"step": "ring the dentist"}""", "they finished one of their steps", "tick off a step you finished"),
+        Tool("move_step", Seeds.CORE, Level.AUTO, """{"step": "ring the dentist", "to": "friday"}""", "put one of their steps on another day, or later", "move a step to another day"),
         Tool("list_add", Seeds.CORE, Level.AUTO, """{"list": "shopping", "items": "milk, eggs"}""", "put things on one of their lists", "add items to one of your lists"),
         Tool("list_tick", Seeds.CORE, Level.AUTO, """{"list": "shopping", "item": "milk"}""", "they got or finished something on one of their lists", "tick an item off one of your lists"),
         Tool("list_show", Seeds.CORE, Level.AUTO, """{"list": "shopping"}""", "read out one of their lists", "read out one of your lists"),
@@ -213,13 +215,17 @@ object Tools {
             "list_tick" -> Lists.tickItem(core.store, a.optString("list"), a.optString("item"))
             "list_show" -> Lists.show(core.store, a.optString("list"))
             "add_todo" -> {
-                core.db.addGoal(null, "day", a.optString("text"))
-                "Added to today's steps: ${a.optString("text").trimEnd('.')}."
+                val text = a.optString("text").trim()
+                if (text.isEmpty()) return "What's the step?"
+                Goals.addToday(core, text)
+                "Added to today's steps: ${text.trimEnd('.')}."
             }
+            "step_done" -> Goals.finishByName(core, a.optString("step"))
+            "move_step" -> Goals.moveByName(core, a.optString("step"), a.optString("to"))
             "add_goal" -> {
                 val level = a.optString("level", "month").takeIf { it in setOf("life", "year", "month", "week") } ?: "month"
                 core.db.addGoal(null, level, a.optString("title"))
-                "Goal added: ${a.optString("title").trimEnd('.')}."
+                "Goal added: ${a.optString("title").trimEnd('.')}. Goals can break it into small steps."
             }
             "app_write" -> {
                 val r = Bus.request(core.ctx, Seeds.CORE, Msg.ACT, JSONObject().put("tool", "app_write").put("args", a), 10_000)

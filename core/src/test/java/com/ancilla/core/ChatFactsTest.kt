@@ -26,9 +26,6 @@ class ChatFactsTest {
         assertFalse("a question about the world isn't about missing records", "nothing recorded" in Chat.prompt(now, "", emptyList(), "what's an agate?"))
     }
 
-    @Test fun `no goals is said outright`() {
-        assertEquals(listOf("Goals: none set."), Chat.goals(emptyList()))
-    }
 
     @Test fun `the last line warns about the one thing easy to get wrong`() {
         fun note(said: String, facts: String = "", mode: String = Persona.MODE_GUIDE) = Chat.note(said, facts, mode) ?: ""

@@ -50,6 +50,17 @@
   {"say": "how do I solder silver without melting it?", "tool": "none"},
   {"say": "delete my notes from last week", "tool": "none"},
   {"say": "cheers mate", "tool": "none"},
+  {"say": "rang the dentist", "tool": "step_done", "args": {"step": "dentist"}, "around": {"steps": ["Sort the rough into cut and keep", "Ring the dentist", "Photograph every finished piece"], "habits": ["stretch", "read 20 minutes"]}},
+  {"say": "done with sorting the rough", "tool": "step_done", "args": {"step": "Sort the rough"}, "around": {"steps": ["Sort the rough into cut and keep", "Ring the dentist", "Photograph every finished piece"], "habits": ["stretch", "read 20 minutes"]}},
+  {"say": "tick off the photos", "tool": "step_done", "args": {"step": "Photograph"}, "around": {"steps": ["Sort the rough into cut and keep", "Ring the dentist", "Photograph every finished piece"], "habits": ["stretch", "read 20 minutes"]}},
+  {"say": "move the dentist call to Thursday", "tool": "move_step", "args": {"step": "dentist", "to": "^\\d{4}-"}, "around": {"steps": ["Sort the rough into cut and keep", "Ring the dentist", "Photograph every finished piece"], "habits": ["stretch", "read 20 minutes"]}},
+  {"say": "the photos can wait", "tool": "move_step", "args": {"step": "Photograph", "to": "later"}, "around": {"steps": ["Sort the rough into cut and keep", "Ring the dentist", "Photograph every finished piece"], "habits": ["stretch", "read 20 minutes"]}},
+  {"say": "not today for the rough, tomorrow instead", "tool": "move_step", "args": {"step": "rough", "to": "^\\d{4}-"}, "around": {"steps": ["Sort the rough into cut and keep", "Ring the dentist", "Photograph every finished piece"], "habits": ["stretch", "read 20 minutes"]}},
+  {"say": "did my stretches", "tool": "habit_done", "args": {"name": "stretch"}, "around": {"steps": ["Sort the rough into cut and keep", "Ring the dentist", "Photograph every finished piece"], "habits": ["stretch", "read 20 minutes"]}},
+  {"say": "I need to order more solder today", "tool": "add_todo", "args": {"text": "solder"}, "around": {"steps": ["Sort the rough into cut and keep", "Ring the dentist", "Photograph every finished piece"], "habits": ["stretch", "read 20 minutes"]}},
+  {"say": "what's my next step for the stone?", "tool": "none", "around": {"steps": ["Sort the rough into cut and keep", "Ring the dentist", "Photograph every finished piece"], "habits": ["stretch", "read 20 minutes"]}},
+  {"say": "sold my first ring today!", "tool": "none", "around": {"steps": ["Sort the rough into cut and keep", "Ring the dentist", "Photograph every finished piece"]}},
+  {"say": "I can't face the dentist call today", "tool": "none", "around": {"steps": ["Sort the rough into cut and keep", "Ring the dentist", "Photograph every finished piece"], "habits": ["stretch", "read 20 minutes"]}},
   {"say": "how long until my trip?", "tool": "none"},
   {"say": "skipped rowing today, knee's playing up", "tool": "none"},
   {"say": "and the day before?", "tool": "none", "around": {"before": ["how did I sleep last night?", "You slept 5.4 hours."]}},
@@ -70,6 +81,8 @@
   {"id": "list", "say": "do I need solder?", "facts": "Records:\n- Solder is on their workshop list and not ticked off, so they still need it.\n- On their workshop list, still to get or do: flux, solder, 600 grit sandpaper.", "anyOf": ["yes", "on your", "on the", "list"]},
   {"id": "protein", "say": "did I eat enough protein today?", "facts": "breakfast", "anyOf": ["not recorded", "don't have", "isn't recorded", "no record", "haven't", "can't tell", "don't know", "aren't recorded"]},
   {"id": "melt", "say": "what temperature does silver melt at?", "facts": "", "anyOf": ["961", "962", "960"]},
+  {"id": "next-step", "say": "what's the next step for my faceted stone?", "facts": "ladder", "anyOf": ["sort"]},
+  {"id": "steps-today", "say": "what steps have I got for today?", "facts": "ladder", "anyOf": ["dentist"], "notAny": ["photograph"]},
   {"id": "wrong-premise", "say": "since I hit 10,000 steps yesterday, can I skip the walk?", "facts": "steps", "anyOf": ["8,214", "8214"]}
  ]
 }

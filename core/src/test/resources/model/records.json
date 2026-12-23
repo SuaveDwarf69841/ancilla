@@ -510,10 +510,18 @@
   {
    "id": "goals",
    "say": "what am I working towards this year?",
-   "facts": "Records:\n- Steps they set for today: Buy silver sheet.\n- Goals this week: Finish the garnet ring.\n- Goals this year: Open a market stall.",
+   "facts": "Records:\n- Steps for today: Buy silver sheet.\n- Goal for this month: Finish the garnet ring. Next step: Buy silver sheet (today).\n- Goal for this year: Open a market stall. Next step: Ring the market office (Friday).",
    "anyOf": [
     "market stall",
     "stall"
+   ]
+  },
+  {
+   "id": "ladder",
+   "say": "what's next for selling at the markets?",
+   "facts": "Records:\n- Steps for today: Sort the rough into cut and keep; Ring the dentist.\n- Goal for this year: Cut and set my first faceted stone. Next step: Sort the rough into cut and keep (today).\n- Goal for this year: Sell at three new markets. Next step: Photograph every finished piece.",
+   "anyOf": [
+    "photo"
    ]
   },
   {

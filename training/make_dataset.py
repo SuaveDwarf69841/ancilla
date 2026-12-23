@@ -74,12 +74,13 @@ def example(tag, system, user, answer):
 
 CALL = re.compile(r"<tool>(.*?)</tool>", re.S)
 QUESTION = re.compile(r"^(what|how|why|when|where|who|which|is|are|am|do|does|did|should|would)\b", re.I)
-def add(said, answer, facts=None, mode="guide", history="", style=None, tag="", quiz=None):
+def add(said, answer, facts=None, mode="guide", history="", style=None, tag="", quiz=None, steps=None):
     m = CALL.search(answer)
     if m:  # An action: the phone asks for it on its own, and words the result itself.
         call = json.loads(m.group(1))
         assert call["name"] in NAMES, call["name"]
         around = f'A study question is waiting: "{quiz[0]}" The right answer: "{quiz[1]}" If this message answers it, or gives up on it, choose grade_card with right, close or wrong.\n' if quiz else ""
+        if steps: around = "Their steps: " + "; ".join(steps) + "\n" + around
         example(tag, picker_system(quiz is not None), around + '"' + said.replace('"', "'") + '" ->', call["name"] + " " + json.dumps(call["args"], ensure_ascii=False))
         return
     if not QUESTION.search(said) and mode == "guide" and not history:  # Not an action, which is just as worth learning.
@@ -541,6 +542,25 @@ for said, name, n in [("I want to stretch every day", "stretch", 7), ("help me r
 for said, name in [("stretched", "stretch"), ("did my reading", "read 20 minutes"), ("phone stayed out of the bedroom last night", "no phone in bed")]:
     add(said, tool("habit_done", name=name) + "\nNoted.", facts="- Mind: Habits: stretch 3/7 this week; read 20 minutes 2/5 this week; no phone in bed 4/7 this week.", tag="tool")
 add("I missed stretching all week, I'm useless", "You're not useless; it was a week. Stretching four of the last twenty-eight days says the time slot isn't working, not you. Want to try it straight after brushing your teeth tonight?", facts="- Mind: Habits: stretch 0/7 this week.", tag="coach")
+
+# ---------------------------------------------------------------- 16. goals and their steps
+LADDER = "\n".join(["Steps for today: Sort the rough into cut and keep; Ring the dentist.", "Goal for this year: Cut and set my first faceted stone. Next step: Sort the rough into cut and keep (today).",
+                    "Goal for this year: Sell at three new markets. Next step: Photograph every finished piece."])
+STEPS = ["Sort the rough into cut and keep", "Ring the dentist", "Photograph every finished piece"]
+for said, step, nxt in [
+    ("done with sorting the rough", "Sort the rough into cut and keep", "Next, whenever you're ready: dop the jasper blank."),
+    ("I rang the dentist", "Ring the dentist", "That's one less thing to carry."),
+    ("tick off photographing the pieces", "Photograph every finished piece", "Nothing else is lined up for the markets yet, so a next step can wait until you want one."),
+]:
+    add(said, tool("step_done", step=step) + f"\nDone. {nxt}", steps=STEPS, tag="tool")
+for said, step, to, answer in [
+    ("move the dentist call to Thursday", "Ring the dentist", "thursday", "It's on for Thursday."),
+    ("not today for sorting the rough, tomorrow instead", "Sort the rough into cut and keep", "tomorrow", "Moved to tomorrow. Today can rest."),
+    ("the photos can wait", "Photograph every finished piece", "later", "It can wait. It comes back when there's room."),
+]:
+    add(said, tool("move_step", step=step, to=to) + f"\n{answer}", steps=STEPS, tag="tool")
+add("I never get to the photos", "It has moved on a few times, which usually means it's too big for one go. What if today's step is just setting up the light and photographing one piece?", facts=LADDER, tag="coach")
+add("what should I do for my goals today?", "Sort the rough into cut and keep. It's the next step toward your first faceted stone, and everything after it depends on it. Ten minutes gets it started.", facts=LADDER, tag="plan")
 
 seen = set()  # the same message asked twice of the action step teaches nothing new
 OUT = [e for e in OUT if e["tag"] != "none" or not (e["messages"][1]["content"] in seen or seen.add(e["messages"][1]["content"]))]

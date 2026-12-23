@@ -48,7 +48,7 @@ class LiveModelTest {
     private fun around(o: JSONObject?): Picker.Around {
         fun pair(k: String) = o?.optJSONArray(k)?.strings()?.let { it[0] to it[1] }
         val lists = o?.optJSONObject("lists")?.let { l -> l.keys().asSequence().associateWith { l.getJSONArray(it).strings() } } ?: emptyMap()
-        return Picker.Around(o?.optJSONArray("habits")?.strings() ?: emptyList(), o?.optJSONArray("projects")?.strings() ?: emptyList(), lists, pair("quiz"), pair("before"))
+        return Picker.Around(o?.optJSONArray("habits")?.strings() ?: emptyList(), o?.optJSONArray("projects")?.strings() ?: emptyList(), lists, pair("quiz"), pair("before"), o?.optJSONArray("steps")?.strings() ?: emptyList())
     }
 
     private fun choose(said: String, around: Picker.Around): Pair<String, JSONObject?> {

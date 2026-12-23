@@ -295,6 +295,7 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
         .put("step", Paths.current(this)?.second ?: "")
         .put("projects", JSONArray(Projects.active(this).take(6).map { it.name }))
         .put("quiz", Quiz.pending(this)?.let { JSONObject().put("front", it.front).put("back", it.back) } ?: JSONObject.NULL)
+        .put("trip", Trips.upcoming(this).firstOrNull { it.optString("date") == java.time.LocalDate.now().toString() }?.optString("place") ?: "")
 
     override fun summary(): String {
         val d = docCount()

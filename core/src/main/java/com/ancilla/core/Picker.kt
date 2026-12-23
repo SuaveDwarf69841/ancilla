@@ -8,6 +8,8 @@ import com.ancilla.seed.Policy.Level
 import com.ancilla.seed.Seeds
 import com.ancilla.seed.Text
 import org.json.JSONObject
+import java.time.LocalDate
+import java.time.LocalDateTime
 
 /**
  * Decides whether a message asks Leaf to do something, before Leaf words a reply. Asked on its own like this,
@@ -40,12 +42,14 @@ Examples:
         HEAD + "\n" + tools.joinToString("\n") { "${it.name} ${it.example} - ${it.what}" } + "\n\n" + TAIL
 
     /**
-     *  What the choice may depend on: names they already use, what's still open on their lists,
-     *  a question waiting for an answer, and the last exchange. */
-    data class Around(val habits: List<String> = emptyList(), val projects: List<String> = emptyList(), val lists: Map<String, List<String>> = emptyMap(), val quiz: Pair<String, String>? = null, val before: Pair<String, String>? = null)
+     *  What the choice may depend on: names they already use, what's still open on their lists and among
+     *  their steps, a question waiting for an answer, and the last exchange. */
+    data class Around(val habits: List<String> = emptyList(), val projects: List<String> = emptyList(), val lists: Map<String, List<String>> = emptyMap(), val quiz: Pair<String, String>? = null, val before: Pair<String, String>? = null,
+        val steps: List<String> = emptyList())
 
     fun prompt(said: String, around: Around): String = buildString {
         if (around.habits.isNotEmpty()) append("Their habits: ").append(around.habits.joinToString("; ")).append("\n")
+        if (around.steps.isNotEmpty()) append("Their steps: ").append(around.steps.take(12).joinToString("; ")).append("\n")
         if (around.projects.isNotEmpty()) append("Their workshop projects: ").append(around.projects.joinToString("; ")).append("\n")
         if (around.lists.isNotEmpty()) append("Their lists: ").append(around.lists.entries.joinToString("; ") { (n, items) -> "$n: ${items.takeLast(12).joinToString(", ")}" }).append("\n")
         around.before?.let { (they, leaf) -> append("Just before, they said \"").append(Text.clip(they, 160)).append("\" and Leaf answered \"").append(Text.clip(leaf, 160)).append("\"\n") }
@@ -75,14 +79,14 @@ Examples:
     private val BENCH = re("\\b(bench|workshop|log|project|worked on|next (is|step|up|i))\\b")
     private val MOOD = re("\\b(moods?|out of (5|five)|/ ?5)\\b")
     /** Tools that record something they say happened. */
-    private val RECORDS = setOf("log_water", "log_workout", "log_sets", "log_mood", "log_bench", "log_find", "habit_done", "list_tick", "remember")
+    private val RECORDS = setOf("log_water", "log_workout", "log_sets", "log_mood", "log_bench", "log_find", "habit_done", "step_done", "list_tick", "remember")
     /** The ones that would be plainly wrong for something they say they didn't do. */
-    private val DID = setOf("log_water", "log_workout", "log_sets", "habit_done", "list_tick")
+    private val DID = setOf("log_water", "log_workout", "log_sets", "habit_done", "step_done", "list_tick")
     /** Tools that begin something new, which needs more than a passing thought. */
-    private val STARTS = setOf("add_habit", "add_goal", "start_path", "plan_trip", "set_level", "drop_habit", "list_add")
+    private val STARTS = setOf("add_habit", "add_goal", "start_path", "plan_trip", "set_level", "drop_habit", "list_add", "move_step")
 
     /** The choice, corrected from their own words, or null if they didn't really ask for it. */
-    fun vet(call: JSONObject, said: String, around: Around = Around()): JSONObject? {
+    fun vet(call: JSONObject, said: String, around: Around = Around(), today: LocalDate = StepPlan.dayOf(LocalDateTime.now())): JSONObject? {
         val name = call.optString("name")
         val a = JSONObject((call.optJSONObject("args") ?: JSONObject()).toString())
         val t = said.replace('’', '\'').trim()
@@ -115,9 +119,34 @@ Examples:
                 val on = around.lists.entries.firstOrNull { (_, items) -> Lists.tick(items.map { Lists.Entry(it, false) }, a.optString("item")).second != null } ?: return null
                 a.put("list", on.key)
             }
+            "step_done", "move_step" -> {
+                // Only a step they have, and one their words point to. Asked by name, the tool itself says it can't find it.
+                val hits = StepPlan.match(around.steps, a.optString("step")) { it }.filter { points(it, t) }
+                if (hits.isEmpty() && !STEP.containsMatchIn(t)) return null
+                if (hits.size == 1) a.put("step", hits[0])
+                if (name == "move_step") a.put("to", whichDay(t, today))
+            }
             "plan_trip" -> a.put("said", t)
         }
         return JSONObject().put("name", name).put("args", a)
+    }
+
+    private val STEP = re("\\b(steps?|tick|mark)\\b")
+    private val LATER = re("\\b(later|some ?(day|time)|whenever|can wait|another (day|time)|no rush|not (now|today))\\b")
+
+    /** Their words share a word with the step, give or take its ending: "the photos" is "Photograph every piece". */
+    private fun points(step: String, said: String): Boolean {
+        val own = Text.terms(said).map { it.take(5) }
+        return re("\\b(that|it)\\b").containsMatchIn(said) || Text.terms(step).any { it.take(5) in own }
+    }
+
+    /** The day a step goes to, as they said it: the one after "to" when they name two. Empty when they didn't say, so Leaf asks. */
+    private fun whichDay(said: String, today: LocalDate): String {
+        val after = said.substringAfterLast(" to ", "")
+        if (re("\\bnext week\\b").containsMatchIn(said)) return "week"
+        if (re("\\bweekend\\b").containsMatchIn(said)) return "weekend"
+        return (Moment.date(after, today) ?: Moment.date(said.replace(re("\\bnot (today|tonight|tomorrow)\\b"), "later"), today))?.toString()
+            ?: if (LATER.containsMatchIn(said)) "later" else ""
     }
 
     /** The arg that holds their own words. */
@@ -164,7 +193,7 @@ Examples:
         val know = Bus.request(core.ctx, Seeds.KNOWLEDGE, Msg.STATUS, timeoutMs = 6_000)?.optJSONObject("detail")
         return Around(list(mind, "habits"), list(know, "projects"),
             Lists.names(core.store).associateWith { n -> Lists.entries(core.store, n).filter { !it.ticked }.map { it.item } }.filterValues { it.isNotEmpty() },
-            know?.optJSONObject("quiz")?.let { it.optString("front") to it.optString("back") }, before)
+            know?.optJSONObject("quiz")?.let { it.optString("front") to it.optString("back") }, before, Goals.stepNames(core))
     }
 
     /**

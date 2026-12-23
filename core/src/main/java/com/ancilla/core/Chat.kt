@@ -80,7 +80,7 @@ object Chat {
         val out = ArrayList<String>()
         val today = now.toLocalDate()
         val day = About.DAY in about
-        if (day || About.GOALS in about) out.addAll(goals(core.db.goals()))
+        if (day || About.GOALS in about) out.addAll(Goals.forTalk(core))
         if (day || About.REMINDERS in about) {
             val set = Later.all(ctx).filter { it.kind == Reminders.KIND && it.at > System.currentTimeMillis() }
             if (set.isNotEmpty() || About.REMINDERS in about) out.add("Reminders set in Leaf: " + (if (set.isEmpty()) "none" else set.take(6).joinToString("; ") {
@@ -114,12 +114,6 @@ object Chat {
         if (real.isEmpty()) return listOf("Their lists: nothing on them.")
         val named = real.flatMap { (n, items) -> items.filter { About.names(question, it) }.map { "${it.replaceFirstChar(Char::uppercase)} is on their $n list and not ticked off, so they still need it." } }
         return named + real.map { (n, items) -> "On their $n list, still to get or do: ${items.takeLast(15).joinToString(", ")}." }
-    }
-
-    fun goals(open: List<CoreDb.Goal>): List<String> {
-        fun some(name: String, level: String) = open.filter { it.level == level }.takeIf { it.isNotEmpty() }?.let { g -> "$name: ${g.takeLast(5).joinToString("; ") { it.title.trimEnd('.') }}." }
-        return listOfNotNull(some("Steps they set for today", "day"), some("Goals this week", "week"), some("Goals this month", "month"), some("Goals this year", "year"), some("Life goals", "life"))
-            .ifEmpty { listOf("Goals: none set.") }
     }
 
     private val WHAT_LEAF_SAID = Regex("\\b(you|leaf) (said|told|suggest\\w*|recommend\\w*|answered|mean|meant|advised)|\\b(did|have) you (say|said|tell|told|suggest\\w*)", RegexOption.IGNORE_CASE)

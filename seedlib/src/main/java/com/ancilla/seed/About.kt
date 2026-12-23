@@ -49,7 +49,7 @@ object About {
         SCREEN to re("screen( time)?|phone|scroll(ed|ing)?|social media|instagram|tiktok|facebook|youtube|reddit"),
         FOCUS to re("focus(ed|ing)?|concentrat\\w*|distract\\w*|procrastinat\\w*"),
         BUSINESS to re("business|jobs?|customers?|clients?|invoices?|sales?|sold|sell(ing)?|stock|orders?|earn(ed|ings)?|income|revenue|gst|pric(e|es|ing)|market stall|markets"),
-        GOALS to re("goals?|working towards?|targets?|ambitions?|milestones?"),
+        GOALS to re("goals?|working towards?|targets?|ambitions?|milestones?|(next|open|my) steps?|steps? (for|left)"),
         STUDY to re("study(ing)?|studied|learn(t|ed|ing)?|cards?|flash ?cards?|quiz(zes)?|revis(e|ion)|lessons?|learning path"),
         PROJECTS to re("projects?|bench|workshop|unfinished"),
         TRIPS to re("trips?|fossick\\w*|prospect(ing)?|detecting|finds?|field ?work"),

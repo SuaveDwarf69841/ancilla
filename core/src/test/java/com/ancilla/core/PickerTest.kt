@@ -7,6 +7,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
 
 class PickerTest {
     private fun vet(line: String, said: String, around: Picker.Around = Picker.Around()) = Picker.parse(line)?.let { Picker.vet(it, said, around) }
@@ -53,6 +54,26 @@ class PickerTest {
         assertEquals("ring size is R", args("remember {\"text\": \"ring size is R\"}", "remember my ring size is R").getString("text").removePrefix("my "))
         assertEquals("the gate code is 4471", args("remember {\"text\": \"gate code\"}", "remember that the gate code is 4471").getString("text"))
         assertEquals("Mum's birthday is 4 August", args("remember {\"text\": \"Birthday is 4 July\"}", "don't forget Mum's birthday is 4 August.").getString("text"))
+    }
+
+    @Test fun `a step is one they have, on the day they said`() {
+        val day = LocalDate.of(2026, 12, 23)
+        val steps = Picker.Around(steps = listOf("Ring the dentist", "Photograph every finished piece", "Sort the rough into cut and keep"))
+        fun step(line: String, said: String) = Picker.parse(line)?.let { Picker.vet(it, said, steps, day) }?.getJSONObject("args")
+        assertEquals("Ring the dentist", step("step_done {\"step\": \"dentist\"}", "rang the dentist")!!.getString("step"))
+        assertNull(step("step_done {\"step\": \"ring the dentist\"}", "I haven't rung the dentist"))
+        assertNull(step("step_done {\"step\": \"ring the dentist\"}", "sold a brooch to Dana's sister"))
+        assertNull(step("step_done {\"step\": \"ring the dentist\"}", "did I ring the dentist?"))
+        assertEquals("asked by name, Leaf says it can't find it", "wash the car", step("step_done {\"step\": \"wash the car\"}", "tick off washing the car")!!.getString("step"))
+        fun to(said: String, guess: String = "tomorrow") = step("move_step {\"step\": \"photograph every finished piece\", \"to\": \"$guess\"}", said)!!.getString("to")
+        assertEquals("2026-12-25", to("move the photos to Friday"))
+        assertEquals("2026-12-28", to("shift the photos from Friday to Monday"))
+        assertEquals("2026-12-24", to("not today for the photos, tomorrow instead"))
+        assertEquals("later", to("the photos can wait"))
+        assertEquals("later", to("not today for the photos"))
+        assertEquals("week", to("leave the photos till next week"))
+        assertEquals("no day said, so Leaf asks", "", to("move the photos step"))
+        for (s in listOf("2026-12-25", "later", "week", "weekend")) assertTrue(s, StepPlan.dayFrom(s, day).second)
     }
 
     @Test fun `only what's on a list is ticked off it`() {
