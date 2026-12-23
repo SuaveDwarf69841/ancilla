@@ -24,3 +24,11 @@ class StepsTest {
         assertEquals("Steps target (7,000) met on 2 of 3 days.", Steps.weekLine(listOf(8000.0, 7000.0, 3000.0), 7000))
     }
 }
+
+class BestDayEmptyTest {
+    @Test fun phoneLeftHomeDoesNotMakeABusyDay() {
+        val mon = java.time.LocalDate.of(2026, 12, 14)
+        val days = (0L..6L).associate { mon.plusDays(it) to if (it < 2) 0.0 else 8000.0 } + (mon.plusDays(2) to 9000.0)
+        org.junit.Assert.assertNull(Steps.bestDayLine(days))
+    }
+}

@@ -40,7 +40,9 @@ object Steps {
     }
 
     /** "Busiest day: Thursday, 12,400 steps." Only when it stood out (at least 30% above the week's average). */
-    fun bestDayLine(days: Map<java.time.LocalDate, Double>): String? {
+    fun bestDayLine(all: Map<java.time.LocalDate, Double>): String? {
+        // Days under 500 steps are almost always a phone left on the bench, not a real day; they'd make any day look busy.
+        val days = all.filterValues { it >= 500 }
         if (days.size < 4) return null
         val best = days.maxByOrNull { it.value } ?: return null
         if (best.value < days.values.average() * 1.3) return null
