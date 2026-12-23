@@ -230,18 +230,16 @@ object Goals {
         return out
     }
 
-    /** The ladder in a line or two for Talk: each goal with its next step and when it's on. */
-    fun forTalk(core: CoreBrain): String {
+    /** The ladder for Talk, a plain line for each thing it may be asked about. A goal they name comes first; [whole] adds the rest. */
+    fun forTalk(core: CoreBrain, question: String, whole: Boolean): List<String> {
         val all = core.db.ladder(1)
-        val day = today()
-        val tree = StepPlan.Tree(all.filter { it.status == "open" })
-        if (tree.roots.isEmpty()) return ""
-        fun at(g: Goal) = g.day?.let { " (${StepPlan.dayPhrase(maxOf(it, day), day)})" } ?: ""
-        val (own, goals) = tree.roots.partition { StepPlan.isStep(it) }
-        val parts = goals.take(5).map { g -> "\"${g.title}\", next step: " + (tree.next(g)?.let { "\"${it.title}\"${at(it)}" } ?: "none yet") }.toMutableList()
-        if (own.isNotEmpty()) parts.add("other steps: " + own.sortedBy { it.day ?: LocalDate.MAX }.take(5).joinToString(", ") { "\"${it.title}\"${at(it)}" })
-        return "Goals: ${parts.joinToString("; ")}.\n"
+        val open = all.filter { it.status == "open" }
+        return StepPlan.named(open, question, today()) + if (whole) StepPlan.facts(open, day(core), finishedOn(all, today()), today()) else emptyList()
     }
+
+    /** Open steps by name, today's first, so a message can be matched to one. */
+    fun stepNames(core: CoreBrain): List<String> =
+        (day(core) + core.db.goals().filter { StepPlan.isStep(it) }).distinctBy { it.id }.map { it.title }
 
     /** One small thing toward a goal, for when scrolling has run long. */
     fun offer(core: CoreBrain): Offer? {

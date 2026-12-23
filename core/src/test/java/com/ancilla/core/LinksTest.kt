@@ -6,6 +6,8 @@ import com.ancilla.core.Links.Door
 import com.ancilla.core.Links.Offer
 import com.ancilla.core.Links.State
 import com.ancilla.core.Links.Step
+import com.ancilla.seed.About
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -94,9 +96,21 @@ class LinksTest {
     }
 
     @Test fun `a question brings in the apps it touches`() {
-        assertEquals(listOf("workshop"), Links.about("Which invoices are overdue on my jobs?"))
-        assertEquals(listOf("nightwise"), Links.about("How much sleep debt do I have?"))
-        assertEquals(emptyList<String>(), Links.about("What is the hardness of topaz?"))
+        assertEquals(setOf(About.BUSINESS), About.of("Which invoices are overdue on my jobs?"))
+        assertEquals(setOf(About.SLEEP), About.of("How much sleep debt do I have?"))
+        assertEquals(emptySet<String>(), About.of("What is the hardness of topaz?"))
+    }
+
+    @Test fun `what an app shared carries its day`() {
+        val today = LocalDate.of(2026, 12, 23)
+        val dl = JSONObject("""{"today":"1,820 kcal, 96 g protein","workouts_today":1,"habits_pct":60}""")
+        assertEquals(listOf("Daily Log today: 1,820 kcal, 96 g protein."), Links.dailyLog(dl, setOf(About.FOOD), today, today))
+        assertEquals(listOf("Workouts in Daily Log on Monday: 1.", "Habits done in Daily Log on Monday: 60%."), Links.dailyLog(dl, setOf(About.TRAINING, About.HABITS), today.minusDays(2), today))
+        assertEquals(emptyList<String>(), Links.dailyLog(dl, setOf(About.BUSINESS), today, today))
+        assertEquals(listOf("Sleep debt, from Nightwise yesterday: 3.5 h."), Links.nightwise(JSONObject("""{"sleep_debt":"3.5 h"}"""), setOf(About.SLEEP), today.minusDays(1), today))
+        val rg = JSONObject("""{"finds_total":12,"next_trip":"Spargoville 2026-12-20T07:00 to 2026-12-20T15:00","recent_finds":[{"name":"agate","where":"Middle Ridge","date":"2026-12-13"}]}""")
+        assertEquals("a trip that's over isn't the next one", listOf("Finds logged in Rock & Gem Guide: 12.", "Latest finds in Rock & Gem Guide: agate, Middle Ridge, 13 Dec 2026."), Links.rockGem(rg, setOf(About.TRIPS), today.atTime(9, 0)))
+        assertEquals("on a day Leaf can't tell", Links.on(null, today))
     }
 
     @Test fun `you see everything that would be sent`() {

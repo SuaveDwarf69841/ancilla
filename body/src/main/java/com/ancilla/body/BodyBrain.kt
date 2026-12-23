@@ -112,7 +112,7 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
                     else -> null
                 }
             }
-            Msg.BRIEF -> JSONObject().put("lines", JSONArray(briefLines(p.optString("kind"))))
+            Msg.BRIEF -> JSONObject().put("lines", JSONArray(if (p.optString("kind") == "ask") Asked.lines(this, p) else briefLines(p.optString("kind"))))
             Msg.OFFER -> coach.offers()
             Msg.METRIC -> { onAppData(p); null }
             else -> null

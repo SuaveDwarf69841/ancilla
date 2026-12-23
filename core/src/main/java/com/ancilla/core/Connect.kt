@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import com.ancilla.seed.About
 import com.ancilla.seed.Bus
 import com.ancilla.seed.Mascot
 import com.ancilla.seed.Msg
@@ -324,28 +325,27 @@ object Connect {
         return sb.toString()
     }
 
-    /** What the apps a question touches on have shared, each with its age, for Leaf to answer from. */
-    fun forQuestion(ctx: Context, question: String): String {
-        val sb = StringBuilder()
-        for (id in Links.about(question)) {
-            val app = APPS.first { it.id == id }
-            val d = data(ctx, id)
-            if (d.length() == 0 || !usable(ctx, core(ctx), app)) continue
-            val old = daysOld(ctx, id)
-            if (old != null && old > 14) continue
-            val lines = contract(core(ctx), app)?.offers.orEmpty().mapNotNull { o ->
-                when (o.key) {
-                    "recent_finds" -> d.optJSONArray(o.key).objects().take(6).joinToString("; ") { f ->
-                        listOf(f.optString("name"), f.optString("where"), f.optString("date")).filter { it.isNotBlank() }.joinToString(", ") }.takeIf { it.isNotBlank() }?.let { "latest finds: $it" }
-                    "next_trip" -> Links.trip(d.optString(o.key), LocalDateTime.now())?.let { "next trip: $it" }
-                    else -> shown(d.opt(o.key), o.kind).takeIf { it.isNotBlank() }?.let { "${o.what}: $it" }
-                }
-            }
-            if (lines.isEmpty()) continue
-            sb.append("From ${app.label} (as of ${if (old == null) "an unknown day" else Text.ago(newsAt(ctx, id))}): ").append(Text.clip(lines.joinToString("; "), 700)).append("\n")
-        }
-        return sb.toString()
+    /** What an app last shared, for answering a question: null when it isn't connected or its figures are over two weeks old. */
+    private fun recent(ctx: Context, id: String): Pair<JSONObject, LocalDate?>? {
+        val d = data(ctx, id)
+        if (d.length() == 0 || !usable(ctx, core(ctx), APPS.first { it.id == id }) || (daysOld(ctx, id) ?: 0) > 14) return null
+        return d to Links.day(newsAt(ctx, id))
     }
+
+    /** What the apps a question touches on have shared, a dated line each, for Leaf to answer from. */
+    fun asked(ctx: Context, about: Set<String>): List<String> {
+        val today = LocalDate.now()
+        val out = ArrayList<String>()
+        if (About.BUSINESS in about) recent(ctx, Mascot.WORKSHOP).let { out.addAll(Business.asked(it?.first ?: JSONObject(), it?.second, today)) }
+        recent(ctx, Mascot.DAILY_LOG)?.let { (d, day) -> out.addAll(Links.dailyLog(d, about, day, today)) }
+        recent(ctx, Mascot.NIGHTWISE)?.let { (d, day) -> out.addAll(Links.nightwise(d, about, day, today)) }
+        recent(ctx, Mascot.ROCK_GEM)?.let { (d, _) -> out.addAll(Links.rockGem(d, about, LocalDateTime.now())) }
+        return out
+    }
+
+    /** Workshop jobs past their date, from recent figures only. */
+    fun overdueJobs(ctx: Context): Int =
+        if ((daysOld(ctx, Mascot.WORKSHOP) ?: Long.MAX_VALUE) > Links.OLD_DAYS) 0 else data(ctx, Mascot.WORKSHOP).optInt("jobs_overdue", 0)
 
     /** The name of an action an app offers whose name contains [word] (e.g. "workout"), if it's connected. */
     fun actionLike(ctx: Context, appId: String, word: String): String? {
@@ -355,8 +355,8 @@ object Connect {
 
     private fun offered(ctx: Context, app: App): List<Links.Act> = core(ctx).let { if (usable(ctx, it, app)) contract(it, app)?.actions.orEmpty() else emptyList() }
 
-    /** What can be written where, for the model. Blank when no connected app takes anything. */
-    fun canWrite(ctx: Context): String = APPS.mapNotNull { app ->
+    /** What your apps can take, for the model: only the ones [said] names, since a longer list muddles a small model. Blank when that leaves nothing. */
+    fun canWrite(ctx: Context, said: String? = null): String = APPS.filter { said == null || Links.named(said, it.label) }.mapNotNull { app ->
         offered(ctx, app).takeIf { it.isNotEmpty() }?.let { l -> "${app.label}: " + l.joinToString(", ") { "${it.name} (${it.what})" } }
     }.joinToString("; ")
 
@@ -443,6 +443,25 @@ object Business {
         return sb.toString()
     }
 
+    /** Every figure Workshop shares, zeros included, for a question about the business. [asOf] is the day they date from, null when Leaf can't tell. */
+    fun asked(w: JSONObject, asOf: LocalDate?, today: LocalDate): List<String> {
+        if (w.length() == 0) return listOf("Workshop app: not connected or nothing recent from it, so there are no job, stock or sales figures.")
+        fun n(key: String, what: String) = if (w.has(key) && !w.isNull(key)) "$what: ${w.optInt(key)}." else null
+        fun money(key: String) = w.optDouble(key).takeIf { !it.isNaN() }
+        val owed = money("bas_gst_owed")
+        return listOfNotNull(
+            when (asOf) { today -> null; null -> "Workshop's figures: Leaf can't tell which day they're from."; else -> "Workshop last shared its figures ${Links.on(asOf, today)}, so they may have changed since." },
+            n("jobs_open", "Workshop jobs open"), n("jobs_overdue", "Workshop jobs overdue"),
+            n("jobs_awaiting_approval", "Workshop items out on approval that are due back"),
+            n("sales_7d", "Workshop sales in the last 7 days"),
+            n("slow_stock", "Workshop items unsold for 90 days or more"), n("low_stock", "Workshop items running low"),
+            if (w.has("cash_warning")) "Workshop invoices overdue: ${w.optString("cash_warning").ifBlank { "none" }.removeSuffix(" overdue")}." else null,
+            if (owed == null) null else "Next BAS: ${w.optString("bas_quarter").ifBlank { "this quarter" }}, due ${Links.day(w.optString("bas_due")).ifBlank { "on a day Leaf isn't given" }}. " +
+                (if (owed < 0) "GST refund so far: ${Links.dollars(-owed)}." else "GST to pay so far: ${Links.dollars(owed)}.") + (money("bas_sales")?.let { " Sales in it, GST included: ${Links.dollars(it)}." } ?: ""),
+            if (owed == null) "Workshop money amounts: Leaf isn't given these." else "Other Workshop money amounts, such as profit: Leaf isn't given these.",
+        )
+    }
+
     /** What Workshop works out for your next BAS. [owed] is below zero when a refund is due, and [asOf] is the day the figures date from. */
     data class Bas(val quarter: String, val due: LocalDate?, val owed: Double, val sales: Double, val asOf: LocalDate?)
 
@@ -505,14 +524,16 @@ object People {
 
     fun count(ctx: Context): Int = db(ctx).readableDatabase.rawQuery("SELECT COUNT(*) FROM people", arrayOf<String>()).use { if (it.moveToFirst()) it.getInt(0) else 0 }
 
-    /** Details only when your question names that person. */
-    fun mentioned(ctx: Context, question: String): String {
-        return db(ctx).readableDatabase.rawQuery("SELECT label, name, details FROM people", arrayOf<String>()).use { c ->
+    /** Details only when your question names that person, by first name or in full. */
+    fun mentioned(ctx: Context, question: String): String =
+        db(ctx).readableDatabase.rawQuery("SELECT name, details FROM people", arrayOf<String>()).use { c ->
             val sb = StringBuilder()
-            while (c.moveToNext()) {
-                if (Links.names(question, c.getString(1))) sb.append("- ").append(c.getString(0)).append(": ").append(c.getString(2)).append("\n")
+            while (c.moveToNext()) if (Links.names(question, c.getString(0))) {
+                sb.append("- ").append(line(c.getString(0), try { JSONObject(c.getString(1)) } catch (e: Exception) { JSONObject() })).append("\n")
             }
             sb.toString()
         }
-    }
+
+    fun line(name: String, d: JSONObject): String = "$name (${d.optString("role").ifBlank { "contact" }} in Workshop). " +
+        "Last sale: ${d.optString("last").ifBlank { "not recorded" }}. Birthday: ${d.optString("bday").ifBlank { "not recorded" }}."
 }

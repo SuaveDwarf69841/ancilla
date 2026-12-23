@@ -6,6 +6,8 @@ Leaf is a private guide that lives only on your phone (built for a Galaxy S24 Ul
 
 ## What's new in this build
 
+- **Answers from your records:** ask about sleep, water, moods, habits, screen time, jobs, trips or goals and Leaf reads the exact, dated record. If something isn't recorded it says so and doesn't guess.
+- **Does what you ask:** Leaf now chooses the action first, then replies, so "set a timer for an hour and a half" sets one, "remind me at 5" means the next 5 o'clock, and it checks its own reply so it doesn't claim something it didn't do. If you leave out the amount or the time, it asks.
 - **Short lessons:** Learn now turns the starter guides, and your own files, into lessons of a minute or two in the guide's own words, each followed by a few questions that become your cards. "Teach me about rocks" starts the guide that covers it. Answers always come from your library: when it has nothing on a topic, Leaf says so instead of guessing.
 - **Practice on what slipped:** cards you miss come first next time, and "Practise what slipped" starts the stubborn ones with a choice of answers. A missed card no longer jumps straight back to its old long gap.
 - **Quiz cards on tall phones:** the question no longer pushes Show answer and the marks off the bottom of the page.

@@ -148,9 +148,9 @@ object Courses {
         val c = follow(kb, f.course.guide) ?: return null
         val done = read(kb, c.guide)
         val l = f.lesson?.takeIf { it.title !in done } ?: next(kb, c)
-            ?: return "They've read all ${c.lessons.size} lessons of \"${c.guide}\" from their library. Offer to quiz them on it."
+            ?: return "You've read all ${c.lessons.size} lessons of \"${c.guide}\" from your library. Say \"quiz me\" to see what stuck."
         if (l.title != next(kb, c)?.title) kb.db.writableDatabase.update("guides", ContentValues().apply { put("next", l.title); put("minutes", l.minutes) }, "title = ?", arrayOf(c.guide))
-        return "\"${c.guide}\" in their library covers this in ${c.lessons.size} short lessons" + (if (done.isEmpty()) "" else ", ${done.size} read so far") +
+        return "\"${c.guide}\" in your library covers this in ${c.lessons.size} short lessons" + (if (done.isEmpty()) "" else ", ${done.size} read so far") +
             ". The lesson \"${l.title}\" (about ${l.minutes} min) is ready at the top of Learn, and its questions come after it."
     }
 

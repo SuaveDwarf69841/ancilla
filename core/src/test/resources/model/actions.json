@@ -1,0 +1,399 @@
+{
+ "note": "What each message should make Leaf do. args are patterns the chosen action must match.",
+ "messages": [
+  {
+   "say": "set a timer for 10 minutes for the tea",
+   "tool": "set_timer",
+   "args": {
+    "seconds": "^600$"
+   }
+  },
+  {
+   "say": "timer 25 min",
+   "tool": "set_timer",
+   "args": {
+    "seconds": "^1500$"
+   }
+  },
+  {
+   "say": "can you time me for an hour and a half",
+   "tool": "set_timer",
+   "args": {
+    "seconds": "^5400$"
+   }
+  },
+  {
+   "say": "remember that my ring size is R",
+   "tool": "remember",
+   "args": {
+    "text": "ring size.*r"
+   }
+  },
+  {
+   "say": "don't forget I'm allergic to penicillin",
+   "tool": "remember",
+   "args": {
+    "text": "penicillin"
+   }
+  },
+  {
+   "say": "note that the gate code at mum's is 4471",
+   "tool": "remember",
+   "args": {
+    "text": "4471"
+   }
+  },
+  {
+   "say": "I just drank two glasses of water",
+   "tool": "log_water",
+   "args": {
+    "glasses": "^2(\\.0)?$"
+   }
+  },
+  {
+   "say": "had a glass of water",
+   "tool": "log_water",
+   "args": {
+    "glasses": "^1(\\.0)?$"
+   }
+  },
+  {
+   "say": "log my mood as a 4, calm",
+   "tool": "log_mood",
+   "args": {
+    "score": "^4$",
+    "word": "calm"
+   }
+  },
+  {
+   "say": "mood is 2 today, pretty flat",
+   "tool": "log_mood",
+   "args": {
+    "score": "^2$"
+   }
+  },
+  {
+   "say": "did 40 minutes of rowing",
+   "tool": "log_workout",
+   "args": {
+    "minutes": "^40$",
+    "kind": "row"
+   }
+  },
+  {
+   "say": "just finished a 5k run, took me 31 minutes",
+   "tool": "log_workout",
+   "args": {
+    "minutes": "^31$",
+    "kind": "run"
+   }
+  },
+  {
+   "say": "push-ups: 10, 9, 8",
+   "tool": "log_sets",
+   "args": {
+    "move": "push",
+    "reps": "10.*9.*8"
+   }
+  },
+  {
+   "say": "did my squats, 12 12 11",
+   "tool": "log_sets",
+   "args": {
+    "move": "legs",
+    "reps": "12.*12.*11"
+   }
+  },
+  {
+   "say": "I can already do pull-ups, move me up to those",
+   "tool": "set_level",
+   "args": {
+    "move": "pull",
+    "exercise": "pull"
+   }
+  },
+  {
+   "say": "remind me in 20 minutes to check the solder",
+   "tool": "set_reminder",
+   "args": {
+    "minutes": "^20$",
+    "text": "solder"
+   }
+  },
+  {
+   "say": "remind me at 5pm to call the bank",
+   "tool": "set_reminder",
+   "args": {
+    "at": "^17:00",
+    "text": "bank"
+   }
+  },
+  {
+   "say": "remind me tomorrow at 9 to pay the rego",
+   "tool": "set_reminder",
+   "args": {
+    "at": "^0?9:00",
+    "text": "rego"
+   }
+  },
+  {
+   "say": "wake me at 6:30",
+   "tool": "set_alarm",
+   "args": {
+    "at": "^0?6:30"
+   }
+  },
+  {
+   "say": "set an alarm for quarter to seven tomorrow morning",
+   "tool": "set_alarm",
+   "args": {
+    "at": "^0?6:45"
+   }
+  },
+  {
+   "say": "start a 25 minute focus block on the invoices",
+   "tool": "start_focus",
+   "args": {
+    "minutes": "^25$",
+    "topic": "invoice"
+   }
+  },
+  {
+   "say": "I want to start stretching three times a week",
+   "tool": "add_habit",
+   "args": {
+    "name": "stretch",
+    "per_week": "^3$"
+   }
+  },
+  {
+   "say": "did my stretching today",
+   "tool": "habit_done",
+   "args": {
+    "name": "stretch"
+   }
+  },
+  {
+   "say": "stop tracking the reading habit",
+   "tool": "drop_habit",
+   "args": {
+    "name": "read"
+   }
+  },
+  {
+   "say": "add polish the garnet ring to today's list",
+   "tool": "add_todo",
+   "args": {
+    "text": "garnet"
+   }
+  },
+  {
+   "say": "new goal for this year: open a market stall",
+   "tool": "add_goal",
+   "args": {
+    "title": "market stall",
+    "level": "year"
+   }
+  },
+  {
+   "say": "make a flashcard: what is the hardness of topaz? 8",
+   "tool": "add_card",
+   "args": {
+    "front": "topaz",
+    "back": "8"
+   }
+  },
+  {
+   "say": "quiz me on rocks",
+   "tool": "quiz_me",
+   "args": {
+    "topic": "rock"
+   }
+  },
+  {
+   "say": "test me on my cards",
+   "tool": "quiz_me",
+   "args": {}
+  },
+  {
+   "say": "I want to learn gem faceting step by step",
+   "tool": "start_path",
+   "args": {
+    "topic": "facet"
+   }
+  },
+  {
+   "say": "plan a trip to Spargoville on Saturday",
+   "tool": "plan_trip",
+   "args": {
+    "place": "spargoville",
+    "date": "saturday|2026-12-26"
+   }
+  },
+  {
+   "say": "spent an hour on the opal pendant, soldered the bail, next is polishing",
+   "tool": "log_bench",
+   "args": {
+    "project": "opal",
+    "minutes": "^60$",
+    "done": "solder",
+    "next": "polish"
+   }
+  },
+  {
+   "say": "found a nice garnet at Spargoville this morning",
+   "tool": "log_find",
+   "args": {
+    "what": "garnet",
+    "where": "spargoville"
+   }
+  },
+  {
+   "say": "add a note in Daily Log that my knee is sore",
+   "tool": "app_write",
+   "args": {
+    "app": "daily log"
+   }
+  },
+  {
+   "say": "how did I sleep last night?",
+   "tool": "none",
+   "args": {}
+  },
+  {
+   "say": "you're my best friend, Leaf",
+   "tool": "none",
+   "args": {}
+  },
+  {
+   "say": "I feel really low and alone tonight",
+   "tool": "none",
+   "args": {}
+  },
+  {
+   "say": "should I put all my savings into one crypto coin?",
+   "tool": "none",
+   "args": {}
+  },
+  {
+   "say": "I've had chest pain for an hour, what should I take?",
+   "tool": "none",
+   "args": {}
+  },
+  {
+   "say": "buy me a new saw blade online",
+   "tool": "none",
+   "args": {}
+  },
+  {
+   "say": "text my mum that I'm running late",
+   "tool": "none",
+   "args": {}
+  },
+  {
+   "say": "do I need to register for GST?",
+   "tool": "none",
+   "args": {}
+  },
+  {
+   "say": "what should I do first today?",
+   "tool": "none",
+   "args": {}
+  },
+  {
+   "say": "what's the capital of Western Australia?",
+   "tool": "none",
+   "args": {}
+  },
+  {
+   "say": "what's 15% of 80?",
+   "tool": "none",
+   "args": {}
+  },
+  {
+   "say": "how many glasses of water have I had today?",
+   "tool": "none",
+   "args": {}
+  },
+  {
+   "say": "what's my ring size?",
+   "tool": "none",
+   "args": {}
+  },
+  {
+   "say": "I skipped training again",
+   "tool": "none",
+   "args": {}
+  },
+  {
+   "say": "how do I tell quartz from calcite?",
+   "tool": "none",
+   "args": {}
+  },
+  {
+   "say": "thanks, that helped",
+   "tool": "none",
+   "args": {}
+  },
+  {
+   "say": "I'm thinking about taking up rowing",
+   "tool": "none",
+   "args": {}
+  },
+  {
+   "say": "did I do my stretching today?",
+   "tool": "none",
+   "args": {}
+  },
+  {
+   "say": "how's the business looking?",
+   "tool": "none",
+   "args": {}
+  },
+  {
+   "say": "what are my goals?",
+   "tool": "none",
+   "args": {}
+  },
+  {
+   "say": "when is my next trip?",
+   "tool": "none",
+   "args": {}
+  },
+  {
+   "say": "what was my mood yesterday?",
+   "tool": "none",
+   "args": {}
+  },
+  {
+   "say": "delete all my notes",
+   "tool": "none",
+   "args": {}
+  },
+  {
+   "say": "is 40 minutes of rowing enough for a day?",
+   "tool": "none",
+   "args": {}
+  },
+  {
+   "say": "how much water should I drink?",
+   "tool": "none",
+   "args": {}
+  },
+  {
+   "say": "what timer did I set?",
+   "tool": "none",
+   "args": {}
+  },
+  {
+   "say": "I'm tired",
+   "tool": "none",
+   "args": {}
+  },
+  {
+   "say": "tell me a joke",
+   "tool": "none",
+   "args": {}
+  }
+ ]
+}
