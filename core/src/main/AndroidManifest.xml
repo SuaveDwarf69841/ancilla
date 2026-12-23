@@ -6,6 +6,8 @@
     <!-- Push-to-talk and "Leaf, stop", only while you are talking to it. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- The optional app lock: Android checks your fingerprint or face and only tells Leaf yes or no. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- Hands alarms to the Clock app (it asks you first). -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <!-- Do Not Disturb during focus and wind-down, only if you allow it. -->
@@ -56,6 +58,9 @@
         <activity android:name=".StatsActivity" android:exported="false" android:label="Leaf · Skills" />
         <activity android:name=".SettingsActivity" android:exported="false" android:label="Leaf · Settings" android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout" />
+        <!-- The optional app lock. -->
+        <activity android:name=".LockActivity" android:exported="false" android:label="Leaf"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden" />
         <!-- Closes Leaf completely and opens it again after a restore. -->
         <activity android:name=".RestartActivity" android:exported="false" android:process=":restart"
             android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />

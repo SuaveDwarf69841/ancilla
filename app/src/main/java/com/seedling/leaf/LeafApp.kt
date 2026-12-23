@@ -7,14 +7,17 @@ import android.os.Bundle
 import com.ancilla.body.BodyBrain
 import com.ancilla.core.Backup
 import com.ancilla.core.CoreBrain
+import com.ancilla.core.LockActivity
 import com.ancilla.core.MainActivity
 import com.ancilla.core.NightWorker
+import com.ancilla.core.Photos
 import com.ancilla.core.Reminders
 import com.ancilla.knowledge.KnowledgeBrain
 import com.ancilla.memory.MemoryBrain
 import com.ancilla.mind.Focus
 import com.ancilla.mind.MindBrain
 import com.ancilla.seed.Ai
+import com.ancilla.seed.AppLock
 import com.ancilla.seed.Later
 import com.ancilla.seed.SeedBrain
 import com.ancilla.seed.SeedContext
@@ -34,6 +37,8 @@ class LeafApp : Application(), SeedHost {
         // A restore you confirmed is swapped in before any database opens.
         try { if (!Backup.atStart(this)) synchronized(brains) { brains.clear() } } catch (e: Exception) { }
         Nudge.openActivity = MainActivity::class.java
+        AppLock.screen = LockActivity::class.java
+        registerActivityLifecycleCallbacks(AppLock.watch)
         registerActivityLifecycleCallbacks(Showing())
         registerActivityLifecycleCallbacks(object : OfferWatch() {
             override fun onActivityCreated(a: Activity, saved: Bundle?) { if (saved == null) try { Offers.opened(a) } catch (e: Exception) { } }
@@ -44,7 +49,10 @@ class LeafApp : Application(), SeedHost {
         // Reminders and focus timers: set their alarm again, and run any that were missed.
         Later.on(Reminders.KIND) { ctx, item -> Reminders.fire(ctx, item) }
         Later.on(Focus.KIND) { ctx, item -> Focus.end(ctx, item.data.optLong("id")); true }
-        Thread { try { Later.check(this) } catch (e: Exception) { } }.start()
+        Thread {
+            try { Later.check(this) } catch (e: Exception) { }
+            Photos.tidy(this)
+        }.start()
     }
 
     override fun onTrimMemory(level: Int) {
