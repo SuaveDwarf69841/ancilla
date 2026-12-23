@@ -161,7 +161,7 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
         derive(nowDate.minusDays(1))
         db.writableDatabase.delete("places", "ts < ?", arrayOf((now - 120L * 86_400_000L).toString()))
 
-        try { Habits.checkDoomscroll(this) } catch (e: Exception) { }
+        try { Breaks.check(this) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { journal("Scroll break problem: ${e.message}") }
 
         if (store.get("rulesDate") != nowDate.toString()) {
             store.put("rulesDate", nowDate.toString())
@@ -298,6 +298,7 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
                 out.add("Focus this week: $f minutes.")
                 recentInsights(1).firstOrNull()?.let { out.add("Pattern: ${it.second}") }
                 out.addAll(Routines.weekLines(this))
+                Breaks.weekLine(this)?.let { out.add(it) }
             }
         }
         return out

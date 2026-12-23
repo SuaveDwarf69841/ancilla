@@ -9,6 +9,7 @@ import android.provider.OpenableColumns
 import com.ancilla.seed.Bus
 import com.ancilla.seed.Gene
 import com.ancilla.seed.Msg
+import com.ancilla.seed.Offer
 import com.ancilla.seed.Proposals
 import com.ancilla.seed.SeedBrain
 import com.ancilla.seed.SeedMessage
@@ -110,6 +111,7 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
                 tutor.add(front, back, a.optString("topic"))
                 return JSONObject().put("message", "Added a review card: \"${Text.clip(front, 60)}\". It will come up tomorrow.")
             }
+            Msg.OFFER -> return JSONObject().put("offers", JSONArray(offers().map { it.json() }))
             Msg.BRIEF -> return JSONObject().put("lines", org.json.JSONArray(briefLines(msg.payload.optString("kind"))))
             Msg.METRIC -> { onAppData(msg.payload); return null }
         }
@@ -123,6 +125,17 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
         return JSONObject().put("results", JSONArray(hits.map {
             JSONObject().put("title", it.title).put("text", it.text).put("score", it.score)
         })).also { r -> Quiz.pending(this)?.let { c -> r.put("quiz", JSONObject().put("front", c.front).put("back", c.back)) } }
+    }
+
+    /** Small things to do instead of scrolling: a few cards, a project's next step, a learning step. */
+    private fun offers(): List<Offer> {
+        val learn = "com.ancilla.knowledge.LearnActivity"
+        val out = ArrayList<Offer>()
+        val n = minOf(tutor.dueCount(), LearnActivity.FEW)
+        if (n >= 3) out.add(Offer("cards", "$n quiz cards, about ${tutor.minutesFor(n)} minute${if (tutor.minutesFor(n) == 1) "" else "s"}", learn, "review"))
+        Projects.active(this).firstOrNull { it.next.isNotBlank() }?.let { out.add(Offer("project", "${it.name}, next step: ${it.next.trim().trimEnd('.')}", learn)) }
+        Paths.current(this)?.let { (topic, step) -> out.add(Offer("path", "the next step in $topic: ${step.trim().trimEnd('.')}", learn)) }
+        return out
     }
 
     // ------------------------------------------------------------------ library

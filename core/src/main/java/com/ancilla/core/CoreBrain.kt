@@ -8,6 +8,8 @@ import com.ancilla.seed.Gene
 import com.ancilla.seed.Lessons
 import com.ancilla.seed.Msg
 import com.ancilla.seed.Nudge
+import com.ancilla.seed.Offer
+import com.ancilla.seed.Offers
 import com.ancilla.seed.Playbook
 import com.ancilla.seed.Proposals
 import com.ancilla.seed.Rhythm
@@ -74,7 +76,7 @@ class CoreBrain(ctx: Context) : SeedBrain(ctx) {
         val p = msg.payload
         when (msg.type) {
             Msg.HEARTBEAT -> store.put("hb:${msg.from}", p.put("receivedAt", System.currentTimeMillis()).toString())
-            Msg.INSIGHT -> onInsight(msg.from, p.optString("text"), p.optString("kind", "insight"), p.optBoolean("urgent"))
+            Msg.INSIGHT -> return JSONObject().put("shown", onInsight(msg.from, p))
             Msg.PROPOSAL -> governor.consider(msg.from, p)
             Msg.AWARD -> return JSONObject().put("gain", Stats.award(ctx, p.optString("stat"), p.optDouble("base", 0.5), p.optString("why")))
             Msg.ACT -> if (p.optString("tool") == "app_write") {
@@ -140,10 +142,16 @@ class CoreBrain(ctx: Context) : SeedBrain(ctx) {
 
     // ------------------------------------------------------------------ insights
 
-    private fun onInsight(from: String, text: String, kind: String, urgent: Boolean) {
-        if (text.isBlank()) return
+    /** Returns whether it was shown. A scroll break can carry one thing to open, and its own buttons. */
+    private fun onInsight(from: String, p: JSONObject): Boolean {
+        val text = p.optString("text")
+        if (text.isBlank()) return false
         db.add("insights", Seeds.name(from), text)
-        if (Nudge.post(ctx, from, text, kind = kind, urgent = urgent)) Voice.sayIfBuds(ctx, text)
+        val shown = Nudge.post(ctx, from, text, kind = p.optString("kind", "insight"), urgent = p.optBoolean("urgent"),
+            actions = if (p.optBoolean("break")) Offers.buttons(ctx) else emptyList(),
+            extras = p.optJSONObject("offer")?.let { Offers.intent(ctx, Offer.from(it)) })
+        if (shown) Voice.sayIfBuds(ctx, text)
+        return shown
     }
 
     // ------------------------------------------------------------------ guiding style

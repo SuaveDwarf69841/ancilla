@@ -6,6 +6,7 @@ Leaf is a private guide that lives only on your phone (built for a Galaxy S24 Ul
 
 ## What's new
 
+- **Better than scrolling:** when you've been scrolling a while, Leaf can offer one small thing instead: a few quiz cards, an open habit, a bit of training or your project's next step. Tap it and you're there. It's off until you switch on "Offer something better" in Mind, where you also choose which apps count and how often. Messaging no longer counts as scrolling. It shares your daily nudges, goes quiet for wind-down, backs off when you ignore it, and every one has a "Turn off" button.
 - **Habits:** a Habits list in Mind and on Today. Tick a habit done, undo a tick, add or drop one, or just tell Leaf ("add habit: read 20 minutes", "did my stretches"). The evening check-in mentions any still open, and the Sunday review says which days they stick best.
 - **Lighter weeks:** after six steady weeks of training, Leaf gives you a deload week with two sets of each exercise, so your body catches up. The Sunday review now includes your training week.
 - **"When did I last…?":** Leaf answers from your most recent matching memories, with dates.
@@ -26,7 +27,7 @@ Leaf is a private guide that lives only on your phone (built for a Galaxy S24 Ul
 | **Core** | The guide you talk to (Gemma 4 on the phone). Tools, photos, briefings, goals, people, skill tree, voice through your Buds. Governs every change. |
 | **Memory** | A self-linking web of memories, linked by shared words and by meaning (EmbeddingGemma). Hot, warm and compressed tiers. |
 | **Body** | Sleep, steps, heart rate, food and exercise from Health Connect. Readiness and workout coach, wind-down before bed, water and workout logs, Rest points. |
-| **Mind** | Mood, notes, places, screen time. Finds patterns. Focus blocks (optional Do Not Disturb), a gentle scroll interrupter, learns when your mornings start. |
+| **Mind** | Mood, notes, places, screen time. Finds patterns. Focus blocks (optional Do Not Disturb), a gentle scroll interrupter that can offer something better, learns when your mornings start. |
 | **Knowledge** | Offline library. Tutor with FSRS review cards (hint first, answer when asked), learning paths, teach-back, hobby projects. |
 
 ## How Leaf grows (and why it stays safe)
