@@ -12,6 +12,7 @@ practise|com.ancilla.knowledge.LearnActivity|--es show practise|0
 guide|com.ancilla.knowledge.LearnActivity|--es guide Sleep|0
 learned|com.ancilla.knowledge.LearnedActivity||1
 library|com.ancilla.knowledge.MainActivity||0
+steps|com.ancilla.knowledge.StepsActivity|--es guide "Cutting a cabochon"|0
 memory|com.ancilla.memory.MainActivity||1
 web|com.ancilla.memory.WebActivity||0
 goals|com.ancilla.core.GuideActivity||2
