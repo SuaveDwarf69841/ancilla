@@ -118,6 +118,21 @@ def records():
     shot("records")
 
 
+def talk_again():
+    """Something you said can be changed, copied or deleted, and older talks load when you scroll back."""
+    q = "Is my stretch habit done today?"
+    page = ("com.ancilla.core.MainActivity", "--es", "tab", "talk")
+    show(*page); tap(q, wait=2); need("Copy both"); shot("talk-about"); tap("Change it first", wait=2)
+    if not any(q in says(n) and n["class"].endswith("EditText") for n in nodes()): raise AssertionError("the question isn't back in the box")
+    show(*page); tap(q, wait=2); tap("Delete both", wait=2); tap("Delete", wait=2)
+    if find(q): raise AssertionError("the deleted question is still in Talk")
+    for _ in range(25):
+        adb("shell", "input", "swipe", "540", "700", "540", "1700", "80")
+        if find("Show earlier"): break
+    tap("Show earlier", wait=2); shot("talk-earlier")
+    if find("Show earlier") and not find("Older question 1"): raise AssertionError("no older talk was added")
+
+
 def focus():
     show("com.ancilla.mind.MainActivity")
     tap("Start", wait=4); need("left" if find("left") else "End early"); shot("focus")
@@ -407,6 +422,7 @@ for flow in (
     goal,
     talk,
     records,
+    talk_again,
     focus,
     focus_week,
     person,

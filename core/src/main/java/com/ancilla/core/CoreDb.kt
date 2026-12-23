@@ -65,6 +65,19 @@ class CoreDb(ctx: Context) : SecureDb(ctx, "core.db", 3) {
         }
     }
 
+    /** One side of the conversation. [mine] is what the person said. */
+    data class Line(val id: Long, val ts: Long, val mine: Boolean, val text: String)
+
+    /** The last [n] lines of the conversation, oldest first. */
+    fun chat(n: Int): List<Line> =
+        readableDatabase.rawQuery("SELECT id, ts, role, text FROM chat ORDER BY id DESC LIMIT ?", arrayOf(n.toString())).use { c ->
+            val out = ArrayList<Line>()
+            while (c.moveToNext()) out.add(Line(c.getLong(0), c.getLong(1), c.getString(2) == "user", c.getString(3)))
+            out.reversed()
+        }
+
+    fun deleteChat(vararg ids: Long) = together { for (id in ids) writableDatabase.delete("chat", "id = ?", arrayOf(id.toString())) }
+
     /** The question a chat reply answered, for a thumbs up or down on that reply. */
     fun askedBefore(replyId: Long): String? =
         readableDatabase.rawQuery("SELECT text FROM chat WHERE id < ? AND role = 'user' ORDER BY id DESC LIMIT 1", arrayOf(replyId.toString()))

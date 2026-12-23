@@ -1,6 +1,11 @@
 package com.ancilla.core
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.os.PersistableBundle
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.InputMethodManager
@@ -20,11 +25,15 @@ import com.ancilla.seed.Look
 import com.ancilla.seed.Msg
 import com.ancilla.seed.Prose
 import com.ancilla.seed.Seeds
+import com.ancilla.seed.Text
 import com.ancilla.seed.addField
+import com.ancilla.seed.asButton
 import com.ancilla.seed.btn
 import com.ancilla.seed.chip
+import com.ancilla.seed.confirm
 import com.ancilla.seed.dp
 import com.ancilla.seed.flow
+import com.ancilla.seed.hideKeyboard
 import com.ancilla.seed.icon
 import com.ancilla.seed.iconButton
 import com.ancilla.seed.label
@@ -61,6 +70,7 @@ class TalkTab(private val a: MainActivity) : Tab {
     private var rated = false
     private var kept = false
     private var shown = -1
+    private var room = PAGE
     override val view = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
 
     init {
@@ -136,17 +146,66 @@ class TalkTab(private val a: MainActivity) : Tab {
     // ---- the conversation
 
     private fun draw() {
-        val chat = a.core.db.recent("chat", 60)
+        val all = a.core.db.chat(room + 1)
+        val chat = all.takeLast(room)
         list.removeAllViews()
         if (chat.isEmpty() && pending == null) { empty(); return }
         var day: LocalDate? = null
-        for ((ts, role, text) in chat) {
-            val d = Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()).toLocalDate()
+        if (all.size > chat.size) list.btn("Show earlier", Btn.QUIET) { earlier() }
+        for ((i, l) in chat.withIndex()) {
+            val d = Instant.ofEpochMilli(l.ts).atZone(ZoneId.systemDefault()).toLocalDate()
             if (d != day) { day = d; list.label(dayName(d), 13f, pal.muted, Look.medium(a)).apply { gravity = Gravity.CENTER; setPadding(0, a.dp(14), 0, a.dp(4)) } }
-            if (role == "user") mine(text) else theirs(text)
+            if (l.mine) mine(l.text) { about(l, chat.getOrNull(i + 1)?.takeIf { !it.mine }) } else theirs(l.text)
         }
         pending?.let { mine(it); waiting() } ?: rate()
+        // Says so until it has been found once.
+        if (pending == null && a.core.store.get(FOUND) == null) list.label("Tap something you said to ask it again, change it or delete it.", 13.5f, pal.muted).setPadding(0, a.dp(14), 0, 0)
         if (chat.size != shown || pending != null) { shown = chat.size; toEnd() }
+    }
+
+    /** Adds older messages above, and leaves what was on screen where it was. */
+    private fun earlier() {
+        val was = list.height - scroll.scrollY
+        room += PAGE
+        shown = a.core.db.chat(room).size
+        draw()
+        list.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+            override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+                v.removeOnLayoutChangeListener(this)
+                scroll.post { scroll.scrollTo(0, list.height - was) }
+            }
+        })
+    }
+
+    /** What you can do with something you said, and the answer it got. */
+    private fun about(q: CoreDb.Line, answer: CoreDb.Line?) {
+        a.hideKeyboard()
+        if (a.core.store.get(FOUND) == null) { a.core.store.put(FOUND, "1"); draw() }
+        val photo = PHOTO_ASKS.any { it.ask == q.text }
+        a.sheet("You said", Text.clip(PHOTO_ASKS.firstOrNull { it.ask == q.text }?.short ?: q.text, 160)) { d ->
+            // A photo is deleted once it's answered, so there's nothing left to ask about.
+            if (!photo) {
+                navRow(S.drawable.i_talk, "Ask it again", arrow = false) { d.dismiss(); send(q.text) }
+                navRow(S.drawable.i_note, "Change it first", "Puts it back in the box", arrow = false) { d.dismiss(); box.setText(q.text); box.setSelection(box.text.length); focus() }
+            }
+            navRow(S.drawable.i_file, if (answer == null) "Copy it" else "Copy both", arrow = false) { d.dismiss(); copy(listOfNotNull(q.text, answer?.text).joinToString("\n\n")) }
+            navRow(S.drawable.i_trash, if (answer == null) "Delete it" else "Delete both", "Only from this page. Memory keeps its own note.", arrow = false) {
+                d.dismiss()
+                a.confirm("Delete this from Talk?", "This can't be undone. To forget what Memory kept, open it there.", "Delete", danger = true) {
+                    a.core.db.deleteChat(*listOfNotNull(q.id, answer?.id).toLongArray())
+                    if (answer?.id == lastReplyId) lastReplyId = -1
+                    draw()
+                }
+            }
+        }
+    }
+
+    private fun copy(s: String) {
+        val clip = ClipData.newPlainText("Talk with Leaf", s)
+        // Keeps the words out of the little preview Android shows, and out of keyboards' clipboard history.
+        clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+        a.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
+        if (android.os.Build.VERSION.SDK_INT < 33) a.tell("Copied.")
     }
 
     private fun dayName(d: LocalDate) = when (d) {
@@ -155,13 +214,14 @@ class TalkTab(private val a: MainActivity) : Tab {
         else -> d.format(DateTimeFormatter.ofPattern("EEEE d MMMM"))
     }
 
-    private fun mine(text: String) {
+    private fun mine(text: String, onTap: (() -> Unit)? = null) {
         val r = a.dp(20).toFloat()
         val t = TextView(a).apply {
             this.text = PHOTO_ASKS.firstOrNull { it.ask == text }?.let { it.short } ?: text
             textSize = 16f; typeface = Look.regular(a); setTextColor(pal.onTonal); setLineSpacing(0f, 1.15f)
             background = GradientDrawable().apply { setColor(pal.tonal); cornerRadii = floatArrayOf(r, r, r, r, a.dp(6).toFloat(), a.dp(6).toFloat(), r, r) }
-            setPadding(a.dp(16), a.dp(10), a.dp(16), a.dp(10)); setTextIsSelectable(true)
+            setPadding(a.dp(16), a.dp(10), a.dp(16), a.dp(10)); minHeight = a.dp(44)
+            if (onTap != null) { background = RippleDrawable(ColorStateList.valueOf(pal.line), background, null); setOnClickListener { onTap() }; asButton() }
             maxWidth = (a.resources.displayMetrics.widthPixels * 0.78).toInt()
         }
         list.addView(t, lp(-2, -2, top = a.dp(14)).apply { gravity = Gravity.END })
@@ -200,8 +260,10 @@ class TalkTab(private val a: MainActivity) : Tab {
             keep,
             chip(a, "Helpful", S.drawable.i_good) { mark("thumb", true) },
             chip(a, "Not helpful", S.drawable.i_bad) { mark("thumb", false) },
-            chip(a, "Shorter") { mark("shorter", false) },
-            chip(a, "More detail") { mark("longer", false) },
+            // Without a model the answer is only what was found, so its length isn't something Leaf can learn.
+            if (Ai.canThink(a)) chip(a, "Shorter") { mark("shorter", false) } else null,
+            if (Ai.canThink(a)) chip(a, "More detail") { mark("longer", false) } else null,
+            if (Ai.canThink(a)) null else chip(a, "Load a thinking model", S.drawable.i_model) { a.open(SettingsActivity::class.java, "models") },
         ).toTypedArray())
     }
 
@@ -295,6 +357,8 @@ class TalkTab(private val a: MainActivity) : Tab {
     private class PhotoAsk(val name: String, val what: String, val short: String, val find: String?, val ask: String)
 
     private companion object {
+        const val PAGE = 60
+        const val FOUND = "talk:tapped"
         val MODES = listOf(
             Triple(Persona.MODE_GUIDE, "Guide", "Straight answers, and one next step when it helps."),
             Triple(Persona.MODE_SOCRATIC, "Socratic", "Questions that lead you to the answer yourself."),
