@@ -13,6 +13,19 @@ Leaf is a private guide that lives only on your phone (built for a Galaxy S24 Ul
 - **Goals become daily steps:** break a goal into a milestone, a few steps for the week and one small step for today. Leaf suggests them when a thinking model is loaded, and you fill them in yourself when it isn't. Each day gets one step, or as many as you usually finish (three at most), lighter when you're low on rest and none from your goals on a field trip. A missed step moves on by itself and never piles up; one that keeps moving on is offered smaller instead. Tap a step to make it smaller, give it a day or let it go, or tell Leaf "done with sorting the rough" or "move the call to Thursday". It adds no notifications of its own.
 - **One character:** Leaf now speaks with the same voice in chat, briefings, nudges and tutoring: capable, curious, dry, on your side, and honest about what it doesn't know. It is still a guide, not a friend, and says so if asked.
 - **When it matters most:** if you say you might hurt yourself, or describe a medical emergency, Leaf answers at once in fixed words with Lifeline or 000, never left to the AI model.
+- **Privacy:** in Settings › Privacy you can lock Leaf behind your phone's fingerprint, face or PIN, and keep its notifications off the lock screen until you unlock. Both are off until you switch them on. Leaf's copy of a photo is deleted once it has answered, it asks for fewer permissions, and keyboards are asked not to learn what you type in it.
+- **Your apps:** Settings › Your apps shows what each linked app shares and how to fix a link. Leaf checks it's the real app before every read, and adding anything to another app always waits for your yes. Disconnect an app and Leaf forgets what it copied.
+- **Lists page:** your lists have a page, opened from Life, to add, tick, put back, start and delete lists by hand as well as by chat.
+- **Body's week:** tap Steps, Resting heart, Exercise or Water to see the last seven days against your usual. Logging sets has a 1 or 2 minute rest countdown.
+- **Guides at the bench:** step-by-step guides for cutting and setting a cabochon and soldering a bezel get their own page. Or say "walk me through soldering a bezel", then "next", "back" or "repeat" with your hands busy. The morning briefing mentions the guide that fits your project's next step.
+- **Skill tree:** what you're learning, drawn as a real tree.
+- **Mobility on rest days:** a short routine instead of "rest day", rotating through three.
+- **Streaks:** the evening check-in mentions your review streak and habits you've kept up several days running.
+- **Caffeine cut-off:** the morning briefing says when to have your last coffee or tea so it's out of the way by bedtime.
+- **Sunday review:** adds this week's training volume against last week, focus time against last week, how you ate, how steady your sleep was, and finds over the last month of field trips.
+
+### Earlier
+
 - **Faster and lighter:** Leaf opens faster, background checks do less work, Talk shows replies as they're written, and the AI model leaves memory about 30 seconds after you close Leaf.
 - **Today and Talk:** Today opens with the briefing in the morning and with mood and habits at night. Talk has "Keep this" to save a reply to Memory. Times read naturally ("yesterday").
 - **Memory web:** named topics, colours by source, links between memories and a full-screen view.
@@ -23,9 +36,6 @@ Leaf is a private guide that lives only on your phone (built for a Galaxy S24 Ul
 - **Sleep:** on Sundays, a note on how steady your sleep start was.
 - **Rock & Gem Guide:** after you log a find, Leaf can offer to add it to your collection there (it asks first). This needs the next Rock & Gem Guide update.
 - **Clearer notifications:** a clearer Leaf icon in each part's colour; switches and ticks are easier to hit.
-
-### Earlier
-
 - **Backups restore safely:** restoring a backup in the last version could leave Leaf unable to open. Now Leaf checks the file first, asks before replacing anything, and goes back to your old data if the restored data won't open. Older backups restore too, and "Restore from a backup" is on the first-day card for a new phone.
 - **Better than scrolling:** when you've been scrolling a while, Leaf can offer one small thing instead: a few quiz cards, an open habit, a bit of training or your project's next step. It's off until you switch on "Offer something better" in Mind. Messaging no longer counts as scrolling, and the scroll interrupter now stops at two a day and stays quiet during wind-down.
 - **Memory search:** finds other forms of a word (gem and gems, run and ran), forgives typos, knows everyday synonyms, searches the whole of long memories, and answers "what did I do yesterday, last week or on Tuesday?".
