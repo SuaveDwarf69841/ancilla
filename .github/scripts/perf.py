@@ -71,9 +71,15 @@ def film_reply():
     os.makedirs("reply", exist_ok=True)
     stop(); sh(f"am start -W -n {MAIN} --es tab talk"); time.sleep(5)
     tap(r'class="android.widget.EditText"'); sh("input text 'Name%sfive%srocks%s/no_think'"); time.sleep(1); tap(r'content-desc="Send"')
-    for i in range(70):  # the workflow keeps only the pictures where the words changed
-        with open(f"reply/{i:02d}.png", "wb") as f: subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, timeout=60)
-        time.sleep(3)
+    began = time.time()
+    for i in range(200):  # the workflow keeps only the pictures where the words changed
+        with open(f"reply/{i:03d}.png", "wb") as f: subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, timeout=60)
+        if i % 8 == 7:
+            sh("rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml")
+            if "Not helpful" in sh("cat /sdcard/u.xml"): print(f"the reply on screen was finished after {time.time() - began:.0f} s"); return
+        if i == 100: print("still waiting; what Leaf is doing:\n" + "\n".join(l for l in sh(f"debuggerd -j {pid()}").splitlines() if "ancilla" in l or "litertlm" in l or l.startswith('"Default')))
+        time.sleep(2)
+    print("the reply on screen never finished")
 
 
 def measure_model(out):
