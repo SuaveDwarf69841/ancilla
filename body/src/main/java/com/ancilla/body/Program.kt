@@ -122,6 +122,7 @@ object Program {
     }
 
     fun eveningLine(b: BodyBrain): String? {
+        if (b.recentWorkoutMinutes(1) >= 20) return null // trained some other way today; don't nag about the ladder
         val s = session(b) ?: return null
         return openLine(s.items.filter { it.done == null }.map { it.move }, s.items.size)
     }

@@ -43,7 +43,7 @@ object Fuel {
         return "Training day: " + parts.joinToString(", and ") + ". " + tip
     }
 
-    private fun fmt(d: Double) = if (d == d.toLong().toDouble()) d.toLong().toString() else String.format("%.1f", d)
+    private fun fmt(d: Double) = if (d == d.toLong().toDouble()) d.toLong().toString() else String.format(java.util.Locale.ROOT, "%.1f", d)
 
     fun check(b: BodyBrain, now: LocalDateTime = LocalDateTime.now()): Check {
         val today = now.toLocalDate()

@@ -39,7 +39,7 @@ internal object Asked {
         if (About.FOOD in about) for (k in listOf("kcal", "protein_g")) out.add(recent(b, k, today))
         if (About.BODY in about || About.FOOD in about) {
             val w = (0..30).firstNotNullOfOrNull { i -> today.minusDays(i.toLong()).let { d -> b.day(d.toString())["dl_weight_kg"]?.let { d to it } } }
-            out.add("Weight: " + (w?.let { (d, kg) -> String.format("%.1f kg (%s, Daily Log)", kg, Days.past(d, today)) } ?: "not recorded") + ".")
+            out.add("Weight: " + (w?.let { (d, kg) -> String.format(java.util.Locale.ROOT, "%.1f kg (%s, Daily Log)", kg, Days.past(d, today)) } ?: "not recorded") + ".")
         }
         if (about.any { it in setOf(About.SLEEP, About.BODY) }) b.store.get("hcState")?.takeIf { it != "ok" }?.let { out.add("Health Connect: $it") }
         return out
@@ -61,7 +61,7 @@ internal object Asked {
     }
 
     fun water(leaf: Double, dailyLog: Double?, aim: Double): String {
-        fun n(d: Double) = if (d == d.toLong().toDouble()) d.toLong().toString() else String.format("%.1f", d)
+        fun n(d: Double) = if (d == d.toLong().toDouble()) d.toLong().toString() else String.format(java.util.Locale.ROOT, "%.1f", d)
         val said = when {
             leaf > 0 && dailyLog != null && dailyLog > 0 -> "${n(leaf)} glasses logged in Leaf, ${n(dailyLog)} in Daily Log"
             dailyLog != null && dailyLog > 0 -> "${n(dailyLog)} glasses, from Daily Log"
