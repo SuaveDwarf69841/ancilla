@@ -137,6 +137,7 @@ class VoiceActivity : ComponentActivity() {
             Talk.Phase.OFF -> n.note.ifEmpty { "Tap the microphone to talk." }
             Talk.Phase.STARTING -> "Getting ready"
             Talk.Phase.LISTENING -> when {
+                n.byName && n.guiding -> "Listening for \"next\", \"back\" or \"repeat\". Start anything else with \"Leaf\"."
                 n.byName -> "Listening. Start with \"Leaf\" so I know it's for me."
                 n.handsFree || buds != null -> "Listening"
                 else -> "Listening. Your Buds aren't connected, so I'll answer in text."

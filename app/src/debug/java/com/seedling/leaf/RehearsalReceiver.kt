@@ -9,24 +9,28 @@ import com.ancilla.core.Ears
 import com.ancilla.core.Mouth
 import com.ancilla.core.PhoneEars
 import com.ancilla.core.Talk
+import com.ancilla.core.Tools
 import com.ancilla.core.Voice
 import com.ancilla.seed.AppLock
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONObject
 
 /**
  * Debug builds only: stands in for a voice and a pair of Buds, so a hands-free conversation can be
- * tried on a simulated phone. "do" is on, off, say (with "words"), lock or unlock for the app lock, or
- * probe, which reports what the phone itself offers. What happens is logged as LeafTalk.
+ * tried on a simulated phone. "do" is on, off, say (with "words"), guide to start one, lock or
+ * unlock for the app lock, or probe, which reports what the phone itself offers. What happens is logged as LeafTalk.
  */
 class RehearsalReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         when (intent.getStringExtra("do")) {
             "on" -> { while (heard.tryReceive().isSuccess) { }; Talk.rehearsal = Talk.Rehearsal(ears, mouth) { q -> delay(1_500); ANSWERS.firstOrNull { it.first in q }?.second ?: "I don't have an answer for that in this rehearsal." } }
             "off" -> Talk.rehearsal = null
+            "guide" -> MainScope().launch(Dispatchers.Default) { log("guide: " + Tools.handle(ctx.applicationContext, JSONObject().put("name", "guide_start").put("args", JSONObject().put("topic", "cabochon")))) }
             "lock" -> AppLock.set(ctx, true)
             "unlock" -> AppLock.set(ctx, false)
             "say" -> heard.trySend(intent.getStringExtra("words") ?: "")

@@ -34,6 +34,9 @@ object TalkRules {
     /** After this long without an exchange, Leaf only answers what starts with its name: it may not be meant for it. */
     const val BY_NAME_AFTER_MS = 30_000L
 
+    /** While you follow a step-by-step guide, a step can take a while, so Leaf waits at least this long for "next". */
+    const val GUIDE_QUIET_MS = 30 * 60_000L
+
     enum class Meant { ASK, STOP, NAME_ONLY, NOTHING, NOT_FOR_LEAF }
     enum class Cut { STOP, WAIT }
 
@@ -45,6 +48,11 @@ object TalkRules {
     private val FILLER = setOf("um", "uh", "hmm", "mm", "ah", "er", "oh", "mhm")
     private val STOP = setOf("stop", "stop listening", "stop talking", "stop there", "that's all", "thats all", "that is all", "that'll be all",
         "that's enough", "enough", "stop it", "goodbye", "good bye", "bye", "bye bye", "good night", "goodnight", "end conversation", "end the conversation", "be quiet")
+    private val STEPS = mapOf(
+        "next" to setOf("next", "next step", "next one", "what's next", "done", "that's done", "all done", "keep going", "continue"),
+        "back" to setOf("back", "go back", "back a step", "go back a step", "step back", "previous", "previous step"),
+        "repeat" to setOf("repeat", "repeat that", "repeat the step", "again", "say that again", "say it again", "one more time", "what was that", "where was i", "where are we", "what step am i on"),
+    )
     private val WAIT = setOf("wait", "hold on", "hang on", "skip", "skip that")
 
     private fun words(s: String) = s.lowercase().replace('’', '\'').replace(Regex("[^\\p{L}\\p{N}']+"), " ").trim().split(' ').filter { it.isNotEmpty() }
@@ -58,14 +66,17 @@ object TalkRules {
 
     private fun named(w: List<String>): Boolean = w.dropWhile { it in HELLO }.firstOrNull().let { it in NAME || it in NEARLY }
 
-    /** What to do with something heard [quietMs] after the last exchange. */
-    fun meant(text: String, quietMs: Long): Meant {
+    /** Moving through a step-by-step guide: next, back or repeat. Only when that's all that was said. */
+    fun step(text: String): String? = bare(words(text)).let { b -> STEPS.entries.firstOrNull { b in it.value }?.key }
+
+    /** What to do with something heard [quietMs] after the last exchange. [guiding]: a step-by-step guide is going, so "next" is for Leaf. */
+    fun meant(text: String, quietMs: Long, guiding: Boolean = false): Meant {
         val w = words(text)
         return when {
             w.all { it in FILLER } -> Meant.NOTHING
             bare(w) in STOP -> Meant.STOP
             named(w) && w.dropWhile { it in HELLO }.size == 1 -> Meant.NAME_ONLY
-            quietMs > BY_NAME_AFTER_MS && !named(w) && !urgent(text) -> Meant.NOT_FOR_LEAF
+            quietMs > BY_NAME_AFTER_MS && !named(w) && !urgent(text) && !(guiding && step(text) != null) -> Meant.NOT_FOR_LEAF
             else -> Meant.ASK
         }
     }
@@ -119,6 +130,8 @@ class Conversation(
     private val blocked: () -> String? = { null },
     /** Something else Leaf has to say, such as a reminder that came due. */
     private val waiting: () -> String? = { null },
+    /** Whether you're following a step-by-step guide. */
+    private val guiding: () -> Boolean = { false },
     private val now: () -> Long,
 ) {
     sealed interface Step {
@@ -145,7 +158,7 @@ class Conversation(
                 if (speak(it) == TalkRules.Cut.STOP) return STOPPED
                 last = now(); mouth.chime(yourTurn = true)
             }
-            if (now() - last >= quietLimitMs) {
+            if (now() - last >= if (guiding()) maxOf(quietLimitMs, TalkRules.GUIDE_QUIET_MS) else quietLimitMs) {
                 show(Step.Speaking(""))
                 mouth.say("I'll stop listening now.")
                 return "It went quiet, so I stopped listening."
@@ -162,7 +175,7 @@ class Conversation(
                 Ear.Quiet -> { failures = 0; if (now() - from < 1_000) delay(700) }
                 is Ear.Words -> {
                     failures = 0
-                    when (TalkRules.meant(heard.text, (if (began == 0L) from else began) - last)) {
+                    when (TalkRules.meant(heard.text, (if (began == 0L) from else began) - last, guiding())) {
                         TalkRules.Meant.STOP -> return STOPPED
                         TalkRules.Meant.NOTHING, TalkRules.Meant.NOT_FOR_LEAF -> {}
                         TalkRules.Meant.NAME_ONLY -> { last = now(); mouth.chime(yourTurn = true) }

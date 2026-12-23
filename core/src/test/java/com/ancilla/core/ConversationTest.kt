@@ -103,9 +103,9 @@ class ConversationTest {
         override suspend fun chime(yourTurn: Boolean) { chimes.add(yourTurn) }
     }
 
-    private fun talk(ears: Script, buds: Mouth, asked: MutableList<String> = ArrayList(), limit: Long = 60_000, steps: MutableList<Conversation.Step> = ArrayList(),
+    private fun talk(ears: Script, buds: Mouth, asked: MutableList<String> = ArrayList(), limit: Long = 60_000, steps: MutableList<Conversation.Step> = ArrayList(), guiding: () -> Boolean = { false },
                      blocked: () -> String? = { null }, waiting: () -> String? = { null }) =
-        Conversation(ears, buds, limit, { q -> asked.add(q); "About $q" }, { steps.add(it); ears.speaking = it is Conversation.Step.Speaking }, blocked, waiting) { ears.clock }
+        Conversation(ears, buds, limit, { q -> asked.add(q); "About $q" }, { steps.add(it); ears.speaking = it is Conversation.Step.Speaking }, blocked, waiting, guiding) { ears.clock }
 
     @Test fun `it listens, answers and listens again until told to stop`() = runBlocking {
         val ears = Script("What grit is next?", "And after that?", "Leaf, stop")
@@ -141,6 +141,21 @@ class ConversationTest {
         assertTrue(why, why.contains("quiet"))
         assertEquals(listOf("What's next?"), asked)
         assertEquals("I'll stop listening now.", buds.said.last())
+    }
+
+    @Test fun `while following a guide it waits longer, and next needs no name`() = runBlocking {
+        // Five minutes of grinding between steps.
+        val ears = Script("Leaf, walk me through cutting a cabochon", *arrayOfNulls<String>(5), "pass me the pliers mate", "next", "stop", each = 60_000)
+        val asked = ArrayList<String>()
+        assertEquals(Conversation.STOPPED, talk(ears, Buds(), asked, limit = 120_000, guiding = { asked.isNotEmpty() }).run())
+        assertEquals(listOf("walk me through cutting a cabochon", "next"), asked)
+        val forgotten = talk(Script("Leaf, walk me through it", *arrayOfNulls<String>(60), each = 60_000), Buds(), limit = 120_000, guiding = { true }).run()
+        assertTrue(forgotten, forgotten.contains("quiet"))
+    }
+
+    @Test fun `next, back and repeat move through a guide only when that is all you said`() {
+        for ((s, want) in listOf("Next" to "next", "Leaf, next step please" to "next", "ok done" to "next", "go back" to "back", "Leaf, say that again" to "repeat",
+            "what's next on my list" to null, "is the next step hard" to null, "back in a minute" to null, "stop" to null)) assertEquals(s, want, TalkRules.step(s))
     }
 
     @Test fun `quiet after chatter without the name goes unanswered`() = runBlocking {

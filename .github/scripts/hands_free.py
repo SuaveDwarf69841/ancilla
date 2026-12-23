@@ -121,6 +121,19 @@ def screen_off():
     adb("shell", "cmd", "statusbar", "collapse"); time.sleep(1)
 
 
+def guide():
+    """Following a step-by-step guide with your hands full: "next" works after a long step, without Leaf's name."""
+    do("guide"); heard("guide: Cutting a cabochon"); do("say", "next"); heard("said: Step 2 of", 40); time.sleep(34)
+    adb("shell", "am", "start", "-W", "-n", VOICE, "-a", "com.ancilla.core.LOOK"); need("Listening for"); shot("guide-waiting")
+    do("say", "pass me the pliers"); time.sleep(4); do("say", "Next"); heard("said: Step 3 of", 40); shot("guide")
+    do("say", "go back"); heard("said: Step 2 of", 5)
+    for _ in range(40):
+        if logged().count("said: Step 2 of") == 2: break
+        time.sleep(1)
+    else: raise AssertionError("it didn't go back a step")
+    if "said: I don't have an answer" in logged(): raise AssertionError("it answered something that wasn't meant for it")
+
+
 def stop_by_voice():
     do("say", "What grit comes after 400?"); time.sleep(4); do("say", "Leaf, stop"); off()
     if logged().count("said: Go to 600") != 1: raise AssertionError("it finished the answer after being told to stop")
@@ -173,7 +186,7 @@ def probe():
         if "probe" in l: print("PROBE", l.split("probe", 1)[1].strip(), flush=True)
 
 
-for flow in (without_buds, conversation, screen_off, stop_by_voice, stop_from_notification, turning_the_phone, app_lock, probe):
+for flow in (without_buds, conversation, screen_off, guide, stop_by_voice, stop_from_notification, turning_the_phone, app_lock, probe):
     try: flow(); print(f"TAPS hands_free.{flow.__name__}: ok", flush=True)
     except Exception as e:
         shot(f"failed-{flow.__name__}"); print(f"TAPS hands_free.{flow.__name__}: FAILED, {e}", flush=True)

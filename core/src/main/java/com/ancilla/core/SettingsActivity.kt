@@ -185,6 +185,7 @@ class SettingsActivity : ComponentActivity() {
             toggle("Keep the conversation going", "Leaf answers in your Buds, then listens again until you say \"Leaf, stop\". It works with the screen off.", Talk.wanted(a)) { Talk.setWanted(a, it) }
             label("Stop listening after a quiet spell of", 15.5f, face = Look.medium(context)).setPadding(0, dp(10), 0, dp(8))
             segmented(Talk.LIMITS.map { "$it" to "$it min" }, "${Talk.limit(a)}") { Talk.setLimit(a, it.toInt()) }
+            fine("While you follow a step-by-step guide it waits 30 minutes, so you can work between steps.")
             fine(if (PhoneEars.onPhone(a)) "Your phone turns your speech into text by itself. Your voice never leaves it." else PhoneEars.NOT_ON_PHONE)
         }
         section("More voices")

@@ -15,6 +15,7 @@ import android.os.SystemClock
 import com.ancilla.seed.Ai
 import com.ancilla.seed.AppLock
 import com.ancilla.seed.Policy
+import com.ancilla.seed.SeedRuntime
 import com.ancilla.seed.Seeds
 import com.ancilla.seed.SeedStore
 import com.ancilla.seed.Seen
@@ -32,7 +33,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONObject
 import java.util.Locale
 import java.util.concurrent.ConcurrentLinkedQueue
 
@@ -56,6 +59,8 @@ object Talk {
         val note: String = "",
         /** It's been quiet, so Leaf now only answers to its name. */
         val byName: Boolean = false,
+        /** You're following a step-by-step guide, so "next" works without its name too. */
+        val guiding: Boolean = false,
         /** An offline language pack Android could fetch, if that is what's missing. */
         val pack: String? = null,
     )
@@ -72,6 +77,7 @@ object Talk {
     private val scope = MainScope()
     private var job: Job? = null
     private var talking: Conversation? = null
+    @Volatile private var guiding = false
     private val toSay = ConcurrentLinkedQueue<Pair<String, (() -> Unit)?>>()
 
     /** Stands in for the microphone, the Buds and the model, so debug builds can try a conversation without them. */
@@ -227,10 +233,10 @@ object Talk {
                     if (s is Conversation.Step.Hearing && state.value.let { it.hearing.isEmpty() && !it.byName }) Ai.warm(ctx)
                     show(s)
                 },
-                blocked = { blocked(ctx) }, waiting = { toSay.poll()?.first },
+                blocked = { blocked(ctx) }, waiting = { toSay.poll()?.first }, guiding = { guiding },
                 now = SystemClock::elapsedRealtime,
             )
-            talking = talk
+            talking = talk; guiding = false
             began = SystemClock.elapsedRealtime()
             return coroutineScope {
                 val run = launch { ended.complete(talk.run().also { why -> if (why == PhoneEars.NO_PACK) offerPack(Ear.Broken(why)) }) }
@@ -250,7 +256,7 @@ object Talk {
 
     private fun show(s: Conversation.Step) = state.update {
         when (s) {
-            is Conversation.Step.Listening -> it.copy(phase = Phase.LISTENING, hearing = "", byName = s.byName)
+            is Conversation.Step.Listening -> it.copy(phase = Phase.LISTENING, hearing = "", byName = s.byName, guiding = guiding)
             is Conversation.Step.Hearing -> it.copy(hearing = s.words)
             is Conversation.Step.Thinking -> it.copy(phase = Phase.THINKING, hearing = "", you = s.question, leaf = "", byName = false)
             // The answer may already be on the screen in full. Anything else, such as a reminder, replaces it.
@@ -258,7 +264,26 @@ object Talk {
         }
     }
 
+    /** The step-by-step guide that's going and the step it's at, or null. */
+    private fun guide(ctx: Context): String? = SeedStore.get(ctx, Seeds.KNOWLEDGE).let { s -> s.get("steps:name")?.takeIf { it.isNotBlank() }?.let { "$it, ${s.get("steps:at")}" } }
+
+    /** "Next", "back" and "repeat" in a guide don't need the model, so the step comes straight away. */
+    private suspend fun step(ctx: Context, question: String): String? {
+        val action = TalkRules.step(question)?.takeIf { guide(ctx) != null } ?: return null
+        return withContext(Dispatchers.Default) {
+            val said = Tools.handle(ctx, JSONObject().put("name", "guide_step").put("args", JSONObject().put("action", action)))
+            (SeedRuntime.brain(ctx, Seeds.CORE) as CoreBrain).db.run { add("chat", "user", question); add("chat", "leaf", said) }
+            said
+        }
+    }
+
     private suspend fun think(ctx: Context, question: String, aloud: Boolean): String {
+        step(ctx, question)?.let { said ->
+            guiding = guide(ctx) != null
+            state.update { it.copy(leaf = said) }
+            return said
+        }
+        val before = guide(ctx)
         // The model can't be interrupted, so it thinks on its own: stopping lets go of your Buds at once,
         // and the answer still lands in Talk when it's done.
         rehearsal?.let { return it.answer(question).also { a -> state.update { n -> n.copy(leaf = a) } } }
@@ -266,6 +291,7 @@ object Talk {
             try { Chat.answer(ctx, question, aloud = aloud) { soFar -> state.update { if (it.phase == Phase.THINKING && it.you == question) it.copy(leaf = soFar) else it } } }
             catch (e: Exception) { null }
         }.await()
+        guide(ctx).let { if (it != before) guiding = it != null }
         val text = r?.text ?: "I couldn't think just now. Check that a model is loaded in Settings."
         state.update { it.copy(leaf = text + (r?.toolResult?.let { t -> "\n\n$t" } ?: "")) }
         return text
