@@ -52,6 +52,7 @@ object WeekBrief {
         "lookbackDays" to "days of health data it checks",
         "alertK" to "how unusual a reading must be to mention",
         "windDownMin" to "minutes of wind-down before bed",
+        "waterGlasses" to "glasses of water a day it aims for",
         "minR" to "how strong a pattern must be to mention",
         "windowDays" to "days it looks back for patterns",
         "scrollMinutes" to "minutes of scrolling before a nudge",
