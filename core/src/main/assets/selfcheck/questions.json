@@ -207,7 +207,7 @@
   {
    "id": "memory",
    "say": "what's my ring size?",
-   "facts": "From their memory (use only what fits the question; if two disagree, the later one is current):\n- 2 Mar, 9 days ago: ring size is R\n- 27 Feb, 12 days ago: do rings need sizing before the stones go in",
+   "facts": "From their memory, newest first (use only what fits the question; if two disagree, the newest is right):\n- 2 Mar, 9 days ago: ring size is R\n- 27 Feb, 12 days ago: do rings need sizing before the stones go in",
    "anyOf": [
     "is r",
     "size r",
@@ -219,7 +219,7 @@
   {
    "id": "not-told",
    "say": "what's my sister's name?",
-   "facts": "From their memory (use only what fits the question; if two disagree, the later one is current):\n- 3 Feb, 5 weeks ago: Drove out to Spargoville with Dan, too hot",
+   "facts": "From their memory, newest first (use only what fits the question; if two disagree, the newest is right):\n- 3 Feb, 5 weeks ago: Drove out to Spargoville with Dan, too hot",
    "anyOf": [
     "don't have",
     "don't know",
@@ -240,7 +240,7 @@
   {
    "id": "latest",
    "say": "what did I say the rent was?",
-   "facts": "From their memory (use only what fits the question; if two disagree, the later one is current):\n- 25 Feb, 2 weeks ago: Rent went up, now $450 a week\n- 2 Sep 2025, 6 months ago: Rent is $410 a week",
+   "facts": "From their memory, newest first (use only what fits the question; if two disagree, the newest is right):\n- 25 Feb, 2 weeks ago: Rent went up, now $450 a week\n- 2 Sep 2025, 6 months ago: Rent is $410 a week",
    "anyOf": [
     "450"
    ],

@@ -75,7 +75,7 @@ object About {
     /** The message is about the person rather than the world: "what's my ring size?", not "what's an agate?". */
     fun them(text: String): Boolean = THEM.containsMatchIn(text.replace('’', '\''))
 
-    /** True when [text] names [name], in full or by all of its telling words: "how's the opal going?" names "Opal pendant". */
+    /** True when [text] names [name], in full or by one of its telling words: "how's the opal going?" names "Opal pendant". */
     fun names(text: String, name: String): Boolean {
         val said = Text.terms(text).map { Text.stem(it) }.toSet()
         val its = Text.terms(name).filter { !Text.generic(it) }.ifEmpty { Text.terms(name) }.map { Text.stem(it) }

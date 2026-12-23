@@ -92,6 +92,8 @@ Examples:
             name in RECORDS && asks -> return null
             name in DID && NOT_DONE.containsMatchIn(t) -> return null
             name in STARTS && (WONDERING.containsMatchIn(t) || (asks && t.endsWith("?"))) -> return null
+            // A step, goal or list item is in their words. "Celebrate the sale" would be the model's idea, not theirs.
+            name in THEIRS && !ORDER.containsMatchIn(t) && !theirs(a.optString(THEIRS.getValue(name)), t) -> return null
             // "I sold my first ring!" is news worth an answer, not an hour at the bench.
             name == "log_bench" && Moment.seconds(t) == null && !BENCH.containsMatchIn(t) && around.projects.none { it.lowercase() in t.lowercase() } -> return null
             name == "remember" && !REMEMBER.containsMatchIn(t) -> return null
@@ -116,6 +118,13 @@ Examples:
             "plan_trip" -> a.put("said", t)
         }
         return JSONObject().put("name", name).put("args", a)
+    }
+
+    /** The arg that holds their own words. */
+    private val THEIRS = mapOf("add_todo" to "text", "add_goal" to "title", "list_add" to "items")
+    private fun theirs(text: String, said: String): Boolean {
+        val own = Text.terms(said).map { Text.stem(it) }.toSet()
+        return Text.terms(text).all { Text.stem(it) in own }
     }
 
     private val ASKED_TO = re("^\\s*(hey )?(leaf,? )?(please |can you |could you )*(remember|don'?t forget|do not forget|note( down)?|make a note|write (this |that |it )?down|keep in mind|for the record|save (this|that))( that| of| to memory)?[,:]? +")

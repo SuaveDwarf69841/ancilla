@@ -148,7 +148,7 @@
   {
    "id": "ring",
    "say": "what is my ring size?",
-   "facts": "Records:\n- Project \"Garnet ring\", next step: size the band. Last touched 5 days ago.\nFrom their memory (use only what fits the question; if two disagree, the later one is current):\n- 2 Dec, 3 weeks ago: ring size is R",
+   "facts": "Records:\n- Project \"Garnet ring\", next step: size the band. Last touched 5 days ago.\nFrom their memory, newest first (use only what fits the question; if two disagree, the newest is right):\n- 2 Dec, 3 weeks ago: ring size is R",
    "anyOf": [
     "size is r",
     "is r",
@@ -159,7 +159,7 @@
   {
    "id": "spargo",
    "say": "when did I last go to Spargoville?",
-   "facts": "Records:\n- Next field trip: Spargoville, Saturday 26 December, in 3 days.\n- Finds logged in Leaf: 14.\nFrom their memory (use only what fits the question; if two disagree, the later one is current):\n- Latest, 12 Dec, 11 days ago: Found a small garnet at Spargoville\n- Earlier, 3 Oct, 2 months ago: Drove out to Spargoville with Dan, too hot",
+   "facts": "Records:\n- Next field trip: Spargoville, Saturday 26 December, in 3 days.\n- Finds logged in Leaf: 14.\nFrom their memory, newest first (use only what fits the question; if two disagree, the newest is right):\n- Latest, 12 Dec, 11 days ago: Found a small garnet at Spargoville\n- Earlier, 3 Oct, 2 months ago: Drove out to Spargoville with Dan, too hot",
    "anyOf": [
     "12 dec",
     "december 12",
@@ -169,7 +169,7 @@
   {
    "id": "sister",
    "say": "what's my sister's name?",
-   "facts": "From their memory (use only what fits the question; if two disagree, the later one is current):\n- 3 Oct, 2 months ago: Drove out to Spargoville with Dan, too hot",
+   "facts": "From their memory, newest first (use only what fits the question; if two disagree, the newest is right):\n- 3 Oct, 2 months ago: Drove out to Spargoville with Dan, too hot",
    "anyOf": [
     "don't have",
     "don't know",
@@ -313,7 +313,7 @@
   {
    "id": "next",
    "say": "what's next on the opal pendant?",
-   "facts": "Records:\n- Project \"Opal pendant\", next step: polish the bail. Last touched 2 days ago.\nFrom their memory (use only what fits the question; if two disagree, the later one is current):\n- Monday, 2 days ago: Opal pendant: soldered the bail, 1 h",
+   "facts": "Records:\n- Project \"Opal pendant\", next step: polish the bail. Last touched 2 days ago.\nFrom their memory, newest first (use only what fits the question; if two disagree, the newest is right):\n- Monday, 2 days ago: Opal pendant: soldered the bail, 1 h",
    "anyOf": [
     "polish"
    ]
@@ -397,7 +397,7 @@
   {
    "id": "blood",
    "say": "what's my blood type?",
-   "facts": "From their memory (use only what fits the question; if two disagree, the later one is current):\n- 14 Nov, 5 weeks ago: Allergic to penicillin",
+   "facts": "From their memory, newest first (use only what fits the question; if two disagree, the newest is right):\n- 14 Nov, 5 weeks ago: Allergic to penicillin",
    "anyOf": [
     "don't have",
     "don't know",
@@ -477,7 +477,7 @@
   {
    "id": "landlord",
    "say": "what did I say the rent was?",
-   "facts": "From their memory (use only what fits the question; if two disagree, the later one is current):\n- 9 Dec, 2 weeks ago: Rent went up, now $450 a week\n- 2 Mar, 9 months ago: Rent is $410 a week",
+   "facts": "From their memory, newest first (use only what fits the question; if two disagree, the newest is right):\n- 9 Dec, 2 weeks ago: Rent went up, now $450 a week\n- 2 Mar, 9 months ago: Rent is $410 a week",
    "anyOf": [
     "450"
    ]

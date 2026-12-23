@@ -33,6 +33,8 @@ class PickerTest {
         assertNull(vet("remember {\"text\": \"likes tea\"}", "I like tea"))
         assertNull(vet("grade_card {\"result\": \"right\"}", "that's right"))
         assertNull(vet("log_bench {\"project\": \"ring\", \"minutes\": 0, \"done\": \"sold\"}", "I sold my first ring today!"))
+        assertNull(vet("add_todo {\"text\": \"celebrate selling first ring\"}", "I sold my first ring today!"))
+        assertNotNull(vet("add_todo {\"text\": \"polish the ring\"}", "I need to get the ring polished today"))
         assertNotNull(vet("log_bench {\"project\": \"ring\", \"minutes\": 60}", "an hour on the ring, soldered the band"))
     }
 

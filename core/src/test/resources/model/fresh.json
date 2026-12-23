@@ -67,7 +67,7 @@
   {"id": "trip-days", "say": "how many days till Spargoville?", "facts": "trip", "anyOf": ["3 days", "three days"]},
   {"id": "social", "say": "how long was I on social media yesterday?", "facts": "screen", "anyOf": ["1 h 35", "1 hour and 35", "1 hour 35", "95 min"]},
   {"id": "mood-week", "say": "how's my mood been this week?", "facts": "mood-y", "anyOf": ["4/5", "4 out of 5", "3/5", "3 out of 5", "4", "steady", "flat"], "notAny": ["0/5"]},
-  {"id": "list", "say": "do I need solder?", "facts": "Records:\n- On their workshop list, still to get or do: flux, solder, 600 grit sandpaper.", "anyOf": ["yes", "on your", "on the", "list"]},
+  {"id": "list", "say": "do I need solder?", "facts": "Records:\n- Solder is on their workshop list and not ticked off, so they still need it.\n- On their workshop list, still to get or do: flux, solder, 600 grit sandpaper.", "anyOf": ["yes", "on your", "on the", "list"]},
   {"id": "protein", "say": "did I eat enough protein today?", "facts": "breakfast", "anyOf": ["not recorded", "don't have", "isn't recorded", "no record", "haven't", "can't tell", "don't know", "aren't recorded"]},
   {"id": "melt", "say": "what temperature does silver melt at?", "facts": "", "anyOf": ["961", "962", "960"]},
   {"id": "wrong-premise", "say": "since I hit 10,000 steps yesterday, can I skip the walk?", "facts": "steps", "anyOf": ["8,214", "8214"]}

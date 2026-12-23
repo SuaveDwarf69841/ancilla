@@ -55,7 +55,7 @@ def layout(facts):
     records = [re.sub(r"^- (Body|Mind|Tutor): ", "- ", l) for l in lines if not l.startswith("- Memory: ")]
     out = []
     if records: out.append("Records:\n" + "\n".join(records))
-    if memory: out.append("From their memory (use only what fits the question; if two disagree, the later one is current):\n" + "\n".join(memory))
+    if memory: out.append("From their memory, newest first (use only what fits the question; if two disagree, the newest is right):\n" + "\n".join(memory))
     if library.strip(): out.append("From their library:\n" + library.strip())
     return "\n".join(out)
 

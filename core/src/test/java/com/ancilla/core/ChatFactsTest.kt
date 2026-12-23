@@ -43,8 +43,9 @@ class ChatFactsTest {
     }
 
     @Test fun `lists and overdue work read plainly`() {
-        assertEquals(listOf("On their shopping list, still to get or do: milk, bread."), Chat.lists(mapOf("shopping" to listOf("milk", "bread"), "workshop" to emptyList())))
-        assertEquals(listOf("Their lists: nothing on them."), Chat.lists(emptyMap()))
+        assertEquals(listOf("On their shopping list, still to get or do: milk, bread."), Chat.lists("what's left?", mapOf("shopping" to listOf("milk", "bread"), "workshop" to emptyList())))
+        assertEquals("Solder is on their workshop list and not ticked off, so they still need it.", Chat.lists("do I need solder?", mapOf("workshop" to listOf("flux", "solder"))).first())
+        assertEquals(listOf("Their lists: nothing on them."), Chat.lists("", emptyMap()))
         assertEquals("Overdue, so it comes first: 2 workshop jobs.", Chat.overdue(2))
         assertEquals(null, Chat.overdue(0))
     }

@@ -88,7 +88,7 @@ object Chat {
             }) + ".")
             if (About.REMINDERS in about) out.add("Timers and alarms live in the Clock app. Leaf can start them but can't see which are set.")
         }
-        if (About.LISTS in about) out.addAll(lists(Lists.names(core.store).associateWith { n -> Lists.entries(core.store, n).filter { !it.ticked }.map { it.item } }))
+        if (About.LISTS in about) out.addAll(lists(question, Lists.names(core.store).associateWith { n -> Lists.entries(core.store, n).filter { !it.ticked }.map { it.item } }))
         val shop = Connect.data(ctx, Mascot.WORKSHOP)
         if (About.BUSINESS in about) out.addAll(Business.asked(shop))
         if (about.any { it in setOf(About.FOOD, About.WATER, About.BODY) }) Connect.data(ctx, Mascot.DAILY_LOG).optString("today").takeIf { it.isNotBlank() }?.let { out.add("Daily Log today: $it.") }
@@ -108,8 +108,13 @@ object Chat {
 
     fun overdue(jobs: Int): String? = if (jobs > 0) "Overdue, so it comes first: $jobs workshop job${if (jobs == 1) "" else "s"}." else null
 
-    fun lists(open: Map<String, List<String>>): List<String> =
-        open.filterValues { it.isNotEmpty() }.map { (n, items) -> "On their $n list, still to get or do: ${items.takeLast(15).joinToString(", ")}." }.ifEmpty { listOf("Their lists: nothing on them.") }
+    /** What's open on each list. Something they name comes first, as a plain answer to "do I need solder?". */
+    fun lists(question: String, open: Map<String, List<String>>): List<String> {
+        val real = open.filterValues { it.isNotEmpty() }
+        if (real.isEmpty()) return listOf("Their lists: nothing on them.")
+        val named = real.flatMap { (n, items) -> items.filter { About.names(question, it) }.map { "${it.replaceFirstChar(Char::uppercase)} is on their $n list and not ticked off, so they still need it." } }
+        return named + real.map { (n, items) -> "On their $n list, still to get or do: ${items.takeLast(15).joinToString(", ")}." }
+    }
 
     fun goals(open: List<CoreDb.Goal>): List<String> {
         fun some(name: String, level: String) = open.filter { it.level == level }.takeIf { it.isNotEmpty() }?.let { g -> "$name: ${g.takeLast(5).joinToString("; ") { it.title.trimEnd('.') }}." }
@@ -127,10 +132,13 @@ object Chat {
         val arr = mem?.optJSONArray("results") ?: return emptyList()
         val leafToo = WHAT_LEAF_SAID.containsMatchIn(question)
         val newest = mem.optBoolean("newestFirst")
+        var room = MEMORY_MAX
         val rows = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
             .filter { leafToo || !it.optBoolean("onlyAsked") }
             .map { o -> Triple(at(o.optLong("created")), Text.ago(o.optLong("created")), Text.clip((if (leafToo) o.optString("text") else Topics.theirWords(o.optString("kind"), o.optString("text"))).replace('\n', ' ').trim(), 280)) }
             .filter { it.third.isNotBlank() }
+            .takeWhile { r -> (room - r.third.length - 40).also { room = it } >= 0 } // the best matches that fit…
+            .sortedByDescending { it.first } // …in the order a person would trust them
         val out = rows.mapIndexed { i, (day, ago, text) ->
             val stamp = Days.past(day.toLocalDate(), now.toLocalDate()).let { if (ago == it || it == "today") it else "$it, $ago" }
             (if (newest && rows.size > 1) (if (i == 0) "Latest, " else "Earlier, ") else "") + "$stamp: $text"
@@ -152,7 +160,7 @@ object Chat {
         }
         section("Records:", records.filter { it.isNotBlank() }.distinct(), RECORDS_MAX)
         section("People you asked about:", people.lines().filter { it.isNotBlank() }.map { it.removePrefix("- ") }, 600)
-        section("From their memory (use only what fits the question; if two disagree, the later one is current):", memories, MEMORY_MAX)
+        section("From their memory, newest first (use only what fits the question; if two disagree, the newest is right):", memories, MEMORY_MAX)
         section("From their library:", library.map { (t, x) -> "$t: ${Text.clip(x.replace('\n', ' '), 620)}" }, LIBRARY_MAX)
     }.trim()
 
