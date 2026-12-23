@@ -192,7 +192,7 @@ class SettingsActivity : ComponentActivity() {
         }
     }
 
-    private fun sample() { if (!Voice.sayIfBuds(this, "This is how Leaf sounds now.")) toast("Connect your Buds to hear it. Leaf never speaks from the phone.") }
+    private fun sample() { if (!Voice.sayIfBuds(this, "Leaf here. This is how I'll sound. If it grates, there are others.")) toast("Connect your Buds to hear it. Leaf never speaks from the phone.") }
 
     private fun pickVoice() = Voice.voices(this) { list ->
         if (list.isEmpty()) { alert("No offline English voices are installed yet. \"More voices\" below shows how to add some."); return@voices }

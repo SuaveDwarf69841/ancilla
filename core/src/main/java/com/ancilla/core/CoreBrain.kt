@@ -213,7 +213,7 @@ class Governor(private val core: CoreBrain) {
         if (isNewKind(p)) {
             store.put("approval:${UUID.randomUUID()}", p.toString())
             core.journal("Waiting for your tap: ${Seeds.name(from)} → ${Seeds.name(target)}: ${Proposals.describe(p)} (a new kind of ability)")
-            Nudge.post(core.ctx, Seeds.CORE, "${Seeds.name(target)} would like a new kind of ability: ${Proposals.describe(p)}. Open Leaf to decide.", kind = "approval")
+            Nudge.post(core.ctx, Seeds.CORE, "One for you to decide. ${Seeds.name(target)} wants a new kind of ability: ${Proposals.describe(p)}. Nothing changes until you say so.", kind = "approval")
             return
         }
         store.put("council:${UUID.randomUUID()}", p.toString())
