@@ -40,6 +40,7 @@ class GrowthActivity : ComponentActivity() {
     private lateinit var checks: LinearLayout
     private lateinit var journals: LinearLayout
     private var text = ""
+    private var detailed = false
     private var week: WeekBrief.Week? = null
     private var progress: TextView? = null
 
@@ -86,7 +87,10 @@ class GrowthActivity : ComponentActivity() {
         report.removeAllViews()
         if (text.isBlank()) return
         week?.let { if (it.quiet) nothingYet() else brief(WeekBrief.text(it)) }
-        if (Regex("\\([1-9]\\d*\\):").containsMatchIn(text)) report.section("In detail")
+        if (!Regex("\\([1-9]\\d*\\):").containsMatchIn(text)) return
+        // The log repeats the short version in Leaf's own shorthand, so it stays folded until asked for.
+        if (!detailed) { report.btn("Show every change in detail", Btn.QUIET) { detailed = true; draw() }; return }
+        report.section("In detail")
         for (block in text.trim().split(Regex("\n\\s*\n")).drop(1)) {
             if (block.startsWith("Your feedback") || block.startsWith("Turned down")) continue // already in the short version
             val lines = block.lines().filter { it.isNotBlank() && !it.trim().startsWith("Self-check") && !it.contains(" 0% of ") } // shown in its own card below

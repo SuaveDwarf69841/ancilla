@@ -6,14 +6,24 @@ Leaf is a private guide that lives only on your phone (built for a Galaxy S24 Ul
 
 ## What's new
 
-- **Better than scrolling:** when you've been scrolling a while, Leaf can offer one small thing instead: a few quiz cards, an open habit, a bit of training or your project's next step. Tap it and you're there. It's off until you switch on "Offer something better" in Mind, where you also choose which apps count and how often. Messaging no longer counts as scrolling. It shares your daily nudges, goes quiet for wind-down, backs off when you ignore it, and every one has a "Turn off" button.
+- **Backups restore safely:** restoring a backup in the last version could leave Leaf unable to open. Now Leaf checks the file first, asks before replacing anything, and goes back to your old data if the restored data won't open. Older backups restore too, and "Restore from a backup" is on the first-day card for a new phone.
+- **Better than scrolling:** when you've been scrolling a while, Leaf can offer one small thing instead: a few quiz cards, an open habit, a bit of training or your project's next step. It's off until you switch on "Offer something better" in Mind. Messaging no longer counts as scrolling, and the scroll interrupter now stops at two a day and stays quiet during wind-down.
+- **Memory search:** finds other forms of a word (gem and gems, run and ran), forgives typos, knows everyday synonyms, searches the whole of long memories, and answers "what did I do yesterday, last week or on Tuesday?".
+- **Wind-down that learns:** Leaf notes when you actually fell asleep on the nights you slept well, mentions it in the wind-down and evening check-in, and suggests starting earlier if short nights keep starting late.
+- **Water and protein:** on training afternoons Leaf checks in once, only if you're clearly behind your own usual.
+- **Workshop time:** tell Leaf "40 minutes on the jasper pendant, sanded the back" to log bench time. Learn shows a seven-day chart, and the Sunday review gives a weekly look at sessions, time, what's next and what's gone quiet.
+- **Field trips:** the evening of a trip, Leaf asks what you found while it's fresh.
+- **Sunday review fixed:** it now includes sleep, training, habits, bench time and four weeks of progress up the training ladders. "How Leaf is growing" opens with the week in short, with Copy and Share.
+- **Overnight work you can rely on:** nights cut short carry on where they stopped, missed ones catch up while charging, late evening jobs run, and reminders and focus timers go off on time and survive a restart.
+- **Better lessons:** watched topics come from your own words on several days, nightly lessons must cite a real fact, and poor saved skills are switched off.
+- **Feel:** touch feedback, smoother tabs and switches, Today follows the shape of your day, and the keyboard no longer covers buttons in pop-up sheets.
+
+### Earlier
+
 - **Habits:** a Habits list in Mind and on Today. Tick a habit done, undo a tick, add or drop one, or just tell Leaf ("add habit: read 20 minutes", "did my stretches"). The evening check-in mentions any still open, and the Sunday review says which days they stick best.
 - **Lighter weeks:** after six steady weeks of training, Leaf gives you a deload week with two sets of each exercise, so your body catches up. The Sunday review now includes your training week.
 - **"When did I last…?":** Leaf answers from your most recent matching memories, with dates.
 - **New starter knowledge:** bush first aid and cutting cabochons, each with a card deck to quiz on.
-
-### Earlier
-
 - **Training:** a bodyweight program with four ladders (push, pull, legs, core). Today's session follows how rested you are, and you move up a rung when every set hits the top. Log sets on the Training screen, or just tell Leaf ("push-ups 12, 11, 10").
 - **Learning:** say "quiz me on rocks" and Leaf asks your due cards in conversation, marks your answer and asks the next. "Teach me …" plans a learning path.
 - **Field trips:** tell Leaf where and when you're going. It sends the kit list and safety reminders the day before, and "found red jasper" logs a find.
