@@ -217,7 +217,7 @@ class Tutor(private val kb: KnowledgeBrain) {
 
         /** Evening: "Tomorrow: 14 review cards (about 5 min)." Says nothing when none are coming. */
         fun tomorrowLine(n: Int, minutes: Int): String? =
-            if (n <= 0) null else "Tomorrow: $n review card${if (n == 1) "" else "s"} (about $minutes min)."
+            if (n <= 0) null else "Tomorrow: $n review card${if (n == 1) "" else "s"} (about ${minutes.coerceAtLeast(1)} min)."
 
         /** Days in a row with reviews, counting today if done, else up to yesterday (still alive until midnight). */
         fun streak(days: List<LocalDate>, today: LocalDate): Int {

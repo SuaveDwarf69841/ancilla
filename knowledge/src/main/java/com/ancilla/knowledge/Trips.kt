@@ -93,6 +93,7 @@ object Trips {
     /** Sunday: finds and trips over the last 30 days. Empty when there's been neither. */
     fun monthLine(finds: Int, places: List<String>, total: Long): String? {
         if (finds == 0 && places.isEmpty()) return null
+        if (finds == 0) return "${places.size} trip${if (places.size == 1) "" else "s"} in the last 30 days (${places.distinct().joinToString(", ")}), no finds logged."
         val trips = if (places.isEmpty()) "" else " over ${places.size} trip${if (places.size == 1) "" else "s"} (${places.distinct().joinToString(", ")})"
         return "Finds in the last 30 days: $finds$trips." + if (total > finds) " $total logged in all." else ""
     }

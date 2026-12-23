@@ -19,3 +19,8 @@ class TripsMonthTest {
         org.junit.Assert.assertEquals("Finds in the last 30 days: 1.", Trips.monthLine(1, emptyList(), 1))
     }
 }
+
+class TripsNoFindsTest {
+    @org.junit.Test fun tripWithoutFinds() = org.junit.Assert.assertEquals(
+        "1 trip in the last 30 days (Kalbarri), no finds logged.", Trips.monthLine(0, listOf("Kalbarri"), 12))
+}
