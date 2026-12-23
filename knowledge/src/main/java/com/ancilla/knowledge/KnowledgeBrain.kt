@@ -370,6 +370,9 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
                 if (stuck > 0) out.add("$stuck fact${if (stuck == 1) "" else "s"} stuck this week: remembered after a week or more away.")
                 val shaky = Learned.tricky(facts).size
                 if (shaky > 0) out.add("$shaky card${if (shaky == 1) "" else "s"} could use extra practice in Learn.")
+                val week = 7L * 86_400_000L; val now = System.currentTimeMillis()
+                val thisWeek = Courses.readSince(this, now - week)
+                Courses.weekLine(thisWeek, Courses.readSince(this, now - 2 * week) - thisWeek)?.let { out.add(it) }
                 Trips.monthLine(this)?.let { out.add(it) }
                 val a = Projects.active(this)
                 val bench = Workshop.weekLines(this)

@@ -105,6 +105,14 @@ object Courses {
     }
 
     /** Lessons read since [ts]. */
+    /** Sunday: "Short lessons this week: 6, up from 2." Null when none either week. */
+    fun weekLine(thisWeek: Int, lastWeek: Int): String? = when {
+        thisWeek == 0 && lastWeek == 0 -> null
+        thisWeek == 0 -> "No short lessons this week (you read $lastWeek the week before)."
+        lastWeek == 0 || thisWeek == lastWeek -> "Short lessons this week: $thisWeek."
+        else -> "Short lessons this week: $thisWeek, ${if (thisWeek > lastWeek) "up" else "down"} from $lastWeek."
+    }
+
     fun readSince(kb: KnowledgeBrain, ts: Long): Int = kb.db.readableDatabase.rawQuery("SELECT COUNT(*) FROM lessons WHERE read >= ?", arrayOf(ts.toString()))
         .use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
 
