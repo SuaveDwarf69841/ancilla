@@ -8,6 +8,8 @@
     <!-- Approximate location only, even if a library asks for exact location. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="remove" />
 
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" tools:node="remove" />
+
     <!-- No cloud backup and no device-to-device copy: Leaf's data stays on this phone. -->
     <application
         android:name=".LeafApp"
@@ -17,5 +19,11 @@
         android:icon="@mipmap/ic_launcher"
         android:label="Leaf"
         android:theme="@style/Theme.Leaf"
-        tools:targetApi="31" />
+        tools:targetApi="31">
+
+        <!-- The AI engine's library can fetch extra files through Google Play. Leaf never does, so those doors are taken out. -->
+        <service android:name="com.google.android.play.core.assetpacks.AssetPackExtractionService" tools:node="remove" />
+        <service android:name="com.google.android.play.core.assetpacks.ExtractionForegroundService" tools:node="remove" />
+        <receiver android:name="com.google.android.play.core.assetpacks.SessionStateBroadcastReceiver" tools:node="remove" />
+    </application>
 </manifest>
