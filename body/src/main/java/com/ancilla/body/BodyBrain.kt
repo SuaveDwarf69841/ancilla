@@ -130,7 +130,7 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
                 out.add(Program.today(this) ?: "Bodyweight: rest day.")
             }
             "evening" -> {
-                day(today.toString())["steps"]?.let { out.add("Steps today: ${Metrics.fmt("steps", it)}.") }
+                Steps.eveningLine(day(today.toString())["steps"], Steps.target(this))?.let { out.add(it) }
                 val w = Logs.total(this, "water", today)
                 if (w > 0) out.add("Water: ${fmtNum(w)} glasses.")
                 out.add("Bed tonight: ${coach.bedtime()} (wind-down ${coach.windDownMinutes()} min before).")
@@ -140,6 +140,7 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
                 val nights = (0..6).mapNotNull { day(today.minusDays(it.toLong()).toString())["sleep_h"] }
                 if (nights.isNotEmpty()) out.add(String.format("Sleep this week: %.1f h average over %d nights.", nights.average(), nights.size))
                 out.add("Training this week: ${recentWorkoutMinutes(7)} minutes.")
+                Steps.weekLine((1..7).mapNotNull { day(today.minusDays(it.toLong()).toString())["steps"] }, Steps.target(this))?.let { out.add(it) }
                 out.addAll(Program.weekLines(this))
                 WindDown.reviewLine(this)?.let { out.add(it) }
             }
