@@ -7,6 +7,8 @@ import net.zetetic.database.sqlcipher.SQLiteDatabase
 import net.zetetic.database.sqlcipher.SQLiteOpenHelper
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import java.io.RandomAccessFile
 import java.security.KeyStore
 import java.security.MessageDigest
@@ -72,23 +74,35 @@ object DbKey {
         val f = File(ctx.noBackupFilesDir, FILE)
         if (f.exists()) {
             val blob = f.readBytes()
-            val c = Cipher.getInstance("AES/GCM/NoPadding")
-            c.init(Cipher.DECRYPT_MODE, wrapKey(), GCMParameterSpec(128, blob, 0, 12))
-            return c.doFinal(blob, 12, blob.size - 12)
+            return patiently {
+                // Never make a new wrapping key here: it would replace the only one that opens this file, for good.
+                val wrap = savedWrapKey() ?: throw IllegalStateException("The phone's key store didn't hand back Leaf's key")
+                val c = Cipher.getInstance("AES/GCM/NoPadding")
+                c.init(Cipher.DECRYPT_MODE, wrap, GCMParameterSpec(128, blob, 0, 12))
+                c.doFinal(blob, 12, blob.size - 12)
+            }
         }
         val raw = ByteArray(32).also { SecureRandom().nextBytes(it) }
         val fresh = raw.joinToString("") { "%02x".format(it) }.toByteArray(Charsets.US_ASCII)
         val c = Cipher.getInstance("AES/GCM/NoPadding")
-        c.init(Cipher.ENCRYPT_MODE, wrapKey())
+        c.init(Cipher.ENCRYPT_MODE, savedWrapKey() ?: newWrapKey())
         val tmp = File(ctx.noBackupFilesDir, "$FILE.tmp")
-        tmp.writeBytes(c.iv + c.doFinal(fresh))
-        tmp.renameTo(f)
+        // Safely on storage before any database uses it: data written with a key that wasn't kept can't be opened again.
+        FileOutputStream(tmp).use { it.write(c.iv + c.doFinal(fresh)); it.fd.sync() }
+        if (!tmp.renameTo(f)) throw IOException("Couldn't save Leaf's key")
         return fresh
     }
 
-    private fun wrapKey(): SecretKey {
-        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (ks.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+    /** The key store can be busy for a moment, most often just after the phone starts. */
+    private fun <T> patiently(block: () -> T): T {
+        repeat(3) { try { return block() } catch (e: Exception) { Thread.sleep(200) } }
+        return block()
+    }
+
+    private fun savedWrapKey(): SecretKey? =
+        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.getKey(ALIAS, null) as? SecretKey
+
+    private fun newWrapKey(): SecretKey {
         val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
         gen.init(
             KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)

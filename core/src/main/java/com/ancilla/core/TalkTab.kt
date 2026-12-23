@@ -82,7 +82,7 @@ class TalkTab(private val a: MainActivity) : Tab {
         }
         composer.addView(a.iconButton(S.drawable.i_camera, "Ask about a photo", pal.muted) { photoSheet() }, lp(a.dp(48), a.dp(48)))
         box = EditText(a).apply {
-            hint = "Ask or tell Leaf anything"; background = null; textSize = 16f; typeface = Look.regular(a)
+            hint = "Ask or tell Leaf anything"; background = null; imeOptions = android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING; textSize = 16f; typeface = Look.regular(a)
             setTextColor(pal.ink); setHintTextColor(pal.muted); maxLines = 5; minHeight = a.dp(48)
             setPadding(a.dp(4), a.dp(12), a.dp(4), a.dp(12)); gravity = Gravity.CENTER_VERTICAL
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
@@ -228,7 +228,7 @@ class TalkTab(private val a: MainActivity) : Tab {
     }
 
     private fun send(q: String, imagePath: String? = null) {
-        if (q.isEmpty() || thinking) return
+        if (q.isEmpty() || thinking) { imagePath?.let { File(it).delete() }; return }
         thinking = true; pending = q; rated = false; kept = false; lastReplyId = -1
         box.setText("")
         small.mood = LeafPresence.Mood.THINKING; state.text = "Thinking"
@@ -240,7 +240,7 @@ class TalkTab(private val a: MainActivity) : Tab {
                 Voice.sayIfBuds(a, r.text)
             } catch (e: Exception) {
                 a.tell("Couldn't answer: ${e.message}")
-            }
+            } finally { imagePath?.let { File(it).delete() } }
             thinking = false; pending = null; writing = null
             draw(); toEnd()
             a.refresh()
@@ -260,7 +260,7 @@ class TalkTab(private val a: MainActivity) : Tab {
     // ---- photos (camera helper and field guide)
 
     private fun photoSheet() {
-        a.sheet("Show Leaf something", "A rock, plant or bird for the field guide, or a receipt or label to read. The photo stays on this phone.") { d ->
+        a.sheet("Show Leaf something", "A rock, plant or bird for the field guide, or a receipt or label to read. The photo stays on this phone, and Leaf's copy is deleted once it has answered.") { d ->
             navRow(S.drawable.i_camera, "Take a photo", arrow = false) { d.dismiss(); a.snap() }
             navRow(S.drawable.i_image, "Choose a photo", arrow = false) { d.dismiss(); a.choosePhoto() }
         }
@@ -269,8 +269,11 @@ class TalkTab(private val a: MainActivity) : Tab {
     fun askAboutPhoto(f: File) {
         Ai.warm(a)
         a.go(MainActivity.TALK)
+        var asked = false
         a.sheet("What's in the photo?") { d ->
+            d.setOnDismissListener { if (!asked) f.delete() }
             for (p in PHOTO_ASKS) navRow(null, p.name, p.what, arrow = false) {
+                asked = true
                 d.dismiss()
                 send(p.ask, f.absolutePath)
                 if (p.find != null) confirmFind(p.find)

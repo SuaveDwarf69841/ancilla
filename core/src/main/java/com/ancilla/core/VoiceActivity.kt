@@ -12,6 +12,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import com.ancilla.seed.Ai
+import com.ancilla.seed.AppLock
 import com.ancilla.seed.LeafPresence
 import com.ancilla.seed.Look
 import com.ancilla.seed.Policy
@@ -64,7 +65,7 @@ class VoiceActivity : ComponentActivity() {
         mic.setImageDrawable(icon(S.drawable.i_mic, pal.onPrimary)); mic.setPadding(dp(22), dp(22), dp(22), dp(22))
         root.addView(mic, lp(dp(76), dp(76), top = dp(8)).apply { gravity = Gravity.CENTER_HORIZONTAL })
         setContentView(root)
-        listenOnce()
+        if (AppLock.locked(this)) rest("Tap the microphone when you're ready.") else listenOnce()
     }
 
     private fun rest(s: String) { busy = false; status.text = s; presence.mood = LeafPresence.Mood.IDLE; presence.level = 0f }
