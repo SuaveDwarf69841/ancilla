@@ -6,13 +6,17 @@ Leaf is a private guide that lives only on your phone (built for a Galaxy S24 Ul
 
 ## What's new in this build
 
+- **Find anything:** a box in Life that searches your goals and steps, lists, people, Leaf's own pages, memories and the library as you type. Tap a list item to open its list.
+- **Sheets:** pop-up sheets now reach the bottom of the screen, stay above the keyboard, and close when you pull their handle down.
+- **Focus over the week:** Mind shows your focus time day by day, and the evening check-in says when today was your most this week.
+- **Briefings:** the morning lists today's habits, and if nothing turns up from a year ago, a note from six months or a month ago. The evening says what's left of today's training and shows water against your target. The Sunday review names your most practised and hardest topic.
+
+### Earlier
+
 - **When a hard moment goes on:** if you're still low or alone after Leaf has given Lifeline, it answers with kinder fixed words, and after that keeps its replies gentle, with no tasks in them.
 - **Training:** Leaf tells you when you set a new best on the rung you're on.
 - **Evenings:** a note when the last three nights add up to two hours or more short, and how many review cards tomorrow brings.
 - **Sunday review:** adds screen time against last week and your busiest day for steps. On the first Sunday of the month, which weekdays your mood tends to be best and lowest.
-
-### Earlier
-
 - **Answers from your records:** ask about sleep, water, moods, habits, screen time, jobs, trips or goals and Leaf reads the exact, dated record. If something isn't recorded it says so and doesn't guess.
 - **Does what you ask:** Leaf now chooses the action first, then replies, so "set a timer for an hour and a half" sets one, "remind me at 5" means the next 5 o'clock, and it checks its own reply so it doesn't claim something it didn't do. If you leave out the amount or the time, it asks.
 - **Habit and mood calendars:** tap a habit in Mind to see its last eight weeks, and fill in a day you forgot or clear a mistake. Mood has the same calendar.
