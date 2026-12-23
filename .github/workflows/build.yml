@@ -2,6 +2,9 @@ name: Build Leaf
 
 # Runs on every push, or by hand from the Actions tab ("Run workflow").
 # Produces the Leaf APK (one app, five parts). Builds of one-app and main also go on the Releases page.
+#
+# The signing key and its password exist only between "Unpack" and "Remove", and only the step that signs Leaf is
+# given the password. Actions written by others are pinned to an exact version, so they can't change unnoticed.
 on:
   push:
   workflow_dispatch:
@@ -13,14 +16,20 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: "17"
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+
+      - name: Check Leaf's growth rules
+        run: |
+          bash .github/scripts/gradle.sh testDebugUnitTest # every part's tests
+          python3 -c "import json; q=json.load(open('core/src/main/assets/selfcheck/questions.json'))['questions']; assert len(q) >= 10 and len({x['id'] for x in q}) == len(q); print(len(q), 'self-check questions OK')"
 
       - name: Unpack the seed signing key from the encrypted secrets
         # If the key is broken, still check that Leaf builds; it just isn't signed or published.
@@ -59,21 +68,19 @@ jobs:
             exit 1
           fi
           echo "::add-mask::$FOUND"
-          echo "SEED_STORE_PASSWORD=$FOUND" >> "$GITHUB_ENV"
-          echo "SEED_STORE_FILE=$RUNNER_TEMP/seed.keystore" >> "$GITHUB_ENV"
+          (umask 077; printf '%s' "$FOUND" > "$RUNNER_TEMP/seed.pass")
           echo "HAS_SEED_KEY=1" >> "$GITHUB_ENV"
 
-      - name: Check Leaf's growth rules
-        run: |
-          bash .github/scripts/gradle.sh testDebugUnitTest # every part's tests
-          python3 -c "import json; q=json.load(open('core/src/main/assets/selfcheck/questions.json'))['questions']; assert len(q) >= 10 and len({x['id'] for x in q}) == len(q); print(len(q), 'self-check questions OK')"
-
       - name: Build Leaf
-        run: bash .github/scripts/gradle.sh :app:assembleRelease
+        run: |
+          if [ "$HAS_SEED_KEY" = 1 ]; then
+            export SEED_STORE_FILE="$RUNNER_TEMP/seed.keystore" SEED_STORE_PASSWORD="$(cat "$RUNNER_TEMP/seed.pass")"
+          fi
+          bash .github/scripts/gradle.sh :app:assembleRelease
 
       - name: Remove the signing key from the build machine
         if: always()
-        run: rm -f "$RUNNER_TEMP/seed.keystore"
+        run: rm -f "$RUNNER_TEMP/seed.keystore" "$RUNNER_TEMP/seed.pass"
 
       - name: Collect APKs
         run: |
@@ -81,7 +88,7 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk apks/leaf.apk
           ls -la apks
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: env.HAS_SEED_KEY == '1'
         with:
           name: leaf
@@ -109,7 +116,7 @@ jobs:
 
       - name: Check that it updates over the published Leaf
         if: env.CHECK_UPDATE == '1'
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 34
           target: google_apis

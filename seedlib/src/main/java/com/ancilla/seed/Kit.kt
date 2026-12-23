@@ -507,7 +507,7 @@ fun LinearLayout.addField(hint: String, icon: Int = R.drawable.i_plus, action: S
     e.layoutParams = lp(0, WRAP, 1f)
     fun go() { val t = e.text.toString().trim(); if (t.isNotEmpty()) { onAdd(t) } }
     r.addView(context.iconButton(icon, action, pal.primary) { go() }, lp(context.dp(48), context.dp(48)))
-    e.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+    e.imeOptions = e.imeOptions or android.view.inputmethod.EditorInfo.IME_ACTION_DONE
     e.setOnEditorActionListener { _, _, _ -> go(); true }
     addView(r, lp(MATCH, WRAP, top = context.dp(8)))
     return e

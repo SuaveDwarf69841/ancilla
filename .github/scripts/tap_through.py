@@ -192,8 +192,45 @@ def tabs():
     need("Today")
 
 
+def lock():
+    """Turns the app lock on with the phone's PIN, then checks that no way in shows anything until the PIN is given."""
+    PIN, PRIVACY = "2468", ("com.ancilla.core.SettingsActivity", "--es", "section", "privacy")
+
+    def pin(title):
+        need(title); adb("shell", "input", "text", PIN); adb("shell", "input", "keyevent", "ENTER"); time.sleep(3)
+
+    def shut(where, secret):
+        need("Unlock Leaf")  # Android's own prompt, straight away; its pictures come out black
+        for _ in range(3):  # the first Back only closes the keyboard
+            back()
+            if find("Leaf is locked"): break
+        need("Leaf is locked")
+        if find(secret): raise AssertionError(f"'{secret}' shows on {where} while Leaf is locked")
+
+    adb("shell", "locksettings", "set-pin", PIN)
+    try:
+        show(*PRIVACY); tap("Lock Leaf", wait=3); pin("Lock Leaf"); need("Keep Leaf off the lock screen"); shot("lock-on")
+        adb("shell", "input", "keyevent", "HOME"); time.sleep(1.5)
+        adb("shell", "am", "start", "-W", "-n", f"{PKG}/com.ancilla.core.MainActivity"); time.sleep(3)
+        need("Talk")  # back within a minute: no need to ask again
+        adb("shell", "am", "start", "-W", "-n", f"{PKG}/.WidgetPreviewActivity"); time.sleep(2); shot("lock-widget")
+        need("Leaf is here when you need it.")
+        if any(n["content-desc"].startswith("Done: ") for n in nodes()): raise AssertionError("the widget shows your step while the lock is on")
+        for where, secret in (("com.ancilla.body.MainActivity", "Readiness"), ("com.ancilla.core.VoiceActivity", "Listen again"), ("com.ancilla.core.MainActivity", "Talk")):
+            show(where); shut(where, secret)
+        shot("locked"); back()  # Back leaves Leaf; it doesn't get past the lock
+        if find("Talk"): raise AssertionError("Back got past the lock")
+        adb("shell", "am", "start", "-W", "-n", f"{PKG}/com.ancilla.core.MainActivity"); time.sleep(3)
+        if find("Leaf is locked"): tap("Unlock", wait=3)
+        pin("Unlock Leaf"); need("Talk"); shot("unlocked")
+        show(*PRIVACY); pin("Unlock Leaf"); tap("Lock Leaf", wait=2)
+        show("com.ancilla.core.MainActivity"); need("Talk")
+    finally:
+        adb("shell", "locksettings", "clear", "--old", PIN)
+
+
 adb("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "1")
-for flow in (sets, habits, today, step, goal, talk, focus, person, bench, web, tabs, widget):
+for flow in (sets, habits, today, step, goal, talk, focus, person, bench, web, widget, tabs, lock):
     try:
         flow(); print(f"TAPS {flow.__name__}: ok", flush=True)
     except Exception as e:

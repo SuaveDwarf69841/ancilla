@@ -14,7 +14,13 @@ import android.speech.RecognitionService
  * Galaxy Wearable) opens Leaf's push-to-talk screen instead of Bixby or Google.
  * Nothing listens in the background: this only runs when you trigger it.
  */
-class LeafAssistService : VoiceInteractionService()
+class LeafAssistService : VoiceInteractionService() {
+    /** Android offers an assistant the text and a picture of whatever is on the screen. Leaf never takes them. */
+    override fun onReady() {
+        super.onReady()
+        setDisabledShowContext(VoiceInteractionSession.SHOW_WITH_ASSIST or VoiceInteractionSession.SHOW_WITH_SCREENSHOT)
+    }
+}
 
 class LeafAssistSessionService : VoiceInteractionSessionService() {
     override fun onNewSession(args: Bundle?): VoiceInteractionSession = LeafAssistSession(this)

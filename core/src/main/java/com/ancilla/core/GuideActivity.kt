@@ -119,7 +119,7 @@ class GuideActivity : ComponentActivity() {
             val n = core.db.stepsDone(g.id)
             if (n > 0) label("$n step${if (n == 1) "" else "s"} done so far", 14f, pal.muted).setPadding(0, dp(2), 0, 0)
             val kids = tree.children(g)
-            if (kids.isNotEmpty()) box().apply { setPadding(0, dp(6), 0, 0); for (c in kids) steps(c, 0) }
+            for (c in kids) steps(c, 0) // straight into the card: a box here would clip the ticks' tap area
             // Steps go under the milestone they're for: the first one still open.
             val marks = kids.filter { !StepPlan.isStep(it) }
             val asked = (listOf(g) + marks).firstOrNull { Goals.draft(core, it) != null }

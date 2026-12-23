@@ -15,6 +15,7 @@ import android.service.quicksettings.TileService
 import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
+import com.ancilla.seed.AppLock
 import com.ancilla.seed.Nudge
 import com.ancilla.seed.Policy
 import com.ancilla.seed.SeedRuntime
@@ -56,7 +57,10 @@ class PauseTile : TileService() {
     }
 }
 
-/** Home-screen widget: the latest thing Leaf said, your next step when there is room, and Talk and Pause buttons. */
+/**
+ * Home-screen widget: the latest thing Leaf said, your next step when there is room, and Talk and Pause buttons.
+ * While the app lock is on it says nothing about you, because anyone holding the phone can see it.
+ */
 class LeafWidget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) {
         for (id in ids) mgr.updateAppWidget(id, views(ctx))
@@ -77,7 +81,8 @@ class LeafWidget : AppWidgetProvider() {
 
         fun views(ctx: Context, small: Boolean, step: Boolean = false): RemoteViews {
             val v = RemoteViews(ctx.packageName, if (small) R.layout.leaf_widget_small else R.layout.leaf_widget)
-            val last = try { Nudge.recent(ctx, 1).firstOrNull()?.third } catch (e: Exception) { null }
+            val private = AppLock.on(ctx)
+            val last = if (private) null else try { Nudge.recent(ctx, 1).firstOrNull()?.third } catch (e: Exception) { null }
             v.setTextViewText(R.id.leaf_widget_text, when {
                 Policy.paused(ctx) -> "Leaf is paused."
                 last != null -> last
@@ -93,7 +98,9 @@ class LeafWidget : AppWidgetProvider() {
             v.setOnClickPendingIntent(R.id.leaf_widget_talk, talk)
             v.setOnClickPendingIntent(R.id.leaf_widget, home)
             v.setOnClickPendingIntent(R.id.leaf_widget_pause, pause)
-            if (step) step(ctx, v)
+            // Android may redraw over the last version, so a step that was showing has to be put away.
+            if (!small) v.setViewVisibility(R.id.leaf_widget_step, View.GONE)
+            if (step && !private) step(ctx, v)
             return v
         }
 
@@ -123,6 +130,8 @@ class WidgetTap : BroadcastReceiver() {
             LeafWidget.refresh(ctx)
             return
         }
+        // A widget drawn before the app lock was turned on may still have its old tick.
+        if (AppLock.on(ctx)) { LeafWidget.refresh(ctx); return }
         val id = intent.getLongExtra("id", -1)
         if (id < 0) return
         val core = SeedRuntime.brain(ctx, Seeds.CORE) as CoreBrain
