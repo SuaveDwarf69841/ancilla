@@ -381,7 +381,7 @@ class SettingsActivity : ComponentActivity() {
     private fun LinearLayout.seen() {
         fun entry(box: LinearLayout, head: String, text: String) {
             box.label(head, 13f, pal.muted, Look.medium(this@SettingsActivity)).setPadding(0, dp(8), 0, 0)
-            box.label(text, 14.5f).setTextIsSelectable(true)
+            box.label(text, 14.5f).apply { setTextIsSelectable(true); setPadding(0, dp(1), 0, dp(6)) }
         }
         section("Read today")
         card(top = 0) {

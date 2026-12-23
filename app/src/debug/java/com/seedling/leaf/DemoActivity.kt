@@ -148,13 +148,13 @@ class DemoActivity : Activity() {
     private fun mind() {
         val m = SeedRuntime.brain(this, Seeds.MIND) as MindBrain
         val moods = listOf(4, 4, 3, 2, 4, 5, 4, 3, 4, 3, 4, 5, 3, 4)
-        for (i in 1..13) m.putMetric(LocalDate.now().minusDays(i.toLong()).toString(), "mood", moods[i].toDouble())
+        for (i in 1..40) if (i < 14 || i % 6 != 0) m.putMetric(LocalDate.now().minusDays(i.toLong()).toString(), "mood", moods[i % 14].toDouble())
         m.logMood(4, "steady")
         m.store.put("wake", "06:20")
         fun days(vararg back: Long) = JSONArray(back.map { LocalDate.now().minusDays(it).toString() })
         m.store.put("routines", JSONArray()
-            .put(JSONObject().put("name", "stretch").put("perWeek", 5).put("since", LocalDate.now().minusDays(20).toString()).put("done", days(0, 1, 3, 4)))
-            .put(JSONObject().put("name", "read 20 minutes").put("perWeek", 3).put("since", LocalDate.now().minusDays(20).toString()).put("done", days(2, 5)))
+            .put(JSONObject().put("name", "stretch").put("perWeek", 5).put("since", LocalDate.now().minusDays(50).toString()).put("done", days(0, 1, 3, 4, 7, 8, 10, 11, 14, 15, 17, 18, 21, 24, 25, 28, 31, 32, 35, 38, 42, 45)))
+            .put(JSONObject().put("name", "read 20 minutes").put("perWeek", 3).put("since", LocalDate.now().minusDays(30).toString()).put("done", days(2, 5, 9, 12, 16, 19, 23, 26)))
             .put(JSONObject().put("name", "tidy the bench").put("perWeek", 1).put("since", LocalDate.now().minusDays(9).toString()).put("done", days(6))).toString())
         val db: MindDb = field(m, "db")
         for (t in listOf("On days after 7+ hours of sleep, your mood tends to be about a point higher.", "More steps tends to go with a better mood for you.")) {

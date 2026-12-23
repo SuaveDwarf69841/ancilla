@@ -72,6 +72,23 @@ object Routines {
         return "Taken back: ${h.optString("name")}."
     }
 
+    /** Every day kept for a habit, up to eight weeks. */
+    fun history(m: MindBrain, name: String): Set<LocalDate> = find(load(m), name)?.let { days(it).toSet() } ?: emptySet()
+
+    /** Fills in or clears a day that was forgotten. Only today's tick earns anything. */
+    fun mark(m: MindBrain, name: String, day: LocalDate, on: Boolean): String {
+        val today = LocalDate.now()
+        if (day == today) return if (on) done(m, name) else undo(m, name)
+        val a = load(m)
+        val h = find(a, name) ?: return "I'm not tracking that."
+        h.put("done", JSONArray(marked(days(h), day, on, today).map { it.toString() }))
+        save(m, a)
+        return if (on) "Filled in." else "Cleared."
+    }
+
+    fun marked(ds: List<LocalDate>, day: LocalDate, on: Boolean, today: LocalDate): List<LocalDate> =
+        (if (on) ds + day else ds - day).distinct().filter { !it.isAfter(today) && !it.isBefore(today.minusDays(56)) }.sorted()
+
     /** A habit for the screen: [week] is the last seven days, oldest first, ending today. */
     data class Item(val name: String, val perWeek: Int, val week: List<Boolean>) { val doneToday get() = week.last() }
 
@@ -138,17 +155,19 @@ object Routines {
             val h = a.getJSONObject(i)
             val ds = days(h)
             val week = ds.count { !it.isBefore(today.minusDays(6)) }
-            var line = "${h.optString("name")}: $week of ${h.optInt("perWeek")} days"
-            if (ds.size >= 8) {
-                val byDay = ds.groupingBy { it.dayOfWeek }.eachCount()
-                val best = byDay.maxByOrNull { it.value }?.key
-                val worst = DayOfWeek.values().filter { (byDay[it] ?: 0) == 0 }
-                if (best != null) line += "; ${best.getDisplayName(TextStyle.FULL, Locale.getDefault())}s work best"
-                if (worst.size in 1..2) line += ", " + worst.joinToString(" and ") { it.getDisplayName(TextStyle.FULL, Locale.getDefault()) + "s" } + " not yet"
-            }
-            out.add("$line.")
+            out.add("${h.optString("name")}: $week of ${h.optInt("perWeek")} days" + (bestDays(ds)?.let { "; $it" } ?: "") + ".")
         }
         return out
+    }
+
+    /** Which weekdays tend to work, once there are enough days to tell. */
+    fun bestDays(ds: Collection<LocalDate>): String? {
+        if (ds.size < 8) return null
+        val byDay = ds.groupingBy { it.dayOfWeek }.eachCount()
+        val best = byDay.maxByOrNull { it.value }?.key ?: return null
+        val worst = DayOfWeek.values().filter { (byDay[it] ?: 0) == 0 }
+        return "${best.getDisplayName(TextStyle.FULL, Locale.getDefault())}s work best" +
+            if (worst.size in 1..2) ", " + worst.joinToString(" and ") { it.getDisplayName(TextStyle.FULL, Locale.getDefault()) + "s" } + " not yet" else ""
     }
 
     fun summary(m: MindBrain): String? {

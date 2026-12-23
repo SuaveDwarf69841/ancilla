@@ -34,6 +34,10 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.format.TextStyle
+import java.util.Locale
 
 /** The building blocks of Leaf's screens, on top of the basics in Ui.kt. */
 
@@ -474,8 +478,40 @@ fun LinearLayout.tickRow(title: String, sub: String = "", indent: Int = 0, hue: 
     addView(r, lp(MATCH, WRAP, start = context.dp(-12)))
 }
 
+/**
+ * Weeks as a calendar, Monday first and ending with this week. [level] shades a day from 0 to 1 (null is nothing
+ * recorded), [says] is what a screen reader hears, and [onTap] makes the days up to today buttons.
+ */
+fun LinearLayout.dayGrid(today: LocalDate, weeks: Int, hue: Int, level: (LocalDate) -> Float?, says: (LocalDate) -> String, onTap: ((LocalDate) -> Unit)? = null) {
+    val pal = Look.p(context)
+    val first = today.with(DayOfWeek.MONDAY).minusWeeks(weeks - 1L)
+    addView(LinearLayout(context).apply {
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        for (d in DayOfWeek.values()) label(d.getDisplayName(TextStyle.SHORT, Locale.getDefault()), 12f, pal.muted).apply { gravity = Gravity.CENTER; layoutParams = lp(0, WRAP, 1f) }
+    }, lp(MATCH, WRAP, top = context.dp(12), bottom = context.dp(4)))
+    for (w in 0 until weeks) addView(LinearLayout(context).apply {
+        for (n in 0..6) {
+            val day = first.plusDays(w * 7L + n)
+            if (day.isAfter(today)) { addView(View(context), lp(0, context.dp(44), 1f)); continue }
+            val shade = level(day)?.coerceIn(0f, 1f)
+            val fill = if (shade == null) Look.wash(hue, pal.surface, 0.07f) else Look.wash(hue, pal.surface, 0.25f + 0.75f * shade)
+            addView(TextView(context).apply {
+                // The month is named where it starts, and on the very first day shown.
+                val named = day.dayOfMonth == 1 || day == first
+                text = if (named) day.dayOfMonth.toString() + " " + day.month.getDisplayName(TextStyle.SHORT, Locale.getDefault()) else day.dayOfMonth.toString()
+                textSize = if (named) 11f else 13f; maxLines = 1; gravity = Gravity.CENTER; includeFontPadding = false
+                typeface = if (day == today) Look.semibold(context) else Look.regular(context)
+                setTextColor(if (shade == null) pal.muted else if (shade > 0.5f) pal.surface else pal.ink)
+                background = InsetDrawable(Look.pressable(context, fill, context.dp(10).toFloat()), context.dp(2))
+                contentDescription = says(day)
+                if (onTap != null) { asButton(); setOnClickListener { feel(done = shade == null); onTap(day) } }
+            }, lp(0, context.dp(44), 1f))
+        }
+    }, lp(MATCH, WRAP))
+}
+
 /** A habit: a round tick for today, and a dot for each of the last seven days. [week] ends today. */
-fun LinearLayout.habitRow(name: String, perWeek: Int, week: List<Boolean>, hue: Int, onMore: (() -> Unit)? = null, onTap: () -> Unit) {
+fun LinearLayout.habitRow(name: String, perWeek: Int, week: List<Boolean>, hue: Int, onMore: (() -> Unit)? = null, onOpen: (() -> Unit)? = null, onTap: () -> Unit) {
     val pal = Look.p(context)
     val done = week.last()
     val sub = "${week.count { it }} of $perWeek day${if (perWeek == 1) "" else "s"} this week"
@@ -490,6 +526,7 @@ fun LinearLayout.habitRow(name: String, perWeek: Int, week: List<Boolean>, hue: 
     val words = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(0, context.dp(8), 0, context.dp(8)) }
     words.label(name.replaceFirstChar { it.uppercase() }, 15.5f, face = Look.medium(context))
     words.label(sub, 13f, pal.muted)
+    if (onOpen != null) { r.contentDescription = "${name.replaceFirstChar { it.uppercase() }}, $sub. See its weeks"; r.asButton(); r.setOnClickListener { onOpen() } }
     r.addView(words, lp(0, WRAP, 1f, end = context.dp(8)))
     for (d in week) r.addView(View(context).apply {
         background = Look.rounded(if (d) hue else Look.wash(hue, pal.surface, 0.18f), context.dp(4).toFloat())

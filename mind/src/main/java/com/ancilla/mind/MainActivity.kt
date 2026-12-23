@@ -28,6 +28,7 @@ import com.ancilla.seed.input
 import com.ancilla.seed.habitRow
 import com.ancilla.seed.sheet
 import com.ancilla.seed.confirm
+import com.ancilla.seed.dayGrid
 import com.ancilla.seed.addField
 import com.ancilla.seed.label
 import com.ancilla.seed.lp
@@ -42,9 +43,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 import com.ancilla.seed.R as S
+
+private val DAY = DateTimeFormatter.ofPattern("EEEE d MMMM")
 
 /** Mind: a focus timer, how you feel, thoughts worth keeping, and the patterns between them. */
 class MainActivity : SeedActivity() {
@@ -182,6 +186,7 @@ class MainActivity : SeedActivity() {
             if (week.count { it.second != null } >= 2)
                 addView(Bars(context, hue, week.map { it.second }, week.map { it.first.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()) }) { MOODS[(it.toInt() - 1).coerceIn(0, 4)] },
                     lp(-1, dp(140), top = dp(12)))
+            btn("See the last eight weeks", Btn.QUIET) { showMoods() }
         }
     }
 
@@ -192,10 +197,37 @@ class MainActivity : SeedActivity() {
         habits.section("Habits")
         habits.card(top = 0) {
             if (list.isEmpty()) label("Something small you'd like to do more often. There are no streaks to lose.", 14.5f, Look.p(context).muted)
-            for (h in list) habitRow(h.name, h.perWeek, h.week, hue, onMore = { stopTracking(h.name) }) {
+            for (h in list) habitRow(h.name, h.perWeek, h.week, hue, onMore = { stopTracking(h.name) }, onOpen = { showHabit(h.name) }) {
                 habit { if (h.doneToday) Routines.undo(mind, h.name) else Routines.done(mind, h.name) }
             }
             if (list.size < 8) addField("A habit, like \"stretch\"") { name -> hideKeyboard(); howOften(name) }
+        }
+    }
+
+    /** Eight weeks of one habit. Tapping a day fills it in, for when you did it and forgot to say. */
+    private fun showHabit(name: String) = sheet(name.replaceFirstChar { it.uppercase() }, "Tap a day you forgot to tick, or one ticked by mistake.") {
+        val inside = box()
+        val today = LocalDate.now()
+        fun fill() {
+            val days = Routines.history(mind, name)
+            inside.removeAllViews()
+            val month = days.count { it.isAfter(today.minusDays(28)) }
+            inside.label("$month of the last 28 days", 22f, face = Look.light(this@MainActivity)).setPadding(0, dp(4), 0, 0)
+            Routines.bestDays(days)?.let { inside.label("$it.", 14.5f, Look.p(this@MainActivity).muted) }
+            inside.dayGrid(today, 8, hue, { if (it in days) 1f else null }, { it.format(DAY) + if (it in days) ", done" else ", not done" }) { day ->
+                lifecycleScope.launch { withContext(Dispatchers.IO) { Routines.mark(mind, name, day, day !in days) }; fill(); refresh() }
+            }
+        }
+        fill()
+    }
+
+    private fun showMoods() {
+        lifecycleScope.launch {
+            val today = LocalDate.now()
+            val moods = withContext(Dispatchers.IO) { (0L..55L).map { today.minusDays(it) }.mapNotNull { d -> mind.metric("mood", d)?.let { d to it.toInt().coerceIn(1, 5) } }.toMap() }
+            sheet("How you've been", "Darker is better. Pale days have nothing logged.") {
+                dayGrid(today, 8, hue, { d -> moods[d]?.let { (it - 1) / 4f } }, { d -> d.format(DAY) + ", " + (moods[d]?.let { MOODS[it - 1].lowercase() } ?: "nothing logged") })
+            }
         }
     }
 
