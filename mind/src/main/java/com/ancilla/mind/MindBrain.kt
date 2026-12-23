@@ -61,6 +61,13 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
     private val zone: ZoneId get() = ZoneId.systemDefault()
 
     companion object {
+        /** "Focus this week: 180 minutes, up from 120." */
+        fun focusWeekLine(thisWeek: Int, lastWeek: Int): String = "Focus this week: $thisWeek minutes" + when {
+            lastWeek == 0 || thisWeek == 0 -> "."
+            thisWeek >= lastWeek * 1.15 -> ", up from $lastWeek."
+            thisWeek <= lastWeek * 0.85 -> ", down from $lastWeek."
+            else -> ", about the same as last week."
+        }
         const val MIN_PAIRS = 7 // locked: never claim a pattern from less than a week of data
         val BODY_METRICS = setOf("sleep_h", "steps", "hr_avg", "rhr", "kcal", "protein_g", "exercise_min")
         private val KEY = Regex("^[a-z_]{2,30}$")
@@ -305,7 +312,9 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
             "review" -> {
                 var f = 0
                 for (i in 0..6) f += Focus.minutesOn(ctx, today.minusDays(i.toLong()))
-                out.add("Focus this week: $f minutes.")
+                var prev = 0
+                for (i in 7..13) prev += Focus.minutesOn(ctx, today.minusDays(i.toLong()))
+                out.add(focusWeekLine(f, prev))
                 recentInsights(1).firstOrNull()?.let { out.add("Pattern: ${it.second}") }
                 out.addAll(Routines.weekLines(this))
                 Breaks.weekLine(this)?.let { out.add(it) }

@@ -5,6 +5,7 @@ import android.widget.ScrollView
 import com.ancilla.seed.Look
 import com.ancilla.seed.SectionColumn
 import com.ancilla.seed.Seeds
+import com.ancilla.seed.Text
 import com.ancilla.seed.badge
 import com.ancilla.seed.box
 import com.ancilla.seed.card
@@ -55,7 +56,7 @@ class LifeTab(private val a: MainActivity) : Tab {
         )
         body.tiles(
             { area(S.drawable.i_learn, Look.part(a, Seeds.KNOWLEDGE), "Learn", when { due > 0 -> "$due card${if (due == 1) "" else "s"} ready"; k.optJSONObject("lesson") != null -> "Next: ${k.getJSONObject("lesson").optString("title")}"; cards > 0 -> "All caught up"; else -> "Lessons, cards and projects" }) { a.openPart("com.ancilla.knowledge.LearnActivity") } },
-            { area(S.drawable.i_goals, pal.primary, "Goals", if (goals.isEmpty()) "From this year down to today" else "${goals.size} open steps") { a.open(GuideActivity::class.java) } },
+            { area(S.drawable.i_goals, pal.primary, "Goals", if (goals.isEmpty()) "From this year down to today" else Goals.current(a.core)?.let { "Next: ${Text.clip(it.title, 48)}" } ?: "Ready for a first step") { a.open(GuideActivity::class.java) } },
         )
         body.card(pad = 8, top = 16) {
             navRow(S.drawable.i_skills, "Skill tree", top?.takeIf { it.second >= 11 }?.let { "${it.first.label} leads at %.0f".format(it.second) } ?: "What you practise grows here") { a.open(StatsActivity::class.java) }
