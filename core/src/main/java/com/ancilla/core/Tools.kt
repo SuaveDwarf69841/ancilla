@@ -43,6 +43,9 @@ object Tools {
         Tool("habit_done", Seeds.MIND, Level.AUTO, "name", "check in a habit they did today", "check in a habit"),
         Tool("drop_habit", Seeds.MIND, Level.AUTO, "name", "stop tracking a habit", "stop tracking a habit"),
         Tool("add_todo", Seeds.CORE, Level.AUTO, "text", "add a step for today to the goal ladder", "add a step for today to your goals"),
+        Tool("list_add", Seeds.CORE, Level.AUTO, "list (e.g. shopping, workshop), items", "add items to one of their lists", "add items to one of your lists"),
+        Tool("list_tick", Seeds.CORE, Level.AUTO, "list, item", "tick an item off one of their lists when they've got or done it", "tick an item off one of your lists"),
+        Tool("list_show", Seeds.CORE, Level.AUTO, "list", "read out what's on one of their lists", "read out one of your lists"),
         Tool("add_goal", Seeds.CORE, Level.ASK, "title, level (life|year|month|week)", "add a new goal"),
         Tool("add_card", Seeds.KNOWLEDGE, Level.AUTO, "front, back", "add a review card to the tutor", "add a card for you to learn"),
         Tool("quiz_me", Seeds.KNOWLEDGE, Level.AUTO, "topic (optional)", "ask them one of their due review cards", "quiz you on a card that's due"),
@@ -172,6 +175,9 @@ object Tools {
                 remind(ctx, mins.toLong(), a.optString("text", "Reminder"))
                 "Reminder set for $mins minutes from now."
             }
+            "list_add" -> Lists.addItems(core.store, a.optString("list"), a.optString("items"))
+            "list_tick" -> Lists.tickItem(core.store, a.optString("list"), a.optString("item"))
+            "list_show" -> Lists.show(core.store, a.optString("list"))
             "add_todo" -> {
                 core.db.addGoal(null, "day", a.optString("text"))
                 "Added to today's steps."
