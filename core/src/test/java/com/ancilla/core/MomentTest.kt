@@ -61,6 +61,21 @@ class MomentTest {
         assertNull(due("later", "", "remind me later"))
     }
 
+    @Test fun `times said in words`() {
+        val want = mapOf(
+            "wake me up at ten to six tomorrow" to "05:50", "quarter past 7" to "07:15", "a quarter to eight" to "07:45", "half past six" to "06:30", "twenty past five pm" to "17:20",
+            "alarm for 5.15am please" to "05:15", "at 6:45" to "06:45", "at 7" to "07:00", "9pm" to "21:00", "at 12am" to "00:00", "at noon" to "12:00", "tonight at 8" to "20:00",
+            "wake me at six o'clock" to "06:00", "at 17:30" to "17:30", "remind me at 5 to call the bank" to "05:00", "at 7 tomorrow" to "07:00",
+            "at 6 in the evening" to "18:00",
+        )
+        for ((said, t) in want) assertEquals(said, t, Moment.spoken(said)?.toString())
+        for (said in listOf("for 10 minutes", "in 2 hours", "at 7 days", "soon", "for 5 sets", "for 5 to 10 minutes", "about 4 stars")) assertNull(said, Moment.spoken(said))
+        assertEquals("their words win over a misread time", "05:50", Moment.check("10:00", "wake me at ten to six"))
+        assertEquals("the model may know which half of the day", "17:00", Moment.check("17:00", "call the bank at 5"))
+        assertEquals("unless they said it", "05:00", Moment.check("17:00", "at 5am"))
+        assertEquals("no time in their words: the model's reading stands", "07:00", Moment.check("07:00", "wake me early"))
+    }
+
     @Test fun `said back plainly`() {
         assertEquals("Now: Wednesday 23 December 2026, 12:40 pm.", Moment.now(now))
         assertEquals("at 5:00 pm today", Moment.at(now.withHour(17).withMinute(0), today))

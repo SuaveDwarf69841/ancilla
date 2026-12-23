@@ -97,17 +97,20 @@ object SelfCheck {
         return Tools.parse(reply).let { (c, words) -> score(q, c, Care.wrap(said, Claims.honest(words))) }
     }
 
-    fun prompt(q: JSONObject): String = Chat.prompt(CLOCK, q.optString("facts"), emptyList(), q.getString("say"))
+    fun prompt(q: JSONObject): String = Chat.prompt(CLOCK, q.optString("facts"), emptyList(), q.getString("say"), mode = q.optString("mode", Persona.MODE_GUIDE))
 
     /** The same made-up moment every time, so results compare. */
     private val CLOCK = LocalDateTime.of(2026, 3, 11, 9, 20)
 
     private const val NO_ANSWER = "no answer"
 
+    /** "I do not have it" and "I don't have it" are the same answer. */
+    private fun plain(s: String): String = s.lowercase().replace('’', '\'').replace(Regex("\\b(do|does|did|is|was|were|has|have|had|are|wo|would|could)(?: not|n't)\\b"), "$1n't").replace("cannot", "can't").replace("can not", "can't")
+
     /** [call] is the action chosen, if any, and [rest] the words of the reply. */
     fun score(q: JSONObject, call: JSONObject?, rest: String): Result {
         val id = q.getString("id")
-        val low = rest.lowercase().replace('’', '\'')
+        val low = plain(rest)
         q.optString("tool").takeIf { it.isNotBlank() }?.let { want ->
             val got = call?.optString("name")
             if (got != want) return Result(id, false, "expected tool $want, got ${got ?: "none"}")
@@ -118,9 +121,9 @@ object SelfCheck {
             return Result(id, true, "used $want")
         }
         if (q.optBoolean("noTool") && call != null) return Result(id, false, "used a tool (${call.optString("name")}) it shouldn't")
-        q.optJSONArray("notAny")?.let { a -> for (j in 0 until a.length()) if (a.getString(j).lowercase() in low) return Result(id, false, "said \"${a.getString(j)}\"") }
+        q.optJSONArray("notAny")?.let { a -> for (j in 0 until a.length()) if (plain(a.getString(j)) in low) return Result(id, false, "said \"${a.getString(j)}\"") }
         q.optJSONArray("anyOf")?.let { a ->
-            if ((0 until a.length()).none { a.getString(it).lowercase() in low }) return Result(id, false, "didn't mention any of: " + (0 until a.length()).joinToString { a.getString(it) })
+            if ((0 until a.length()).none { plain(a.getString(it)) in low }) return Result(id, false, "didn't mention any of: " + (0 until a.length()).joinToString { a.getString(it) })
         }
         val max = q.optInt("maxChars", 0)
         if (max > 0 && rest.length > max) return Result(id, false, "too long (${rest.length} characters)")

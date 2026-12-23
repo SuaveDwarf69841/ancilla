@@ -12,8 +12,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 THREADS = int(os.environ.get("THREADS", os.cpu_count() or 4))
 
 def phone_engine(path):
-    from litert_lm import CPU, Engine, SamplerConfig
-    engine = Engine(path, backend=CPU(thread_count=THREADS), max_num_tokens=4096)
+    from litert_lm import Backend, Engine, SamplerConfig
+    engine = Engine(path, backend=Backend.CPU(thread_count=THREADS), max_num_tokens=4096)
     def reply(system, prompt, t, seed):
         sampler = SamplerConfig(top_k=1, top_p=1.0, temperature=1.0, seed=0) if t == 0 else SamplerConfig(top_k=40, top_p=0.95, temperature=t, seed=seed)
         with engine.create_conversation(system_message=system, sampler_config=sampler) as chat:

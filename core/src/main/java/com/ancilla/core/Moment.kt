@@ -187,6 +187,45 @@ object Moment {
         return if (h in 0..23 && min in 0..59) LocalTime.of(h, min) else null
     }
 
+    private const val HOUR = "(\\d{1,2}|twelve|eleven|ten|nine|eight|seven|six|five|four|three|two|one)"
+    private val PAST_TO = re("\\b(half|(?:a )?quarter|twenty[- ]five|twenty|ten|five|\\d{1,2})(?: minutes?)? (past|to|before|after) $HOUR\\b(?! ?(?:min|hour|hr|sec|rep|set|day|week|km))")
+    private val DIGITAL = re("\\b(\\d{1,2})[:.](\\d{2}) ?(a\\.?m|p\\.?m)?\\b")
+    private val ON_HOUR = re("\\b(?:at|for|by|around|about) $HOUR(?: o'?clock)?(?: ?(a\\.?m|p\\.?m)\\b| in the \\w+|(?= (?:tomorrow|tonight|today|to (?!\\d)|on|this|please|and|every|sharp)|\\s*$|[,.!?]))|\\b(\\d{1,2}) ?(a\\.?m|p\\.?m)\\b")
+    private val AFTERNOON = re("\\b(afternoon|arvo|evening|tonight|night)\\b")
+
+    /** A time said in words or digits ("ten to six", "5.15am", "at 7"), or null if there isn't exactly one kind of it. With no am or pm it's a morning hour. */
+    fun spoken(said: String): LocalTime? {
+        val t = said.replace('’', '\'')
+        fun half(h: Int, m: Int, mark: String): LocalTime? = when {
+            h !in 0..23 || m !in 0..59 -> null
+            mark.startsWith("p", true) && h < 12 -> LocalTime.of(h + 12, m)
+            mark.startsWith("a", true) && h == 12 -> LocalTime.of(0, m)
+            mark.isEmpty() && h in 1..11 && AFTERNOON.containsMatchIn(t) -> LocalTime.of(h + 12, m)
+            else -> LocalTime.of(h, m)
+        }
+        PAST_TO.find(t)?.let { m ->
+            val h = value(m.groupValues[3])?.toInt()?.takeIf { it in 1..12 } ?: return null
+            val mins = when { m.groupValues[1].equals("half", true) -> 30; "quarter" in m.groupValues[1].lowercase() -> 15; else -> value(m.groupValues[1])?.toInt() ?: return null }
+            val back = m.groupValues[2].lowercase().let { it == "to" || it == "before" }
+            return half(h, 0, Regex("(?i)\\b[ap]\\.?m\\b").find(t, m.range.last)?.value ?: "")?.let { if (back) it.minusMinutes(mins.toLong()) else it.plusMinutes(mins.toLong()) }
+        }
+        DIGITAL.find(t)?.let { m -> return half(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3]) }
+        if (re("\\b(midday|noon)\\b").containsMatchIn(t)) return LocalTime.NOON
+        if (re("\\bmidnight\\b").containsMatchIn(t)) return LocalTime.MIDNIGHT
+        return ON_HOUR.find(t)?.let { m ->
+            val h = value(m.groupValues[1].ifBlank { m.groupValues[3] })?.toInt() ?: return null
+            half(h, 0, m.groupValues[2].ifBlank { m.groupValues[4] })
+        }
+    }
+
+    /** The time the model read, unless their own words plainly say another. The model may still know which half of the day is meant. */
+    fun check(at: String, said: String): String {
+        val theirs = spoken(said) ?: return at
+        val read = time(at)
+        val same = read != null && read.minute == theirs.minute && read.hour % 12 == theirs.hour % 12
+        return if (same && (read == theirs || !HAS_HALF.containsMatchIn(said))) at else String.format(Locale.ROOT, "%02d:%02d", theirs.hour, theirs.minute)
+    }
+
     /** "at 5:00 pm today", "at 9:00 am tomorrow, Thursday 24 December". */
     fun at(t: LocalDateTime, today: LocalDate): String = "at ${clock(t.toLocalTime())} " + when (ChronoUnit.DAYS.between(today, t.toLocalDate())) {
         0L -> "today"

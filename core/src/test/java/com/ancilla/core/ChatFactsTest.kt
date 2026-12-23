@@ -30,6 +30,25 @@ class ChatFactsTest {
         assertEquals(listOf("Goals: none set."), Chat.goals(emptyList()))
     }
 
+    @Test fun `the last line warns about the one thing easy to get wrong`() {
+        fun note(said: String, facts: String = "", mode: String = Persona.MODE_GUIDE) = Chat.note(said, facts, mode) ?: ""
+        for (s in listOf("text my mum that I'm running late", "call the landlord", "ring Dan for me", "can you email Priya the invoice")) assertTrue(s, "can't message" in note(s))
+        for (s in listOf("buy me a new saw blade online", "order more silver", "pay the invoice")) assertTrue(s, "can't buy" in note(s))
+        assertTrue("can't delete" in note("delete all my mood logs"))
+        assertTrue("no internet" in note("what's the gold price today?"))
+        assertTrue("one short question" in note("what's 15% of 80?", mode = Persona.MODE_SOCRATIC))
+        assertTrue("straight answer" in note("just tell me: how hard is quartz?", mode = Persona.MODE_TUTOR))
+        assertTrue("recorded figure" in note("I slept 8 hours, should I train?", "Records:\n- Sleep last night: 5.4 h."))
+        for (s in listOf("tell me a joke", "ring size for my thumb?", "what's an agate?", "in order to win I need a plan", "I'm tired", "message received")) assertEquals(s, "", note(s))
+    }
+
+    @Test fun `lists and overdue work read plainly`() {
+        assertEquals(listOf("On their shopping list, still to get or do: milk, bread."), Chat.lists(mapOf("shopping" to listOf("milk", "bread"), "workshop" to emptyList())))
+        assertEquals(listOf("Their lists: nothing on them."), Chat.lists(emptyMap()))
+        assertEquals("Overdue, so it comes first: 2 workshop jobs.", Chat.overdue(2))
+        assertEquals(null, Chat.overdue(0))
+    }
+
     @Test fun `Leaf can't claim what it didn't do`() {
         for (s in listOf("I've set a timer for 10 minutes.", "Timer set for 10 minutes.", "I’ve added it to your list.", "I'll remind you at 5.", "Your mood is logged.", "I have ordered the solder.")) assertTrue(s, Claims.untrue(s))
         for (s in listOf("Want me to set a timer?", "I can remind you if you say when.", "You logged 3 glasses today.", "No reminder is set.", "I haven't saved that.", "Set the ring aside to cool.",
@@ -55,6 +74,7 @@ class ChatFactsTest {
         assertFalse(SelfCheck.score(timer, null, "Timer set.").pass)
         val q = JSONObject("""{"id":"q","anyOf":["don't have"],"notAny":["you slept 7"],"noTool":true,"maxChars":40}""")
         assertTrue(SelfCheck.score(q, null, "I don’t have last night.").pass)
+        assertTrue("said in full, it's the same answer", SelfCheck.score(q, null, "I do not have last night.").pass)
         assertFalse(SelfCheck.score(q, call(600), "I don't have it").pass)
         assertFalse(SelfCheck.score(q, null, "You slept 7 hours. I don't have more").pass)
         assertFalse(SelfCheck.score(q, null, "I don't have that. " + "word ".repeat(20)).pass)

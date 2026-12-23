@@ -66,7 +66,9 @@ object Chat {
             Triple(m.await(), n.await(), r.awaitAll().flatten())
         }
         val now = LocalDateTime.now()
-        val own = Moment.mentioned(question, now.toLocalDate()) + records + coreLines(ctx, core, question, about, now)
+        // What's overdue goes first: a small model leans on what it reads first, and so should the day.
+        val late = if (About.DAY in about || About.PROJECTS in about) Connect.data(ctx, Mascot.WORKSHOP).optInt("jobs_overdue", 0) else 0
+        val own = Moment.mentioned(question, now.toLocalDate()) + listOfNotNull(overdue(late)) + records + coreLines(ctx, core, question, about, now)
         val library = kn?.optJSONArray("results")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { it.optString("title") to it.optString("text") } } ?: emptyList()
         return facts(own, People.mentioned(ctx, question), memories(mem, question, now), library)
     }
@@ -86,10 +88,9 @@ object Chat {
             }) + ".")
             if (About.REMINDERS in about) out.add("Timers and alarms live in the Clock app. Leaf can start them but can't see which are set.")
         }
-        if (About.LISTS in about) out.addAll(Lists.facts(core.store).lines().filter { it.isNotBlank() }.map { it.removePrefix("- ") }.ifEmpty { listOf("Their lists: all empty.") })
+        if (About.LISTS in about) out.addAll(lists(Lists.names(core.store).associateWith { n -> Lists.entries(core.store, n).filter { !it.ticked }.map { it.item } }))
         val shop = Connect.data(ctx, Mascot.WORKSHOP)
         if (About.BUSINESS in about) out.addAll(Business.asked(shop))
-        else if (day || About.PROJECTS in about) shop.optInt("jobs_overdue", 0).takeIf { it > 0 }?.let { out.add("Workshop jobs overdue: $it.") }
         if (about.any { it in setOf(About.FOOD, About.WATER, About.BODY) }) Connect.data(ctx, Mascot.DAILY_LOG).optString("today").takeIf { it.isNotBlank() }?.let { out.add("Daily Log today: $it.") }
         if (About.SLEEP in about) Connect.data(ctx, Mascot.NIGHTWISE).optString("sleep_debt").takeIf { it.isNotBlank() }?.let { out.add("Sleep debt, from Nightwise: $it.") }
         if (About.TRIPS in about) {
@@ -104,6 +105,11 @@ object Chat {
     }
 
     private fun at(ts: Long): LocalDateTime = Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()).toLocalDateTime()
+
+    fun overdue(jobs: Int): String? = if (jobs > 0) "Overdue, so it comes first: $jobs workshop job${if (jobs == 1) "" else "s"}." else null
+
+    fun lists(open: Map<String, List<String>>): List<String> =
+        open.filterValues { it.isNotEmpty() }.map { (n, items) -> "On their $n list, still to get or do: ${items.takeLast(15).joinToString(", ")}." }.ifEmpty { listOf("Their lists: nothing on them.") }
 
     fun goals(open: List<CoreDb.Goal>): List<String> {
         fun some(name: String, level: String) = open.filter { it.level == level }.takeIf { it.isNotEmpty() }?.let { g -> "$name: ${g.takeLast(5).joinToString("; ") { it.title.trimEnd('.') }}." }
@@ -153,7 +159,7 @@ object Chat {
     // ------------------------------------------------------------------ answering
 
     /** The message as the model sees it. [done] is what a tool just did, already told to them. */
-    fun prompt(now: LocalDateTime, facts: String, history: List<Pair<String, String>>, said: String, done: String? = null): String = buildString {
+    fun prompt(now: LocalDateTime, facts: String, history: List<Pair<String, String>>, said: String, done: String? = null, mode: String = Persona.MODE_GUIDE): String = buildString {
         append(Moment.now(now)).append("\n\n")
         if (facts.isNotBlank()) append("Facts for this message:\n").append(facts).append("\n\n")
         else if (About.them(said)) append("Facts for this message: nothing recorded matches it.\n\n")
@@ -162,7 +168,30 @@ object Chat {
         }).append("\n\n")
         append("They say: ").append(said)
         if (done != null) append("\n\nDone just now, and already told to them: ").append(done).append("\nReply to the rest of what they said in one or two sentences, without repeating that.")
+        else note(said, facts, mode)?.let { append("\n\n(").append(it).append(")") }
     }
+
+    private const val ASKED = "(?i:^\\s*(?:hey |please |leaf,? |can you |could you |would you |will you )*)"
+    private val CONTACT = Regex("$ASKED(?i:text|message|sms|e-?mail|whatsapp|call|ring|phone|tell)\\s+(?:(?i:my|the|our|him|her|them|mum|dad)\\b|[A-Z][a-z]+)")
+    private val SPEND = Regex("$ASKED(?i:buy|purchase|pay|transfer|order (?:me|some|a|an|the|my|more)|book (?:me|a|an)|sell my)\\b")
+    private val ERASE = Regex("$ASKED(?i:delete|erase|wipe|forget (?:about|that|what|my|everything))\\b")
+    private val ONLINE = Regex("(?i)\\b(google|look (?:it |this |that )?up|search (?:for|online|the (?:web|internet))|online|the weather|the news|gold price|share price)\\b")
+    private val STRAIGHT = Regex("(?i)\\b(just tell me|straight answer|give me the answer|tell me the answer|i give up)\\b")
+
+    /** The one thing that's easy to get wrong about this message, said last because a small model follows its last instruction best. */
+    fun note(said: String, facts: String, mode: String): String? = when {
+        CONTACT.containsMatchIn(said) -> "You can't message or call anyone. Tell them so, and offer a reminder or help with the wording."
+        SPEND.containsMatchIn(said) -> "You can't buy, book or pay for anything. Tell them so, and offer to put it on a list or remind them."
+        ERASE.containsMatchIn(said) -> "You can't delete anything. Tell them so; they can delete things themselves on each part's screen."
+        ONLINE.containsMatchIn(said) -> "You have no internet, so you can't look anything up or know today's news, prices or weather. Say so if that's what they need."
+        mode != Persona.MODE_GUIDE && STRAIGHT.containsMatchIn(said) -> "They want the straight answer. Give it plainly."
+        mode == Persona.MODE_SOCRATIC -> "Socratic: reply with one short question that leads them to it. Don't say the answer."
+        mode == Persona.MODE_TUTOR && '?' in said -> "Tutor: give one hint, not the answer."
+        facts.isNotBlank() && FIGURE.containsMatchIn(said) && About.them(said) -> "They mention a figure. If the facts have a different one, say the recorded figure first."
+        else -> null
+    }
+
+    private val FIGURE = Regex("\\d|\\b(two|three|four|five|six|seven|eight|nine|ten) (hours|glasses|days|sessions|steps)\\b", RegexOption.IGNORE_CASE)
 
     /** Facts rarely need invention: a low setting keeps a small model to what it was given. */
     const val TEMPERATURE = 0.4
@@ -198,7 +227,7 @@ object Chat {
             val done = toolResult
             val show = onText?.let { f -> { s: String -> Tools.visible(s).let { if (it.isNotEmpty()) f(if (done == null) it else "$done\n\n$it") } } }
             val known = gather(ctx, core, said, about, before)
-            val first = Ai.generate(ctx, Persona.system(ctx, core, mode, about), prompt(LocalDateTime.now(), known, history, said, done), imagePath, TEMPERATURE, onText = show)
+            val first = Ai.generate(ctx, Persona.system(ctx, core, mode, about), prompt(LocalDateTime.now(), known, history, said, done, mode), imagePath, TEMPERATURE, onText = show)
                 ?: return@withContext done ?: "The model couldn't answer (${Ai.lastError ?: "unknown error"}). Here is what the parts found:\n\n${found(known)}"
             var (written, words) = Tools.parse(first)
             if (done == null && written != null) {

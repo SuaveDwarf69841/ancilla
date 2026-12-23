@@ -72,6 +72,7 @@ Examples:
     private val WONDERING = re("\\b(thinking (about|of)|might|maybe|wondering|not sure|considering|should i|would it|wish i|used to|going to try)\\b")
     private val NOT_DONE = re("\\b(skipped|skip|missed|didn'?t|did not|haven'?t|have not|couldn'?t|can'?t|won'?t|forgot|no time|never|not today|don'?t feel)\\b")
     private val REMEMBER = re("\\b(remember|don'?t forget|do not forget|note( that| down|:)?|write (this|that|it)? ?down|jot|keep in mind|for the record|save (this|that|to memory)|make a note|memori[sz]e)\\b")
+    private val BENCH = re("\\b(bench|workshop|log|project|worked on|next (is|step|up|i))\\b")
     private val MOOD = re("\\b(moods?|out of (5|five)|/ ?5)\\b")
     /** Tools that record something they say happened. */
     private val RECORDS = setOf("log_water", "log_workout", "log_sets", "log_mood", "log_bench", "log_find", "habit_done", "list_tick", "remember")
@@ -91,6 +92,8 @@ Examples:
             name in RECORDS && asks -> return null
             name in DID && NOT_DONE.containsMatchIn(t) -> return null
             name in STARTS && (WONDERING.containsMatchIn(t) || (asks && t.endsWith("?"))) -> return null
+            // "I sold my first ring!" is news worth an answer, not an hour at the bench.
+            name == "log_bench" && Moment.seconds(t) == null && !BENCH.containsMatchIn(t) && around.projects.none { it.lowercase() in t.lowercase() } -> return null
             name == "remember" && !REMEMBER.containsMatchIn(t) -> return null
             name == "log_mood" && !MOOD.containsMatchIn(t) && Moment.numbers(t).none { it in 1.0..5.0 } -> return null
         }
@@ -103,8 +106,8 @@ Examples:
             "log_water" -> { a.remove("glasses"); (Moment.glasses(t) ?: Moment.numbers(t).singleOrNull())?.let { a.put("glasses", it) } }
             "log_mood" -> { val n = Moment.numbers(t).filter { it in 1.0..5.0 }; if (n.size == 1) a.put("score", n[0].toInt()) }
             "log_sets" -> { val n = Moment.numbers(t); if (Regex("\\d+").findAll(a.optString("reps")).any { it.value.toDouble() !in n }) a.remove("reps") }
-            "set_reminder" -> { a.put("said", t); if (seconds != null && re("\\bin\\b|\\bfrom now\\b").containsMatchIn(t)) { a.put("minutes", maxOf(1, (seconds + 59) / 60)); a.remove("at") } else a.remove("minutes") }
-            "set_alarm" -> a.put("said", t)
+            "set_reminder" -> { a.put("said", t); if (seconds != null && re("\\bin\\b|\\bfrom now\\b").containsMatchIn(t)) { a.put("minutes", maxOf(1, (seconds + 59) / 60)); a.remove("at") } else { a.remove("minutes"); a.put("at", Moment.check(a.optString("at"), t)) } }
+            "set_alarm" -> { a.put("said", t); a.put("at", Moment.check(a.optString("at"), t)) }
             // "Got the job!" is news, not shopping: only something that's on a list can be ticked off it.
             "list_tick" -> if (!re("\\b(lists?|tick)\\b").containsMatchIn(t) || around.lists.isNotEmpty()) {
                 val on = around.lists.entries.firstOrNull { (_, items) -> Lists.tick(items.map { Lists.Entry(it, false) }, a.optString("item")).second != null } ?: return null

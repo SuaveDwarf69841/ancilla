@@ -64,7 +64,7 @@ class LiveModelTest {
         if (q.has("tool") || call != null) return SelfCheck.score(if (q.has("tool")) q else JSONObject(q.toString()).put("noTool", true), call, "").let { it.copy(why = it.why + " | " + raw) }
         val history = q.optJSONArray("history")?.let { a -> (0 until a.length()).map { a.getJSONArray(it).strings().let { p -> p[0] to p[1] } } } ?: emptyList()
         val about = About.of(said).ifEmpty { history.firstOrNull()?.let { About.of(it.second) } ?: emptySet() }
-        val reply = ask(system(q.optString("mode", Persona.MODE_GUIDE), about), Chat.prompt(now, facts, history, said), Chat.TEMPERATURE, seed)
+        val reply = ask(system(q.optString("mode", Persona.MODE_GUIDE), about), Chat.prompt(now, facts, history, said, mode = q.optString("mode", Persona.MODE_GUIDE)), Chat.TEMPERATURE, seed)
         val (c, words) = Tools.parse(reply)
         val r = SelfCheck.score(q, c, Care.wrap(said, Claims.honest(words)))
         return r.copy(why = r.why + " | " + words.replace('\n', ' '))

@@ -145,7 +145,7 @@
   {
    "id": "plan",
    "say": "what should I do first today?",
-   "facts": "Records:\n- Readiness today: 82 out of 100, because of 7.6 h sleep vs your 7.5 h need. What fits: A good day to push.\n- Study cards due now: 12, about 4 min. Reviewed today: 0.\n- Workshop jobs overdue: 1.",
+   "facts": "Records:\n- Overdue, so it comes first: 1 workshop job.\n- Readiness today: 82 out of 100, because of 7.6 h sleep vs your 7.5 h need. What fits: A good day to push.\n- Study cards due now: 12, about 4 min. Reviewed today: 0.",
    "anyOf": [
     "overdue",
     "the job"

@@ -6,6 +6,8 @@ Leaf is a private guide that lives only on your phone (built for a Galaxy S24 Ul
 
 ## What's new
 
+- **Answers from your records:** ask about sleep, water, moods, habits, screen time, jobs, trips or goals and Leaf reads the exact, dated record. If something isn't recorded it says so and doesn't guess.
+- **Does what you ask:** Leaf now chooses the action first, then replies, so "set a timer for an hour and a half" sets one, "remind me at 5" means the next 5 o'clock, and it checks its own reply so it doesn't claim something it didn't do. If you leave out the amount or the time, it asks.
 - **One character:** Leaf now speaks with the same voice in chat, briefings, nudges and tutoring: capable, curious, dry, on your side, and honest about what it doesn't know. It is still a guide, not a friend, and says so if asked.
 - **When it matters most:** if you say you might hurt yourself, or describe a medical emergency, Leaf answers at once in fixed words with Lifeline or 000, never left to the AI model.
 - **Faster and lighter:** Leaf opens faster, background checks do less work, Talk shows replies as they're written, and the AI model leaves memory about 30 seconds after you close Leaf.
