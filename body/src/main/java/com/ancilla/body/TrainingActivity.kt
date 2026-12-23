@@ -1,6 +1,7 @@
 package com.ancilla.body
 
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -17,6 +18,7 @@ import com.ancilla.seed.btn
 import com.ancilla.seed.btnRow
 import com.ancilla.seed.card
 import com.ancilla.seed.dp
+import com.ancilla.seed.feel
 import com.ancilla.seed.iconButton
 import com.ancilla.seed.label
 import com.ancilla.seed.lp
@@ -109,12 +111,55 @@ class TrainingActivity : ComponentActivity() {
                 }, lp(-1, -2, top = dp(10)))
             }
             fill()
+            rest()
             btn("Add another set", Btn.QUIET) { if (sets.size < 8) { sets.add(sets.lastOrNull() ?: item.lo); fill() } }
             btn("Save", Btn.PRIMARY) {
                 val reps = sets.filter { it > 0 }
                 if (reps.isNotEmpty()) { say(Program.log(body, item.move, reps)); d.dismiss(); refresh() }
             }
         }
+    }
+
+    /** A rest between sets: pick a length, and it counts down in the sheet and taps you when it's over. */
+    private fun LinearLayout.rest() {
+        val spot = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        addView(spot, lp(-1, -2, top = dp(14)))
+        fun choose() {
+            spot.removeAllViews(); spot.keepScreenOn = false
+            spot.btnRow(Triple("Rest 1 min", Btn.TONAL) { spot.count(60, ::choose) }, Triple("Rest 2 min", Btn.TONAL) { spot.count(120, ::choose) })
+        }
+        choose()
+    }
+
+    private fun LinearLayout.count(seconds: Int, onEnd: () -> Unit) {
+        val pal = Look.p(context)
+        removeAllViews(); keepScreenOn = true
+        val until = SystemClock.elapsedRealtime() + seconds * 1000L
+        val clock = TextView(context).apply { textSize = 24f; typeface = Look.light(context); setTextColor(pal.ink); fontFeatureSettings = "tnum" }
+        val track = Track(context, hue, 1f)
+        addView(LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(clock, lp(0, -2, 1f))
+            btn("Skip", Btn.QUIET, wide = false) { onEnd() }
+        }, lp(-1, -2))
+        addView(track, lp(-1, dp(18)))
+        // Counting is tied to this clock being on screen, so skipping or closing the sheet ends it.
+        clock.post(object : Runnable {
+            override fun run() {
+                if (!clock.isAttachedToWindow) return
+                val left = until - SystemClock.elapsedRealtime()
+                if (left > 0) {
+                    val s = ((left + 999) / 1000).toInt()
+                    clock.text = "%d:%02d".format(s / 60, s % 60); track.value = left / (seconds * 1000f)
+                    clock.postDelayed(this, (left - 1) % 1000 + 1)
+                } else {
+                    clock.text = "Next set"; track.value = 0f
+                    for (i in 0L..2L) clock.postDelayed({ clock.feel(done = true) }, i * 250)
+                    clock.announceForAccessibility("Rest over. Next set.")
+                    clock.postDelayed({ if (clock.isAttachedToWindow) onEnd() }, 8000)
+                }
+            }
+        })
     }
 
     private fun pickLevel(move: String) {
