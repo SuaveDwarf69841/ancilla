@@ -2,6 +2,7 @@ package com.ancilla.core
 
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
@@ -11,31 +12,41 @@ import com.ancilla.seed.Msg
 import com.ancilla.seed.Nudge
 import com.ancilla.seed.Policy
 import com.ancilla.seed.SecureDb
+import com.ancilla.seed.SeedRuntime
 import com.ancilla.seed.Seeds
 import com.ancilla.seed.Seen
+import com.ancilla.seed.Text
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import net.zetetic.database.sqlcipher.SQLiteDatabase
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.MessageDigest
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.temporal.ChronoUnit
 
 /**
  * Your four apps, connected through the Seedling contract. Each app has a small "reader door"
  * (a content provider) that only Leaf can open, and a contract that lists what it shares.
  *
- * Every ~30 minutes Leaf checks each app's installed version. After an update it compares the
- * new contract with the old one:
+ * Every ~30 minutes Leaf reads each connected app's contract and compares it with the one you approved:
  *  - new data of a kind a part already uses: mapped in automatically, noted in the journal
- *  - new kinds of data or new actions: wait for your tap
+ *  - new kinds of data or new actions: wait for your tap, while what you approved keeps working
  *  - data removed or renamed: what relied on it pauses (not deleted) and comes back if it returns
- *  - a major version change: the whole connection is re-checked before use
+ *  - a major version change, or an app signed with a different key: everything stops until you say yes
  *
- * Leaf only READS from apps that can go online; it never writes your other data into them.
- * Writing (for example logging a set in Daily Log) is always "ask first".
+ * Leaf only talks to the real app: the door has to belong to that app's own package, signed with the key
+ * it had when you connected it. Leaf only READS from your apps; it never writes your other data into them.
+ * Writing (for example logging a set in Daily Log) is always "ask first", and that can't be changed.
+ * The rules themselves are in [Links].
  */
 object Connect {
     data class App(val id: String, val pkg: String, val label: String, val part: String, val offline: Boolean)
 
     val APPS = listOf(
-        App(Mascot.NIGHTWISE, "com.nightwise.app", "Nightwise", Seeds.BODY, offline = true),
+        App(Mascot.NIGHTWISE, "com.nightwise.app", "Nightwise", Seeds.BODY, offline = false),
         App(Mascot.DAILY_LOG, "app.dailylog.tracker", "Daily Log", Seeds.BODY, offline = false),
         App(Mascot.ROCK_GEM, "au.rockgem.guide", "Rock & Gem Guide", Seeds.KNOWLEDGE, offline = false),
         App(Mascot.WORKSHOP, "au.workshop.app", "Workshop", Seeds.CORE, offline = false),
@@ -45,130 +56,251 @@ object Connect {
     private val KNOWN_KINDS = setOf("sleep", "energy", "bedtime", "food", "water", "workout", "weight", "habit", "verse",
         "stat", "mineral", "find", "trip", "permit", "job", "stock", "sale", "money", "calendar", "design", "note")
 
+    /** The most Leaf takes from an app in one go (the link kit's own limit), so a faulty app can't fill its store. */
+    private const val MOST = 200_000
+    private const val EVERY = 25 * 60_000L
+
+    private val lock = Mutex()
+
     private fun uri(app: App, path: String) = Uri.parse("content://${app.pkg}.seedling/$path")
 
     fun installed(ctx: Context, app: App): Long? = try {
-        val info = ctx.packageManager.getPackageInfo(app.pkg, 0)
-        info.longVersionCode
+        ctx.packageManager.getPackageInfo(app.pkg, 0).longVersionCode
     } catch (e: PackageManager.NameNotFoundException) { null }
 
-    private fun core(ctx: Context) = com.ancilla.seed.SeedRuntime.brain(ctx, Seeds.CORE) as CoreBrain
+    private fun core(ctx: Context) = SeedRuntime.brain(ctx, Seeds.CORE) as CoreBrain
+
+    // ------------------------------------------------------------------ the door
+
+    /** Who would answer. Any app can claim an address, so Leaf checks it's the right one before every use. */
+    fun door(ctx: Context, app: App): Links.Door {
+        val here = installed(ctx, app) != null
+        val answers = ctx.packageManager.resolveContentProvider("${app.pkg}.seedling", 0)?.packageName
+        return when {
+            answers != null && answers != app.pkg -> Links.Door.STRANGER
+            !here -> Links.Door.NOT_INSTALLED
+            answers == null -> Links.Door.NO_DOOR
+            ctx.checkSelfPermission("${app.pkg}.permission.SEEDLING") != PackageManager.PERMISSION_GRANTED -> Links.Door.LOCKED
+            else -> Links.Door.OPEN
+        }
+    }
+
+    /** SHA-256 of the certificate the app is signed with now. */
+    private fun key(ctx: Context, app: App): String? = try {
+        ctx.packageManager.getPackageInfo(app.pkg, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo?.apkContentsSigners
+            ?.map { s -> MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) } }
+            ?.minOrNull()
+    } catch (e: Exception) { null }
+
+    /** True when the app is still signed with the key it had when you connected it (or a proper successor of it). */
+    private fun sameKey(ctx: Context, app: App, known: String): Boolean = try {
+        ctx.packageManager.hasSigningCertificate(app.pkg, known.chunked(2).map { it.toInt(16).toByte() }.toByteArray(), PackageManager.CERT_INPUT_SHA256)
+    } catch (e: Exception) { false }
+
+    /** Connected, not stopped, and the real app is behind the door. Checked before every read and every write. */
+    private fun usable(ctx: Context, core: CoreBrain, app: App): Boolean = contract(core, app) != null &&
+        core.store.get("hold:${app.id}") == null && door(ctx, app) == Links.Door.OPEN &&
+        core.store.get("key:${app.id}").let { it == null || sameKey(ctx, app, it) }
 
     private fun readJson(ctx: Context, app: App, path: String): JSONObject? = try {
         ctx.contentResolver.query(uri(app, path), null, null, null, null)?.use { c ->
-            if (c.moveToFirst()) JSONObject(c.getString(c.getColumnIndexOrThrow("json"))) else null
+            if (c.moveToFirst()) c.getString(c.getColumnIndexOrThrow("json"))?.takeIf { it.length <= MOST }?.let { JSONObject(it) } else null
         }
     } catch (e: Exception) { null }
 
-    // ------------------------------------------------------------------ checking
+    // ------------------------------------------------------------------ contracts
 
-    fun status(ctx: Context): List<String> = APPS.map { app ->
-        val v = installed(ctx, app)
-        val c = core(ctx).store.get("contract:${app.id}")?.let { JSONObject(it) }
-        when {
-            v == null -> "○ ${app.label}: not installed"
-            c == null -> "◐ ${app.label}: installed, no Seedling contract yet (needs the update that adds it)"
-            else -> "● ${app.label}: contract v${c.optString("version")}, ${c.optJSONArray("offers")?.length() ?: 0} kinds of data" +
-                (if (!Policy.allowed(ctx, app.part, Policy.YOUR_APPS)) " — reading switched off" else "") +
-                pausedText(ctx, app)
+    private fun JSONArray?.objects(): List<JSONObject> = (0 until (this?.length() ?: 0)).mapNotNull { this!!.optJSONObject(it) }
+
+    private fun parse(o: JSONObject) = Links.Contract(
+        o.optString("version"),
+        o.optJSONArray("offers").objects().map { Links.Offer(it.optString("key"), it.optString("kind"), Text.clip(it.optString("what").ifBlank { it.optString("key") }, 90)) },
+        o.optJSONArray("actions").objects().map { Links.Act(it.optString("name"), Text.clip(it.optString("what"), 90)) },
+    )
+
+    private fun read(s: String?): JSONObject? = s?.let { try { JSONObject(it) } catch (e: Exception) { null } }
+    private fun contract(core: CoreBrain, app: App): Links.Contract? = read(core.store.get("contract:${app.id}"))?.let(::parse)
+
+    /** Look at every app: is it there, has its link changed, and is there news? [now] doesn't wait for the half hour. */
+    suspend fun check(ctx: Context, core: CoreBrain, now: Boolean = false) = lock.withLock {
+        if (Policy.paused(ctx)) return@withLock
+        for (app in APPS) try { check(ctx, core, app, now) } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            core.journal("Couldn't check ${app.label}: ${e.message}")
         }
     }
 
-    private fun pausedText(ctx: Context, app: App): String {
-        val p = core(ctx).store.get("paused:${app.id}") ?: return ""
-        return if (p.isBlank()) "" else " — paused: $p"
+    private fun check(ctx: Context, core: CoreBrain, app: App, now: Boolean) {
+        val st = core.store
+        if (st.get("off:${app.id}") != null || door(ctx, app) != Links.Door.OPEN) return
+        val key = key(ctx, app) ?: return
+        val old = contract(core, app)
+        val known = st.get("key:${app.id}")
+        if (old != null && known == null) st.put("key:${app.id}", key) // connected before Leaf kept track of keys
+        val newKey = old != null && known != null && !sameKey(ctx, app, known)
+        if (newKey) st.put("hold:${app.id}", "1")
+
+        val fresh = readJson(ctx, app, "contract")
+        if (fresh != null) adapt(ctx, core, app, old, fresh, key, newKey)
+        if (!usable(ctx, core, app) || !Policy.allowed(ctx, app.part, Policy.YOUR_APPS)) return
+        pull(ctx, core, app, now)
+        if (Mascot.enabled(ctx, app.id)) deliverNotices(ctx, app)
     }
 
-    suspend fun check(ctx: Context, core: CoreBrain) {
-        for (app in APPS) {
-            val version = installed(ctx, app) ?: continue
-            val known = core.store.getLong("appVersion:${app.id}", -1)
-            if (known != version || core.store.get("contract:${app.id}") == null) {
-                val fresh = readJson(ctx, app, "contract")
-                if (fresh != null) adapt(ctx, core, app, fresh)
-                core.store.putNum("appVersion:${app.id}", version)
+    /** Compare the app's contract with the one you approved, and adapt. */
+    private fun adapt(ctx: Context, core: CoreBrain, app: App, old: Links.Contract?, fresh: JSONObject, key: String, newKey: Boolean) {
+        val st = core.store
+        val next = parse(fresh)
+        val c = Links.change(old, next, KNOWN_KINDS, newKey)
+        val waiting = read(st.get("contractApproval:${app.id}"))
+        when (c.step) {
+            Links.Step.SAME, Links.Step.JOIN -> {
+                // The key and the version are the ones you know, so nothing is left to ask.
+                for (k in listOf("hold", "contractApproval")) st.delete("$k:${app.id}")
+                if (c.step == Links.Step.SAME) return
+                if (c.added.isNotEmpty()) core.journal("${app.label} update: mapped in ${c.added.joinToString()} automatically.")
+                if (c.gone.isNotEmpty()) core.journal("${app.label} update: ${c.gone.joinToString()} disappeared, so anything using it is paused until it returns.")
+                st.put("contract:${app.id}", fresh.toString())
             }
-            if (core.store.get("contract:${app.id}") == null) continue
-            if (!Policy.allowed(ctx, app.part, Policy.YOUR_APPS)) continue
-            if (core.store.get("contractApproval:${app.id}") != null) continue // waiting for your tap
-            pull(ctx, core, app)
-            if (Mascot.enabled(ctx, app.id)) deliverNotices(ctx, app)
-        }
-    }
-
-    /** Compare a new contract with the one Leaf knows, and adapt. */
-    private fun adapt(ctx: Context, core: CoreBrain, app: App, fresh: JSONObject) {
-        val old = core.store.get("contract:${app.id}")?.let { JSONObject(it) }
-        val oldMajor = old?.optString("version")?.substringBefore('.') ?: ""
-        val newMajor = fresh.optString("version").substringBefore('.')
-        val oldKeys = offers(old).associateBy { it.optString("key") }
-        val newKeys = offers(fresh).associateBy { it.optString("key") }
-        val added = newKeys.keys - oldKeys.keys
-        val removed = oldKeys.keys - newKeys.keys
-        val newKinds = added.filter { newKeys[it]?.optString("kind") !in KNOWN_KINDS }
-        val oldActions = (old?.optJSONArray("actions") ?: JSONArray()).let { a -> (0 until a.length()).map { a.optJSONObject(it).optString("name") } }.toSet()
-        val newActions = (fresh.optJSONArray("actions") ?: JSONArray()).let { a -> (0 until a.length()).map { a.optJSONObject(it).optString("name") } }.toSet() - oldActions
-
-        if (old == null || (oldMajor.isNotBlank() && oldMajor != newMajor) || newKinds.isNotEmpty() || newActions.isNotEmpty()) {
-            val why = when {
-                old == null -> "first connection"
-                oldMajor != newMajor -> "major version change ${old.optString("version")} → ${fresh.optString("version")}"
-                else -> "new kinds of data (${newKinds.joinToString()}) or actions (${newActions.joinToString()})"
+            Links.Step.ASK, Links.Step.HOLD -> {
+                if (c.step == Links.Step.HOLD && old != null) st.put("hold:${app.id}", "1")
+                val print = "${next.print}|$key"
+                if (st.get("declined:${app.id}") == print) return // you already said no to exactly this
+                if (waiting?.optString("print") == print && waiting.optJSONObject("contract") != null) return
+                st.put("contractApproval:${app.id}", JSONObject().put("contract", fresh).put("why", c.why).put("print", print).put("key", key).toString())
+                core.journal("${app.label} is waiting for your yes or no. ${c.why}")
+                Nudge.post(ctx, Seeds.CORE, if (old == null) "${app.label} can connect to Leaf now. Tap to see what it would share." else "${app.label}: ${c.why}",
+                    kind = "approval", extras = Intent(ctx, SettingsActivity::class.java).putExtra(SettingsActivity.SECTION, "apps"))
             }
-            core.store.put("contractApproval:${app.id}", JSONObject().put("contract", fresh).put("why", why).toString())
-            core.journal("${app.label} needs your tap: $why.")
-            Nudge.post(ctx, Seeds.CORE, "${app.label} changed ($why). Open Leaf → Settings → Your apps to approve.", kind = "approval")
-            return
         }
-        if (added.isNotEmpty()) core.journal("${app.label} update: mapped in ${added.joinToString()} automatically.")
-        val paused = removed.joinToString()
-        core.store.put("paused:${app.id}", paused)
-        if (removed.isNotEmpty()) core.journal("${app.label} update: ${removed.joinToString()} disappeared, so anything using it is paused until it returns.")
-        core.store.put("contract:${app.id}", fresh.toString())
     }
 
-    fun pendingApprovals(ctx: Context): List<Pair<App, String>> = APPS.mapNotNull { app ->
-        core(ctx).store.get("contractApproval:${app.id}")?.let { app to JSONObject(it).optString("why") }
-    }
+    data class Ask(val app: App, val title: String, val why: String)
 
-    fun approve(ctx: Context, app: App, yes: Boolean) {
+    fun pendingApprovals(ctx: Context): List<Ask> = APPS.mapNotNull { app -> pending(ctx, app) }
+
+    fun pending(ctx: Context, app: App): Ask? {
         val core = core(ctx)
-        val pending = core.store.get("contractApproval:${app.id}")?.let { JSONObject(it) } ?: return
-        core.store.delete("contractApproval:${app.id}")
-        if (yes) {
-            core.store.put("contract:${app.id}", pending.getJSONObject("contract").toString())
-            core.journal("You approved ${app.label}'s contract (${pending.optString("why")}).")
-        } else {
-            core.journal("You declined ${app.label}'s contract change; Leaf keeps using the previous one.")
-        }
+        val p = read(core.store.get("contractApproval:${app.id}")) ?: return null
+        if (door(ctx, app) != Links.Door.OPEN) return null
+        val c = p.optJSONObject("contract")?.let(::parse) ?: return null
+        if (contract(core, app) != null) return Ask(app, "${app.label} has changed. Keep it connected?", p.optString("why"))
+        return Ask(app, "Connect ${app.label} to Leaf?", "Leaf would read ${list(Links.brief(c.offers))}." +
+            (if (c.actions.isEmpty()) "" else " When you ask, it could also ${list(c.actions.map { it.what })}, and it checks with you every time."))
     }
 
-    private fun offers(c: JSONObject?): List<JSONObject> {
-        val a = c?.optJSONArray("offers") ?: return emptyList()
-        return (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+    private fun list(l: List<String>) = if (l.size < 2) l.joinToString() else l.dropLast(1).joinToString(", ") + " and " + l.last()
+
+    /** Your yes or no. A yes reads the app straight away. */
+    suspend fun approve(ctx: Context, app: App, yes: Boolean) {
+        val core = core(ctx)
+        val st = core.store
+        lock.withLock {
+            val p = read(st.get("contractApproval:${app.id}")) ?: return
+            st.delete("contractApproval:${app.id}")
+            if (!yes) {
+                st.put("declined:${app.id}", p.optString("print"))
+                core.journal("You said no to ${app.label} for now." + if (contract(core, app) != null && st.get("hold:${app.id}") == null) " What you'd already approved keeps working." else "")
+                return
+            }
+            // What was shown is what gets connected: a different copy of the app has to ask again.
+            if (p.optString("key").isNotBlank() && p.optString("key") != key(ctx, app)) return@withLock
+            st.put("contract:${app.id}", p.getJSONObject("contract").toString())
+            key(ctx, app)?.let { st.put("key:${app.id}", it) }
+            for (k in listOf("hold", "declined", "off")) st.delete("$k:${app.id}")
+            core.journal("You connected ${app.label}. ${p.optString("why")}".trim())
+        }
+        check(ctx, core, now = true)
     }
+
+    /** Look again at an app you disconnected or said no to. Nothing is read until you allow it. */
+    suspend fun reconsider(ctx: Context, app: App) {
+        val core = core(ctx)
+        for (k in listOf("off", "declined")) core.store.delete("$k:${app.id}")
+        check(ctx, core, now = true)
+    }
+
+    /** Stop reading an app and forget what was copied from it. What you learned or logged in Leaf itself stays. */
+    suspend fun disconnect(ctx: Context, app: App) = lock.withLock {
+        val core = core(ctx)
+        for (k in listOf("contract", "contractApproval", "declined", "hold", "key", "appdata", "newsAt", "pulled", "sent", "paused", "appVersion")) core.store.delete("$k:${app.id}")
+        core.store.put("off:${app.id}", "1")
+        if (app.id == Mascot.WORKSHOP) People.clear(ctx)
+        for (part in listOf(Seeds.BODY, Seeds.MIND, Seeds.KNOWLEDGE)) Bus.send(core.ctx, part, Msg.METRIC, JSONObject().put("app", app.id).put("forget", true))
+        core.journal("You disconnected ${app.label}. Leaf forgot what it had copied from it.")
+    }
+
+    // ------------------------------------------------------------------ how each link stands
+
+    data class Look(val app: App, val state: Links.State, val head: String, val help: String, val shares: List<Pair<String, String>>, val can: List<String>, val waiting: List<String>)
+
+    fun look(ctx: Context, app: App): Look {
+        val core = core(ctx)
+        val st = core.store
+        val c = contract(core, app)
+        val data = data(ctx, app.id)
+        val at = newsAt(ctx, app.id)
+        val people = if (app.id == Mascot.WORKSHOP && c?.offers?.any { it.key == "people" } == true) People.count(ctx) else 0
+        val held = st.get("hold:${app.id}") != null
+        val off = st.get("off:${app.id}") != null || st.get("declined:${app.id}").let { it != null && (c == null || held) && st.get("contractApproval:${app.id}") == null }
+        val s = Links.state(door(ctx, app), c != null && !held, st.get("contractApproval:${app.id}") != null, off,
+            Policy.allowed(ctx, app.part, Policy.YOUR_APPS), data.length() + people, at, System.currentTimeMillis())
+        val (head, help) = Links.words(app.label, s, Seeds.name(app.part), if (at > 0) Text.ago(at) else "")
+        return Look(app, s, head, help,
+            c?.offers.orEmpty().map { o -> o.what.replaceFirstChar { it.uppercase() } to (if (o.key == "people") (if (people > 0) "$people" else "") else shown(data.opt(o.key), o.kind)) },
+            c?.actions.orEmpty().map { it.what }, unfinished(core, app).map { it.optString("text") })
+    }
+
+    private fun shown(v: Any?, kind: String): String = when (v) {
+        null, JSONObject.NULL -> ""
+        is Number -> if (kind == "money") Links.dollars(v.toDouble()) else Links.plain(v.toDouble())
+        is JSONArray -> "${v.length()}"
+        is JSONObject -> v.keys().asSequence().mapNotNull { k -> (v.opt(k) as? Number)?.let { "$k ${Links.plain(it.toDouble())}" } }.joinToString(", ")
+        else -> Text.clip(Links.day(v.toString()), 80)
+    }
+
+    fun connected(ctx: Context): Int = APPS.count { Links.works(look(ctx, it).state) }
 
     // ------------------------------------------------------------------ reading
 
-    private fun pull(ctx: Context, core: CoreBrain, app: App) {
-        val last = core.store.getLong("pulled:${app.id}")
-        if (System.currentTimeMillis() - last < 25 * 60 * 1000L) return
+    private fun pull(ctx: Context, core: CoreBrain, app: App, force: Boolean) {
+        val st = core.store
+        val now = System.currentTimeMillis()
+        if (!force && now - st.getLong("pulled:${app.id}") < EVERY) return
         val data = readJson(ctx, app, "summary") ?: return
-        core.store.putNum("pulled:${app.id}", System.currentTimeMillis())
-        // Other people's details (Workshop contacts) are kept apart, never in memory or journals.
-        if (app.id == Mascot.WORKSHOP) data.optJSONArray("people")?.let { People.sync(ctx, it); data.remove("people") }
-        val contract = core.store.get("contract:${app.id}")?.let { JSONObject(it) }
-        val allowedKeys = offers(contract).map { it.optString("key") }.toSet()
+        st.putNum("pulled:${app.id}", now)
+        val offers = contract(core, app)?.offers.orEmpty()
+        // Other people's details (Workshop contacts) are kept apart, never in memory or journals, and only if you approved them.
+        if (app.id == Mascot.WORKSHOP) {
+            if (offers.none { it.key == "people" }) People.clear(ctx) else data.optJSONArray("people")?.let { People.sync(ctx, it) }
+        }
         val kept = JSONObject()
-        for (k in data.keys()) if (k in allowedKeys) kept.put(k, data.get(k))
-        core.store.put("appdata:${app.id}", kept.toString())
+        for (o in offers) if (o.key != "people" && data.has(o.key)) kept.put(o.key, data.get(o.key))
+        val before = st.get("appdata:${app.id}")
+        val changed = before != kept.toString()
+        val was = st.getLong("newsAt:${app.id}")
+        val at = Links.newsAt(data.optLong("_at"), changed, before == null, was, now)
+        st.put("appdata:${app.id}", kept.toString())
+        st.putNum("newsAt:${app.id}", at)
+        finished(core, app, data.optJSONArray("_done"))
+        if (!changed && at == was) return // nothing new since last time
         Seen.log(ctx, app.part, app.label, "read ${kept.length()} kinds of data")
-        // Let the right part know: Body gets sleep and training, Knowledge gets finds, etc.
-        Bus.send(core.ctx, app.part, Msg.METRIC, JSONObject().put("app", app.id).put("data", kept))
+        // Let the right part know: Body gets sleep and training, Knowledge gets finds, and Mind looks for patterns.
+        val msg = JSONObject().put("app", app.id).put("data", kept).put("day", Links.day(at)?.toString() ?: "")
+        Bus.send(core.ctx, app.part, Msg.METRIC, msg)
+        val forMind = offers.filter { it.kind in Links.FOR_MIND && kept.has(it.key) }
+        if (app.part != Seeds.MIND && forMind.isNotEmpty() && Policy.allowed(ctx, Seeds.MIND, Policy.YOUR_APPS)) {
+            Bus.send(core.ctx, Seeds.MIND, Msg.METRIC, JSONObject().put("app", app.id).put("day", Links.day(at)?.toString() ?: "")
+                .put("data", JSONObject().apply { for (o in forMind) put(o.key, kept.get(o.key)) }))
+        }
     }
 
-    fun data(ctx: Context, appId: String): JSONObject =
-        core(ctx).store.get("appdata:$appId")?.let { try { JSONObject(it) } catch (e: Exception) { null } } ?: JSONObject()
+    fun data(ctx: Context, appId: String): JSONObject = read(core(ctx).store.get("appdata:$appId")) ?: JSONObject()
+
+    /** When the app's figures date from, or 0 when Leaf can't tell. */
+    fun newsAt(ctx: Context, appId: String): Long = core(ctx).store.getLong("newsAt:$appId")
+
+    /** How many days old the app's figures are: 0 for today's, null when Leaf can't tell. */
+    fun daysOld(ctx: Context, appId: String): Long? = Links.day(newsAt(ctx, appId))?.let { ChronoUnit.DAYS.between(it, LocalDate.now()) }
 
     /** Daily Log's six stats, for the skill tree. */
     fun dailyLogStats(ctx: Context): Map<String, Double> {
@@ -176,44 +308,115 @@ object Connect {
         return Stats.DAILY_LOG.mapNotNull { k -> s.optDouble(k.lowercase()).takeIf { !it.isNaN() }?.let { k to it } }.toMap()
     }
 
-    /** One-liners from your apps for briefings, including the business sidekick. */
+    /** One-liners from your apps for briefings, including the business sidekick. Old figures are left out or dated. */
     fun briefLines(ctx: Context, kind: String): String {
         val sb = StringBuilder()
         val nw = data(ctx, Mascot.NIGHTWISE)
-        nw.optString("tonight_bedtime").takeIf { it.isNotBlank() }?.let { sb.append("- Nightwise: tonight's bedtime $it\n") }
-        nw.optString("sleep_debt").takeIf { it.isNotBlank() }?.let { sb.append("- Nightwise: sleep debt $it\n") }
+        val nights = daysOld(ctx, Mascot.NIGHTWISE)
+        nw.optString("tonight_bedtime").takeIf { it.isNotBlank() && nights == 0L }?.let { sb.append("- Nightwise: tonight's bedtime $it\n") }
+        nw.optString("sleep_debt").takeIf { it.isNotBlank() && nights != null && nights <= 1 }?.let { sb.append("- Nightwise: sleep debt $it\n") }
         val dl = data(ctx, Mascot.DAILY_LOG)
-        dl.optString("today").takeIf { it.isNotBlank() }?.let { sb.append("- Daily Log: $it\n") }
-        val rg = data(ctx, Mascot.ROCK_GEM)
-        rg.optString("next_trip").takeIf { it.isNotBlank() }?.let { sb.append("- Rock & Gem Guide: next trip $it\n") }
+        dl.optString("today").takeIf { it.isNotBlank() }?.let {
+            when (daysOld(ctx, Mascot.DAILY_LOG)) { 0L -> sb.append("- Daily Log today: $it\n"); 1L -> if (kind == "morning") sb.append("- Daily Log yesterday: $it\n") }
+        }
+        Links.trip(data(ctx, Mascot.ROCK_GEM).optString("next_trip"), LocalDateTime.now())?.let { sb.append("- Rock & Gem Guide: next trip $it\n") }
         if (kind != "evening") sb.append(Business.lines(ctx))
+        return sb.toString()
+    }
+
+    /** What the apps a question touches on have shared, each with its age, for Leaf to answer from. */
+    fun forQuestion(ctx: Context, question: String): String {
+        val sb = StringBuilder()
+        for (id in Links.about(question)) {
+            val app = APPS.first { it.id == id }
+            val d = data(ctx, id)
+            if (d.length() == 0 || !usable(ctx, core(ctx), app)) continue
+            val old = daysOld(ctx, id)
+            if (old != null && old > 14) continue
+            val lines = contract(core(ctx), app)?.offers.orEmpty().mapNotNull { o ->
+                when (o.key) {
+                    "recent_finds" -> d.optJSONArray(o.key).objects().take(6).joinToString("; ") { f ->
+                        listOf(f.optString("name"), f.optString("where"), f.optString("date")).filter { it.isNotBlank() }.joinToString(", ") }.takeIf { it.isNotBlank() }?.let { "latest finds: $it" }
+                    "next_trip" -> Links.trip(d.optString(o.key), LocalDateTime.now())?.let { "next trip: $it" }
+                    else -> shown(d.opt(o.key), o.kind).takeIf { it.isNotBlank() }?.let { "${o.what}: $it" }
+                }
+            }
+            if (lines.isEmpty()) continue
+            sb.append("From ${app.label} (as of ${if (old == null) "an unknown day" else Text.ago(newsAt(ctx, id))}): ").append(Text.clip(lines.joinToString("; "), 700)).append("\n")
+        }
         return sb.toString()
     }
 
     /** The name of an action an app offers whose name contains [word] (e.g. "workout"), if it's connected. */
     fun actionLike(ctx: Context, appId: String, word: String): String? {
-        val c = core(ctx).store.get("contract:$appId")?.let { JSONObject(it) } ?: return null
-        val a = c.optJSONArray("actions") ?: return null
-        return (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("name") }.firstOrNull { it.contains(word, ignoreCase = true) }
+        val app = APPS.firstOrNull { it.id == appId } ?: return null
+        return offered(ctx, app).map { it.name }.firstOrNull { it.contains(word, ignoreCase = true) }
     }
+
+    private fun offered(ctx: Context, app: App): List<Links.Act> = core(ctx).let { if (usable(ctx, it, app)) contract(it, app)?.actions.orEmpty() else emptyList() }
+
+    /** What can be written where, for the model. Blank when no connected app takes anything. */
+    fun canWrite(ctx: Context): String = APPS.mapNotNull { app ->
+        offered(ctx, app).takeIf { it.isNotEmpty() }?.let { l -> "${app.label}: " + l.joinToString(", ") { "${it.name} (${it.what})" } }
+    }.joinToString("; ")
 
     // ------------------------------------------------------------------ writing (always ask first)
 
+    private fun find(name: String): App? = name.lowercase().trim().let { n ->
+        APPS.firstOrNull { n == it.id || n == it.label.lowercase() } ?: n.takeIf { it.length >= 4 }?.let { APPS.firstOrNull { a -> n.contains(a.label.lowercase().substringBefore(' ')) } }
+    }
+
+    /** A request put in order before you're asked about it: (the request, or null with the reason it can't be done). */
+    fun prepare(ctx: Context, args: JSONObject): Pair<JSONObject?, String> {
+        val app = find(args.optString("app")) ?: return null to "I don't know an app called \"${args.optString("app")}\"."
+        val can = offered(ctx, app).map { it.name }
+        if (can.isEmpty()) return null to "${app.label} isn't connected, or doesn't let Leaf add anything."
+        val action = Links.action(args.optString("action"), can) ?: return null to "${app.label} doesn't offer \"${args.optString("action")}\". It offers: ${can.joinToString()}."
+        val details = args.optJSONObject("details") ?: read(args.optString("details").takeIf { it.trim().startsWith("{") })
+            ?: JSONObject().apply {
+                args.optString("details").takeIf { it.isNotBlank() }?.let { put("text", it) }
+                for (k in args.keys()) if (k !in setOf("app", "action", "details")) put(k, args.get(k))
+            }
+        if (details.toString().length > 2_000) return null to "That's too long to add to ${app.label}."
+        return JSONObject().put("app", app.label).put("action", action).put("details", details) to ""
+    }
+
+    /** The question you're asked, showing everything that would be sent. */
+    fun sentence(ctx: Context, args: JSONObject): Pair<String, String> {
+        val app = find(args.optString("app"))
+        val d = args.optJSONObject("details") ?: JSONObject().apply { args.optString("details").takeIf { it.isNotBlank() }?.let { put("text", it) } }
+        val what = app?.let { a -> contract(core(ctx), a)?.actions?.firstOrNull { it.name == args.optString("action") }?.what } ?: ""
+        return Links.ask(app?.label ?: args.optString("app"), args.optString("action"), what, d.keys().asSequence().associateWith { d.opt(it)?.toString() ?: "" }) to
+            (if (app?.offline == false) "${app.label} can go online. Only this is sent to it." else "")
+    }
+
     /** Carry out an approved action in one of your apps. */
     fun write(ctx: Context, args: JSONObject): String {
-        val appName = args.optString("app").lowercase()
-        val app = APPS.firstOrNull { appName.contains(it.label.lowercase().substringBefore(' ')) || appName == it.id }
-            ?: return "I don't know an app called \"${args.optString("app")}\"."
-        val contract = core(ctx).store.get("contract:${app.id}")?.let { JSONObject(it) } ?: return "${app.label} isn't connected yet."
-        val action = args.optString("action")
-        val actions = contract.optJSONArray("actions") ?: JSONArray()
-        val ok = (0 until actions.length()).any { actions.optJSONObject(it)?.optString("name") == action }
-        if (!ok) return "${app.label} doesn't offer \"$action\"."
+        val core = core(ctx)
+        val (ready, why) = prepare(ctx, args)
+        if (ready == null) return why
+        val app = find(ready.optString("app"))!!
         return try {
-            val extras = Bundle().apply { putString("json", (args.optJSONObject("details") ?: JSONObject().put("text", args.optString("details"))).toString()) }
-            val r = ctx.contentResolver.call(uri(app, ""), "action", action, extras)
-            r?.getString("message") ?: "Done in ${app.label}."
+            val r = ctx.contentResolver.call(uri(app, ""), "action", ready.optString("action"), Bundle().apply { putString("json", ready.getJSONObject("details").toString()) })
+            val id = r?.getLong("id", 0L) ?: 0L
+            if (id > 0) {
+                val text = sentence(ctx, ready).first.trimEnd('?')
+                core.store.put("sent:${app.id}", JSONArray((unfinished(core, app) + JSONObject().put("id", id).put("text", text)).takeLast(20)).toString())
+                "Ready for ${app.label}. It goes in when you next open it."
+            } else r?.getString("message")?.let { Text.clip(it, 200) } ?: "Done in ${app.label}."
         } catch (e: Exception) { "${app.label} refused: ${e.message}" }
+    }
+
+    private fun unfinished(core: CoreBrain, app: App): List<JSONObject> =
+        try { JSONArray(core.store.get("sent:${app.id}") ?: "[]").objects() } catch (e: Exception) { emptyList() }
+
+    /** The app says what became of the requests it was given. */
+    private fun finished(core: CoreBrain, app: App, done: JSONArray?) {
+        val waiting = unfinished(core, app)
+        if (waiting.isEmpty() || done == null) return
+        val said = done.objects().associateBy { it.optLong("id") }
+        for (w in waiting) said[w.optLong("id")]?.let { core.journal("${app.label}: ${w.optString("text")}. ${Text.clip(it.optString("said"), 120)}".trim()) }
+        core.store.put("sent:${app.id}", JSONArray(waiting.filter { it.optLong("id") !in said }).toString())
     }
 
     private fun deliverNotices(ctx: Context, app: App) {
@@ -229,13 +432,26 @@ object Connect {
 object Business {
     fun lines(ctx: Context): String {
         val w = Connect.data(ctx, Mascot.WORKSHOP)
-        if (w.length() == 0) return ""
+        // Workshop only shares while it's open, so its figures can be days behind. Older ones aren't worth repeating.
+        val old = Connect.daysOld(ctx, Mascot.WORKSHOP)
+        if (w.length() == 0 || old == null || old > Links.OLD_DAYS) return ""
         val sb = StringBuilder()
         w.optInt("jobs_overdue", -1).takeIf { it > 0 }?.let { sb.append("- Workshop: $it job(s) overdue\n") }
         w.optInt("jobs_awaiting_approval", -1).takeIf { it > 0 }?.let { sb.append("- Workshop: $it job(s) waiting on customer approval\n") }
         w.optInt("slow_stock", -1).takeIf { it > 0 }?.let { sb.append("- Workshop: $it item(s) unsold for 90+ days\n") }
         w.optString("cash_warning").takeIf { it.isNotBlank() }?.let { sb.append("- Workshop: $it\n") }
         return sb.toString()
+    }
+
+    /** What Workshop works out for your next BAS. [owed] is below zero when a refund is due, and [asOf] is the day the figures date from. */
+    data class Bas(val quarter: String, val due: LocalDate?, val owed: Double, val sales: Double, val asOf: LocalDate?)
+
+    /** The BAS you'll lodge next, or null when Workshop doesn't share it (its link is older, or GST is switched off there). */
+    fun bas(ctx: Context): Bas? {
+        val w = Connect.data(ctx, Mascot.WORKSHOP)
+        val owed = w.optDouble("bas_gst_owed").takeIf { !it.isNaN() } ?: return null
+        return Bas(w.optString("bas_quarter"), try { LocalDate.parse(w.optString("bas_due")) } catch (e: Exception) { null },
+            owed, w.optDouble("bas_sales", 0.0), Links.day(Connect.newsAt(ctx, Mascot.WORKSHOP)))
     }
 
     /** "2 job(s) overdue" as a person would say it: "2 jobs overdue". */
@@ -285,14 +501,16 @@ object People {
         } finally { w.endTransaction() }
     }
 
+    fun clear(ctx: Context) { db(ctx).writableDatabase.delete("people", null, arrayOf<String>()) }
+
+    fun count(ctx: Context): Int = db(ctx).readableDatabase.rawQuery("SELECT COUNT(*) FROM people", arrayOf<String>()).use { if (it.moveToFirst()) it.getInt(0) else 0 }
+
     /** Details only when your question names that person. */
     fun mentioned(ctx: Context, question: String): String {
-        val q = question.lowercase()
         return db(ctx).readableDatabase.rawQuery("SELECT label, name, details FROM people", arrayOf<String>()).use { c ->
             val sb = StringBuilder()
             while (c.moveToNext()) {
-                val name = c.getString(1)
-                if (name.length >= 3 && q.contains(name.lowercase().substringBefore(' '))) sb.append("- ").append(c.getString(0)).append(": ").append(c.getString(2)).append("\n")
+                if (Links.names(question, c.getString(1))) sb.append("- ").append(c.getString(0)).append(": ").append(c.getString(2)).append("\n")
             }
             sb.toString()
         }

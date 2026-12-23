@@ -41,6 +41,12 @@ object Program {
 
     fun rung(b: BodyBrain, move: String): Rung = LADDERS.getValue(move)[level(b, move)]
 
+    /** The exercise that sets logged now would count for. */
+    fun doing(b: BodyBrain, move: String): String? {
+        val m = move.lowercase().trim().let { key -> LADDERS.keys.firstOrNull { key.startsWith(it) } } ?: return null
+        return LADDERS.getValue(m)[session(b)?.items?.firstOrNull { it.move == m }?.index ?: level(b, m)].name
+    }
+
     /** One movement in today's session: which rung to do, how many sets, and the rep (or second) range. */
     data class Item(val move: String, val index: Int, val rung: Rung, val sets: Int, val lo: Int, val hi: Int, val done: String?)
 

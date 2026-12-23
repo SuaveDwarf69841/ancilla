@@ -95,6 +95,8 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
                     "plan_trip" -> return JSONObject().put("message", Trips.plan(this, a.optString("place"), a.optString("date")))
                     "log_bench" -> return JSONObject().put("message", Workshop.log(this, a.optString("project"), a.optInt("minutes", 0), a.optString("done"), a.optString("next")))
                     "log_find" -> return JSONObject().put("message", Trips.logFind(this, a.optString("what"), a.optString("where"), a.optString("note")))
+                    "guide_start" -> return JSONObject().put("message", Steps.start(this, a.optString("topic")))
+                    "guide_step" -> return JSONObject().put("message", Steps.step(this, a.optString("action", "next")))
                     "quiz_me" -> return JSONObject().put("message", Quiz.start(this, a.optString("topic")))
                     "grade_card" -> return JSONObject().put("message", Quiz.grade(this, a.optString("result")))
                     "start_path" -> {
@@ -124,7 +126,10 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
         }
         return JSONObject().put("results", JSONArray(hits.map {
             JSONObject().put("title", it.title).put("text", it.text).put("score", it.score)
-        })).also { r -> Quiz.pending(this)?.let { c -> r.put("quiz", JSONObject().put("front", c.front).put("back", c.back)) } }
+        })).also { r ->
+            Quiz.pending(this)?.let { c -> r.put("quiz", JSONObject().put("front", c.front).put("back", c.back)) }
+            try { Steps.current(this)?.let { r.put("guide", it) } } catch (e: Exception) { }
+        }
     }
 
     /** Small things to do instead of scrolling: a few cards, a project's next step, a learning step. */
@@ -335,6 +340,7 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
             "evening" -> {
                 val n = tutor.reviewedToday()
                 if (n > 0) out.add("You reviewed $n card${if (n == 1) "" else "s"} today.")
+                Tutor.streakLine(Tutor.streak(tutor.reviewDays(), java.time.LocalDate.now()), n > 0)?.let { out.add(it) }
             }
             "review" -> {
                 out.add("Cards reviewed this week: ${tutor.reviewedSince(System.currentTimeMillis() - 7L * 86_400_000L)}; retention ${tutor.retentionText()}.")

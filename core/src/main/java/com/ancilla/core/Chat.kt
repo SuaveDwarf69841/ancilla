@@ -36,6 +36,7 @@ object Chat {
         body?.optString("summary")?.takeIf { it.isNotBlank() }?.let { sb.append("Body: ").append(it).append("\n") }
         mind?.optString("summary")?.takeIf { it.isNotBlank() }?.let { sb.append("Mind: ").append(it).append("\n") }
         People.mentioned(ctx, question).takeIf { it.isNotBlank() }?.let { sb.append("People you asked about (from Workshop):\n").append(it) }
+        Connect.forQuestion(ctx, question).takeIf { it.isNotBlank() }?.let { sb.append(it) }
         sb.append(Goals.forTalk(core))
         if (Regex("(?i)\\blists?\\b|\\bgot (the|some)\\b|\\bbuy\\b|\\bshopping\\b").containsMatchIn(question))
             Lists.facts(core.store).takeIf { it.isNotBlank() }?.let { sb.append("Their lists:\n").append(it).append("\n") }
@@ -52,6 +53,10 @@ object Chat {
                 sb.append("- [").append(o.optString("kind")).append(", ").append(Text.stamp(o.optLong("created"))).append("] ")
                     .append(Text.clip(o.optString("text").replace('\n', ' '), 280)).append("\n")
             }
+        }
+        kn?.optString("guide")?.takeIf { it.isNotBlank() }?.let {
+            sb.append("They're following a step-by-step guide, now at ").append(it)
+                .append(". If they say next, back or repeat (or that they've done it), use guide_step.\n")
         }
         kn?.optJSONObject("quiz")?.let { q ->
             sb.append("A review question is waiting for their answer: \"").append(q.optString("front"))

@@ -57,10 +57,11 @@ class TrainingActivity : ComponentActivity() {
         list.removeAllViews()
         list.card(Look.tint(this, hue), top = 14) {
             val left = s?.items?.count { it.done == null } ?: 0
-            label(when { s == null -> "Rest today"; left == 0 -> "All done for today"; s.light -> "A light session"; s.deload -> "A lighter week"; else -> "Today's session" }, 24f, face = Look.light(context))
+            label(when { s == null -> "Rest today"; left == 0 -> "All done for today"; s.returning > 0 -> "Welcome back"; s.light -> "A light session"; s.deload -> "A lighter week"; else -> "Today's session" }, 24f, face = Look.light(context))
             label(when {
                 s == null -> "You're low on rest, and rest is when you get stronger. Your levels are waiting for you."
                 left == 0 -> "Good work. Eat, sleep, and let it settle."
+                s.returning > 0 -> "After ${s.returning} days off, an easy first session: one step easier, two sets each."
                 s.light -> "One step easier than usual, because you're short on rest. It won't change your levels."
                 s.deload -> "Six steady weeks done, so this week is two sets each. Your joints catch up, and you come back stronger."
                 else -> "Rest 1 to 2 minutes between sets, and stop a set when your form goes."
