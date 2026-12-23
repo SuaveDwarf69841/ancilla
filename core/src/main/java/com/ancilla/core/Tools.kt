@@ -45,6 +45,9 @@ object Tools {
         Tool("add_todo", Seeds.CORE, Level.AUTO, "text", "add a step for today to the goal ladder", "add a step for today to your goals"),
         Tool("step_done", Seeds.CORE, Level.AUTO, "step", "tick off a step they finished", "tick off a step you finished"),
         Tool("move_step", Seeds.CORE, Level.AUTO, "step, to (today|tomorrow|a weekday|later)", "move a step to another day", "move a step to another day"),
+        Tool("list_add", Seeds.CORE, Level.AUTO, "list (e.g. shopping, workshop), items", "add items to one of their lists", "add items to one of your lists"),
+        Tool("list_tick", Seeds.CORE, Level.AUTO, "list, item", "tick an item off one of their lists when they've got or done it", "tick an item off one of your lists"),
+        Tool("list_show", Seeds.CORE, Level.AUTO, "list", "read out what's on one of their lists", "read out one of your lists"),
         Tool("add_goal", Seeds.CORE, Level.ASK, "title, level (life|year|month|week)", "add a new goal"),
         Tool("add_card", Seeds.KNOWLEDGE, Level.AUTO, "front, back", "add a review card to the tutor", "add a card for you to learn"),
         Tool("quiz_me", Seeds.KNOWLEDGE, Level.AUTO, "topic (optional)", "ask them one of their due review cards", "quiz you on a card that's due"),
@@ -174,6 +177,9 @@ object Tools {
                 remind(ctx, mins.toLong(), a.optString("text", "Reminder"))
                 "Reminder set for $mins minutes from now."
             }
+            "list_add" -> Lists.addItems(core.store, a.optString("list"), a.optString("items"))
+            "list_tick" -> Lists.tickItem(core.store, a.optString("list"), a.optString("item"))
+            "list_show" -> Lists.show(core.store, a.optString("list"))
             "add_todo" -> {
                 val text = a.optString("text").trim()
                 if (text.isEmpty()) return "What's the step?"
