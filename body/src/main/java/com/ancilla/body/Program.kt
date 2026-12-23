@@ -132,6 +132,7 @@ object Program {
         val ladder = LADDERS.getValue(m)
         if (at == lv && reps.size >= 3 && reps.all { it >= hi } && lv < ladder.size - 1) {
             b.store.putNum("prog:$m", (lv + 1).toLong())
+            recordLevel(b, m, lv, lv + 1)
             Bus.send(b.ctx, Seeds.CORE, Msg.AWARD, JSONObject().put("stat", "strength").put("base", 2.0).put("why", "progressed to ${ladder[lv + 1].name}"))
             Bus.send(b.ctx, Seeds.MEMORY, Msg.STORE, JSONObject().put("kind", "body").put("importance", 0.5)
                 .put("text", "Progressed from ${r.name} to ${ladder[lv + 1].name}."))
@@ -148,8 +149,38 @@ object Program {
         val m = LADDERS.keys.firstOrNull { move.lowercase().startsWith(it) } ?: return "Which pattern: push, pull, legs or core?"
         val i = LADDERS.getValue(m).indexOfFirst { it.name.equals(name.trim(), ignoreCase = true) || it.name.startsWith(name.trim(), ignoreCase = true) }
         if (i < 0) return "That isn't on the $m ladder. Options: " + LADDERS.getValue(m).joinToString { it.name }
+        recordLevel(b, m, level(b, m), i)
         b.store.putNum("prog:$m", i.toLong())
         return "Got it: your $m work starts at ${LADDERS.getValue(m)[i].name}."
+    }
+
+    /** Level changes per pattern, as (date, level) oldest first. The first entry also keeps where it started. */
+    fun history(b: BodyBrain, move: String): List<Pair<LocalDate, Int>> =
+        (b.store.get("prog:hist:$move") ?: "").split(",").mapNotNull { e ->
+            val (d, l) = e.split(":").takeIf { it.size == 2 } ?: return@mapNotNull null
+            runCatching { LocalDate.parse(d) to l.toInt() }.getOrNull()
+        }
+
+    private fun recordLevel(b: BodyBrain, move: String, from: Int, to: Int) {
+        val today = LocalDate.now()
+        var h = history(b, move)
+        if (h.isEmpty()) h = listOf(today.minusDays(1) to from)
+        h = (h + (today to to)).takeLast(40)
+        b.store.put("prog:hist:$move", h.joinToString(",") { "${it.first}:${it.second}" })
+    }
+
+    /** "Four weeks ago push was knee push-ups; now it's push-ups." Only patterns that moved. */
+    fun progressLines(hist: Map<String, List<Pair<LocalDate, Int>>>, today: LocalDate, days: Long = 28): List<String> {
+        val since = today.minusDays(days)
+        val out = ArrayList<String>()
+        for ((move, h) in hist) {
+            if (h.isEmpty()) continue
+            val ladder = LADDERS[move] ?: continue
+            val then = h.lastOrNull { !it.first.isAfter(since) }?.second ?: h.first().second
+            val now = h.last().second
+            if (now > then && now in ladder.indices && then in ladder.indices) out.add("$move: ${ladder[then].name} → ${ladder[now].name}")
+        }
+        return if (out.isEmpty()) emptyList() else listOf("Progress over the last four weeks: " + out.joinToString("; ") + ".")
     }
 
     fun summary(b: BodyBrain): String = "Bodyweight levels: " + LADDERS.keys.joinToString(", ") { "$it ${rung(b, it).name}" } + "."
@@ -162,5 +193,6 @@ fun Program.weekLines(b: BodyBrain): List<String> {
     val out = ArrayList<String>()
     out.add("Bodyweight sessions this week: $n" + if (n >= 3) " — steady." else if (n == 0) "." else ", aim for three.")
     out.add(summary(b))
+    out.addAll(progressLines(LADDERS.keys.associateWith { history(b, it) }, LocalDate.now()))
     return out
 }
