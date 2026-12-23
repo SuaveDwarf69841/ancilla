@@ -164,6 +164,12 @@ class CoreDb(ctx: Context) : SecureDb(ctx, "core.db", 3) {
     fun touchedPerson(id: Long) =
         writableDatabase.execSQL("UPDATE people SET last = ? WHERE id = ?", arrayOf<Any>(System.currentTimeMillis(), id))
 
+    fun changePerson(id: Long, everyDays: Int, note: String) =
+        writableDatabase.update("people", ContentValues().apply { put("every_days", everyDays.coerceIn(1, 365)); put("note", note.take(200)) }, "id = ?", arrayOf(id.toString()))
+
+    /** Takes back a "We talked" tapped by mistake. */
+    fun lastTouched(id: Long, ts: Long) = writableDatabase.execSQL("UPDATE people SET last = ? WHERE id = ?", arrayOf<Any>(ts, id))
+
     fun removePerson(id: Long) = writableDatabase.delete("people", "id = ?", arrayOf(id.toString()))
 
     // ---- reviews
@@ -172,6 +178,23 @@ class CoreDb(ctx: Context) : SecureDb(ctx, "core.db", 3) {
         writableDatabase.insert("reviews", null, ContentValues().apply {
             put("ts", System.currentTimeMillis()); put("kind", kind); put("text", text)
         })
+
+    fun deleteReview(id: Long) = writableDatabase.delete("reviews", "id = ?", arrayOf(id.toString()))
+
+    /** Newest first. Kept with the reviews, so backups already carry them. */
+    fun decisions(): List<Decision> =
+        readableDatabase.rawQuery("SELECT id, ts, text FROM reviews WHERE kind = ? ORDER BY id DESC LIMIT 200", arrayOf(Decision.KIND)).use { c ->
+            val out = ArrayList<Decision>()
+            while (c.moveToNext()) Decision.read(c.getLong(0), c.getLong(1), c.getString(2))?.let(out::add)
+            out
+        }
+
+    fun decision(id: Long): Decision? =
+        readableDatabase.rawQuery("SELECT id, ts, text FROM reviews WHERE kind = ? AND id = ?", arrayOf(Decision.KIND, id.toString()))
+            .use { c -> if (c.moveToFirst()) Decision.read(c.getLong(0), c.getLong(1), c.getString(2)) else null }
+
+    fun saveDecision(d: Decision) =
+        writableDatabase.update("reviews", ContentValues().apply { put("text", d.toText()) }, "id = ?", arrayOf(d.id.toString()))
 
     fun reviews(kind: String, n: Int): List<Pair<Long, String>> =
         readableDatabase.rawQuery("SELECT ts, text FROM reviews WHERE kind = ? ORDER BY id DESC LIMIT ?", arrayOf(kind, n.toString())).use { c ->
