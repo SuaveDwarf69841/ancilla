@@ -14,6 +14,19 @@ class FindTest {
         assertFalse(Find.match("  ", "anything"))
     }
 
+    @Test fun recentSearches() {
+        assertEquals(listOf("stone", "flux"), Find.recent(listOf("sto", "flux"), " stone "))
+        assertEquals(listOf("flux", "stone"), Find.recent(listOf("stone", "Flux"), "flux"))
+        assertEquals(listOf("flux"), Find.recent(listOf("flux"), "a"))
+        assertEquals(6, Find.recent(listOf("a1", "b1", "c1", "d1", "e1", "f1"), "new").size)
+    }
+
+    @Test fun talksSplitIntoSides() {
+        assertEquals("What cuts jasper?" to "A diamond saw.\nGo slowly.", Find.talk("chat", "They said: What cuts jasper?\nLeaf: A diamond saw.\nGo slowly."))
+        assertEquals(null, Find.talk("note", "They said: hello"))
+        assertEquals("Shortened" to "", Find.talk("chat", "They said: Shortened"))
+    }
+
     @Test fun pagesByNameThenByWhatTheyDo() {
         assertEquals("Backup", Find.pages("backup").first().name)
         assertEquals("Privacy", Find.pages("fingerprint").single().name)

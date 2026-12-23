@@ -34,6 +34,19 @@ object Find {
         Page("What Leaf saw", "readings nudges log", SET, "seen"),
     )
 
+    /** The last few searches that led somewhere, newest first. "sto" gives way to the "stone" it was on the way to. */
+    fun recent(was: List<String>, q: String): List<String> {
+        val now = q.trim().replace('\n', ' ')
+        if (now.length < 2) return was
+        return (listOf(now) + was.filter { !now.startsWith(it, true) && !it.equals(now, true) }).take(6)
+    }
+
+    /** A saved talk, as "They said: … / Leaf: …", split into the two sides. Null for any other memory. */
+    fun talk(kind: String, text: String): Pair<String, String>? {
+        if (kind != "chat" || !text.startsWith("They said:")) return null
+        return text.removePrefix("They said:").substringBefore("\nLeaf:").trim() to text.substringAfter("\nLeaf:", "").trim()
+    }
+
     private fun words(s: String) = s.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
 
     /** True when every word typed so far starts some word in [text], in any order. */

@@ -289,9 +289,17 @@ def skills():
 
 def search():
     show("com.ancilla.core.MainActivity", "--es", "tab", "life")
-    tap("Find anything", wait=2); write("flux"); time.sleep(3); need("flux"); need("Workshop, ticked off"); shot("find-list")
+    tap("Find anything", wait=3)
+    if "mInputShown=true" not in adb("shell", "dumpsys", "input_method"): raise AssertionError("the keyboard didn't open with the search box")
+    write("flux"); time.sleep(3); need("flux"); need("Workshop, ticked off"); shot("find-list")
     show("com.ancilla.core.SearchActivity"); write("jasper"); time.sleep(3)
     back(); need("Memories", 3); need("In the library", 5); shot("find")
+    tap("Polishing jasper: cerium oxide on felt worked better than tin oxide")  # the last memory, so just above the library
+    tap("See what it's linked to", wait=4); need("Forget this", 2); shot("find-memory")
+    show("com.ancilla.core.SearchActivity"); need("Looked for lately"); shot("find-recent"); tap("jasper", wait=3); need("Memories", 3)
+    show("com.ancilla.core.SearchActivity"); write("preform"); time.sleep(3)
+    tap("Dop and preform the jasper blank", wait=3); need("Make it smaller"); shot("find-step")
+    show("com.ancilla.core.SearchActivity"); write("cut first"); time.sleep(3); back(); need("From your talks", 3); shot("find-talk")
     show("com.ancilla.core.SearchActivity"); write("fingerprint"); time.sleep(3); tap("Privacy", wait=3); need("Lock Leaf")
     show("com.ancilla.core.SearchActivity"); write("zzzebra"); time.sleep(3); need('Nothing on "zzzebra"'); shot("find-none")
 
