@@ -75,18 +75,22 @@ def nodes():
 def words(): return [s for n in nodes() for s in (n["text"], n["content-desc"]) if s]
 
 
-def find(label, scrolls=0):
+def find(label, scrolls=0, under=None):
+    """Where [label] is on screen. With [under], the first one below that heading, since each app has buttons of the same name."""
     for i in range(scrolls + 1):
+        past = under is None
         for n in nodes():
-            if label in (n["text"], n["content-desc"]):
+            here = (n["text"], n["content-desc"])
+            if not past: past = under in here; continue
+            if label in here:
                 l, t, r, b = map(int, re.findall(r"\d+", n["bounds"]))
                 if b - t > 20: return (l + r) // 2, (t + b) // 2
         if i < scrolls: sh("input swipe 540 1500 540 900 400"); time.sleep(1)
     return None
 
 
-def tap(label, scrolls=0, wait=2.5):
-    at = find(label, scrolls)
+def tap(label, scrolls=0, wait=2.5, under=None):
+    at = find(label, scrolls, under)
     if not at: raise AssertionError(f"couldn't find '{label}'; on screen: {words()[:50]}")
     sh(f"input tap {at[0]} {at[1]}"); time.sleep(wait)
 
@@ -207,7 +211,7 @@ def strangers():
     page(); find("Something else is answering", 6); shot("light-stranger")
     adb("uninstall", APPS["workshop"]); install("workshop", "other"); open_app("workshop"); r = leaf()
     expect(r["workshop"]["state"] != "CONNECTED" and "different key" in r["workshop"]["asking"], "a Workshop signed with another key has to ask again", r["workshop"])
-    page(); find("Workshop", 6); shot("light-other-key"); tap("Not now", 6, wait=4); r = leaf()
+    page(); find("Not now", 6, under="Workshop"); shot("light-other-key"); tap("Not now", 0, wait=4, under="Workshop"); r = leaf()
     expect(r["workshop"]["state"] == "OFF", "a no leaves it disconnected", r["workshop"])
 
 
