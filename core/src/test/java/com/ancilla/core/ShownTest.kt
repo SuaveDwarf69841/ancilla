@@ -13,7 +13,7 @@ class ShownTest {
         assertTrue(s, "- What's next for your goal \"Fix their gate\": Buy hinges." in s)
         assertTrue(s, "- Your lists: nothing on them." in s)
         assertTrue(s, "someone you keep in touch with" in s && "ask about their job" in s)
-        assertTrue(s, "**From your memories**\n\n- Today: Early market" in s)
+        assertTrue(s, "**From your memories**\n- Today: Early market" in s)
         assertFalse(s, "use only what fits" in s || "Only use a memory" in s || "Records:" in s)
         assertTrue(s, s.lines().all { it.length < 300 })
     }

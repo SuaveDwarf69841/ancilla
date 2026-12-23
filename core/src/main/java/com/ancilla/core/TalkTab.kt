@@ -179,7 +179,8 @@ class TalkTab(private val a: MainActivity) : Tab {
 
     /** What you can do with something you said, and the answer it got. */
     private fun about(q: CoreDb.Line, answer: CoreDb.Line?) {
-        a.hideKeyboard(); a.core.store.put(FOUND, "1")
+        a.hideKeyboard()
+        if (a.core.store.get(FOUND) == null) { a.core.store.put(FOUND, "1"); draw() }
         val photo = PHOTO_ASKS.any { it.ask == q.text }
         a.sheet("You said", Text.clip(PHOTO_ASKS.firstOrNull { it.ask == q.text }?.short ?: q.text, 160)) { d ->
             // A photo is deleted once it's answered, so there's nothing left to ask about.

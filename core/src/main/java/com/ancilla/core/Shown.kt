@@ -13,7 +13,7 @@ object Shown {
         var head = ""
         for (raw in facts.lines()) {
             val h = HEADS.firstOrNull { !raw.startsWith("- ") && raw.startsWith(it.first) }
-            if (h != null) { head = h.second; if (out.isNotEmpty()) out.add(""); out.add("**$head**"); out.add(""); continue }
+            if (h != null) { head = h.second; if (out.isNotEmpty()) out.add(""); out.add("**$head**"); continue }
             val line = raw.removePrefix("- ").trim()
             // A note telling the model how to use what follows.
             if (line.isEmpty() || line.startsWith("(They asked about ")) continue
