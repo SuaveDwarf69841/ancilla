@@ -1,109 +1,208 @@
 package com.ancilla.core
 
 import android.content.Context
+import com.ancilla.seed.About
 import com.ancilla.seed.Ai
 import com.ancilla.seed.Bus
+import com.ancilla.seed.Days
+import com.ancilla.seed.Later
+import com.ancilla.seed.Mascot
 import com.ancilla.seed.Msg
 import com.ancilla.seed.SeedRuntime
 import com.ancilla.seed.Seeds
 import com.ancilla.seed.Text
+import com.ancilla.seed.Topics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
 
+/**
+ * One reply, in two steps. First [Picker] decides whether they asked for something to be done, and it is done.
+ * Then Leaf words the reply from the records that bear on the message, gathered here. Records say outright
+ * what isn't there, so Leaf can say it doesn't know instead of guessing.
+ */
 object Chat {
 
+    /** [toolResult] is what a tool reported this turn; [text] already says it. */
     data class Reply(val id: Long, val text: String, val toolResult: String?)
 
-    /** What the parts know that bears on this question. */
+    // ------------------------------------------------------------------ what Leaf knows
+
+    /** What the message is about. "And the day before?" is about whatever they asked last. */
+    private fun about(question: String, before: String): Set<String> =
+        About.of(question).ifEmpty { if (question.length < 60 && before.isNotBlank() && !NEW_SUBJECT.containsMatchIn(question)) About.of(before) else emptySet() }
+
+    private val NEW_SUBJECT = Regex("\\b(thanks|thank you|cheers|ok(ay)?|hello|hi|hey|bye|good (morning|night))\\b", RegexOption.IGNORE_CASE)
+
+    /** What they said just before, if this is the same conversation. */
+    private fun before(core: CoreBrain): String = recent(core).lastOrNull { it.first == "user" }?.second ?: ""
+
+    /** The conversation so far, as (who, what). Yesterday's chat isn't "recent"; Memory brings it back when it matters. */
+    private fun recent(core: CoreBrain): List<Pair<String, String>> =
+        core.db.recent("chat", 6).filter { System.currentTimeMillis() - it.first < 3 * 3_600_000L }.map { it.second to it.third }
+
+    /** The parts' records and memories that bear on this question. */
     suspend fun gather(ctx: Context, question: String): String {
         val core = SeedRuntime.brain(ctx, Seeds.CORE) as CoreBrain
-        val k = core.g("contextNodes").toInt()
-        val kp = core.g("knowledgePassages").toInt()
-        val c = core.ctx
-        // "And when was that?" needs what they said just before.
-        val before = core.db.recent("chat", 2).lastOrNull { it.second == "user" }?.takeIf { System.currentTimeMillis() - it.first < 30 * 60_000 }?.third ?: ""
-        val (mem, kn, body, mind) = coroutineScope {
-            val m = async { Bus.request(c, Seeds.MEMORY, Msg.QUERY, JSONObject().put("text", question).put("before", before).put("k", k), 8_000) }
-            val n = async { Bus.request(c, Seeds.KNOWLEDGE, Msg.QUERY, JSONObject().put("text", question).put("k", kp), 8_000) }
-            val b = async { Bus.request(c, Seeds.BODY, Msg.STATUS, JSONObject(), 6_000) }
-            val d = async { Bus.request(c, Seeds.MIND, Msg.STATUS, JSONObject(), 6_000) }
-            listOf(m.await(), n.await(), b.await(), d.await())
-        }
-        val sb = StringBuilder()
-        body?.optString("summary")?.takeIf { it.isNotBlank() }?.let { sb.append("Body: ").append(it).append("\n") }
-        mind?.optString("summary")?.takeIf { it.isNotBlank() }?.let { sb.append("Mind: ").append(it).append("\n") }
-        People.mentioned(ctx, question).takeIf { it.isNotBlank() }?.let { sb.append("People you asked about (from Workshop):\n").append(it) }
-        val goals = core.db.goals().take(6)
-        if (goals.isNotEmpty()) sb.append("Open goals and steps: ").append(goals.joinToString("; ") { "${it.title} (${it.level})" }).append("\n")
-        mem?.optJSONArray("results")?.let { arr ->
-            val today = java.time.LocalDate.now()
-            val about = mem.optString("askedAbout")
-            if (arr.length() > 0) sb.append(when {
-                mem.optBoolean("newestFirst") -> "Related memories, newest first (today is $today):\n"
-                about.isNotBlank() -> "Related memories (today is $today; they asked about $about, so check each date):\n"
-                else -> "Related memories:\n"
-            })
-            for (i in 0 until arr.length()) {
-                val o = arr.optJSONObject(i) ?: continue
-                sb.append("- [").append(o.optString("kind")).append(", ").append(Text.stamp(o.optLong("created"))).append("] ")
-                    .append(Text.clip(o.optString("text").replace('\n', ' '), 280)).append("\n")
-            }
-        }
-        kn?.optJSONObject("quiz")?.let { q ->
-            sb.append("A review question is waiting for their answer: \"").append(q.optString("front"))
-                .append("\" Correct answer: \"").append(Text.clip(q.optString("back"), 300))
-                .append("\". If they've answered, judge it and use grade_card (right, close or wrong).\n")
-        }
-        kn?.optJSONArray("results")?.let { arr ->
-            if (arr.length() > 0) sb.append("From their library:\n")
-            for (i in 0 until arr.length()) {
-                val o = arr.optJSONObject(i) ?: continue
-                sb.append("- ").append(o.optString("title")).append(": ").append(Text.clip(o.optString("text").replace('\n', ' '), 600)).append("\n")
-            }
-        }
-        return Text.clip(sb.toString().trim(), 3500).ifBlank { "(The parts have nothing relevant yet.)" }
+        val before = before(core)
+        return gather(ctx, core, question, about(question, before), before)
     }
 
+    private suspend fun gather(ctx: Context, core: CoreBrain, question: String, about: Set<String>, before: String): String {
+        val c = core.ctx
+        val ask = JSONObject().put("kind", "ask").put("text", question).put("about", JSONArray(about.toList()))
+        val (mem, kn, records) = coroutineScope {
+            val m = async { Bus.request(c, Seeds.MEMORY, Msg.QUERY, JSONObject().put("text", question).put("before", before).put("k", core.g("contextNodes").toInt()), 8_000) }
+            val n = async { Bus.request(c, Seeds.KNOWLEDGE, Msg.QUERY, JSONObject().put("text", question).put("k", core.g("knowledgePassages").toInt()), 8_000) }
+            val r = listOf(Seeds.BODY, Seeds.MIND, Seeds.KNOWLEDGE).map { async { lines(Bus.request(c, it, Msg.BRIEF, ask, 6_000)) } }
+            Triple(m.await(), n.await(), r.awaitAll().flatten())
+        }
+        val now = LocalDateTime.now()
+        val own = Moment.mentioned(question, now.toLocalDate()) + records + coreLines(ctx, core, question, about, now)
+        val library = kn?.optJSONArray("results")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { it.optString("title") to it.optString("text") } } ?: emptyList()
+        return facts(own, People.mentioned(ctx, question), memories(mem, question, now), library)
+    }
+
+    private fun lines(r: JSONObject?): List<String> = r?.optJSONArray("lines")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
+
+    /** Core's own records: goals, reminders, people, and what the connected apps share. */
+    private fun coreLines(ctx: Context, core: CoreBrain, question: String, about: Set<String>, now: LocalDateTime): List<String> {
+        val out = ArrayList<String>()
+        val today = now.toLocalDate()
+        val day = About.DAY in about
+        if (day || About.GOALS in about) out.addAll(goals(core.db.goals()))
+        if (day || About.REMINDERS in about) {
+            val set = Later.all(ctx).filter { it.kind == Reminders.KIND && it.at > System.currentTimeMillis() }
+            if (set.isNotEmpty() || About.REMINDERS in about) out.add("Reminders set in Leaf: " + (if (set.isEmpty()) "none" else set.take(6).joinToString("; ") {
+                "${it.data.optString("text").trimEnd('.')} (${Moment.at(at(it.at), today).removePrefix("at ")})"
+            }) + ".")
+            if (About.REMINDERS in about) out.add("Timers and alarms live in the Clock app. Leaf can start them but can't see which are set.")
+        }
+        val shop = Connect.data(ctx, Mascot.WORKSHOP)
+        if (About.BUSINESS in about) out.addAll(Business.asked(shop))
+        else if (day || About.PROJECTS in about) shop.optInt("jobs_overdue", 0).takeIf { it > 0 }?.let { out.add("Workshop jobs overdue: $it.") }
+        if (about.any { it in setOf(About.FOOD, About.WATER, About.BODY) }) Connect.data(ctx, Mascot.DAILY_LOG).optString("today").takeIf { it.isNotBlank() }?.let { out.add("Daily Log today: $it.") }
+        if (About.SLEEP in about) Connect.data(ctx, Mascot.NIGHTWISE).optString("sleep_debt").takeIf { it.isNotBlank() }?.let { out.add("Sleep debt, from Nightwise: $it.") }
+        if (About.TRIPS in about) {
+            val rg = Connect.data(ctx, Mascot.ROCK_GEM)
+            rg.optString("next_trip").takeIf { it.isNotBlank() }?.let { out.add("Next trip in Rock & Gem Guide: $it.") }
+            if (rg.has("finds_total")) out.add("Finds logged in Rock & Gem Guide: ${rg.optInt("finds_total")}.")
+        }
+        for (p in core.db.people()) if (People.named(question, p.name)) {
+            out.add("${p.name}, someone they keep in touch with: last marked in touch ${Text.ago(p.last)}, aiming for every ${p.everyDays} days." + (if (p.note.isNotBlank()) " Note: ${p.note}" else ""))
+        }
+        return out
+    }
+
+    private fun at(ts: Long): LocalDateTime = Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()).toLocalDateTime()
+
+    fun goals(open: List<CoreDb.Goal>): List<String> {
+        fun some(name: String, level: String) = open.filter { it.level == level }.takeIf { it.isNotEmpty() }?.let { g -> "$name: ${g.takeLast(5).joinToString("; ") { it.title.trimEnd('.') }}." }
+        return listOfNotNull(some("Steps they set for today", "day"), some("Goals this week", "week"), some("Goals this month", "month"), some("Goals this year", "year"), some("Life goals", "life"))
+            .ifEmpty { listOf("Goals: none set.") }
+    }
+
+    private val WHAT_LEAF_SAID = Regex("\\b(you|leaf) (said|told|suggest\\w*|recommend\\w*|answered|mean|meant|advised)|\\b(did|have) you (say|said|tell|told|suggest\\w*)", RegexOption.IGNORE_CASE)
+
     /**
-     * Ask Leaf something. Uses the parts' knowledge, the current mode, and (if needed) one tool.
+     * Memories as dated lines. A saved chat gives only what they said: Leaf's own old replies aren't evidence,
+     * and a question they once asked isn't a fact, unless that's what they want back.
+     */
+    private fun memories(mem: JSONObject?, question: String, now: LocalDateTime): List<String> {
+        val arr = mem?.optJSONArray("results") ?: return emptyList()
+        val leafToo = WHAT_LEAF_SAID.containsMatchIn(question)
+        val newest = mem.optBoolean("newestFirst")
+        val rows = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+            .filter { leafToo || !it.optBoolean("onlyAsked") }
+            .map { o -> Triple(at(o.optLong("created")), Text.ago(o.optLong("created")), Text.clip((if (leafToo) o.optString("text") else Topics.theirWords(o.optString("kind"), o.optString("text"))).replace('\n', ' ').trim(), 280)) }
+            .filter { it.third.isNotBlank() }
+        val out = rows.mapIndexed { i, (day, ago, text) ->
+            val stamp = Days.past(day.toLocalDate(), now.toLocalDate()).let { if (ago == it || it == "today") it else "$it, $ago" }
+            (if (newest && rows.size > 1) (if (i == 0) "Latest, " else "Earlier, ") else "") + "$stamp: $text"
+        }
+        val span = mem.optString("askedAbout")
+        return if (span.isNotBlank() && out.isNotEmpty()) listOf("(They asked about $span. Only use a memory whose date fits.)") + out else out
+    }
+
+    private const val RECORDS_MAX = 2200
+    private const val MEMORY_MAX = 1500
+    private const val LIBRARY_MAX = 1300
+
+    /** Everything found, laid out for the model. Each kind has its own room, so a long one can't push another out. */
+    fun facts(records: List<String>, people: String, memories: List<String>, library: List<Pair<String, String>>): String = buildString {
+        fun section(head: String, lines: List<String>, max: Int) {
+            var room = max
+            val fit = lines.map { "- " + it.replace('\n', ' ').trim() }.takeWhile { l -> (room - l.length).also { room = it } >= 0 }
+            if (fit.isNotEmpty()) append(head).append("\n").append(fit.joinToString("\n")).append("\n")
+        }
+        section("Records:", records.filter { it.isNotBlank() }.distinct(), RECORDS_MAX)
+        section("People you asked about:", people.lines().filter { it.isNotBlank() }.map { it.removePrefix("- ") }, 600)
+        section("From their memory (use only what fits the question; if two disagree, the later one is current):", memories, MEMORY_MAX)
+        section("From their library:", library.map { (t, x) -> "$t: ${Text.clip(x.replace('\n', ' '), 620)}" }, LIBRARY_MAX)
+    }.trim()
+
+    // ------------------------------------------------------------------ answering
+
+    /** The message as the model sees it. [done] is what a tool just did, already told to them. */
+    fun prompt(now: LocalDateTime, facts: String, history: List<Pair<String, String>>, said: String, done: String? = null): String = buildString {
+        append(Moment.now(now)).append("\n\n")
+        if (facts.isNotBlank()) append("Facts for this message:\n").append(facts).append("\n\n")
+        else if (About.them(said)) append("Facts for this message: nothing recorded matches it.\n\n")
+        if (history.isNotEmpty()) append("Recent conversation:\n").append(history.joinToString("\n") { (who, text) ->
+            (if (who == "user") "Them: " else "Leaf: ") + Text.clip(text.replace('\n', ' '), 300)
+        }).append("\n\n")
+        append("They say: ").append(said)
+        if (done != null) append("\n\nDone just now, and already told to them: ").append(done).append("\nReply to the rest of what they said in one or two sentences, without repeating that.")
+    }
+
+    /** Facts rarely need invention: a low setting keeps a small model to what it was given. */
+    const val TEMPERATURE = 0.4
+
+    /**
+     * Ask Leaf something. Uses the parts' knowledge, the current mode, and (if they ask for it) one tool.
      * [onText] gets the words so far while they're being written; it isn't called on the main thread.
      */
     suspend fun answer(ctx: Context, question: String, mode: String = Persona.MODE_GUIDE, imagePath: String? = null, onText: ((String) -> Unit)? = null): Reply {
         val core = SeedRuntime.brain(ctx, Seeds.CORE) as CoreBrain
-        val known = gather(ctx, question)
-        val history = core.db.recent("chat", 6).joinToString("\n") { (_, role, text) ->
-            (if (role == "user") "Them: " else "Leaf: ") + Text.clip(text.replace('\n', ' '), 300)
-        }
-        val system = Persona.system(ctx, core, mode, Tools.describe(ctx))
-        val prompt = buildString {
-            append("What the parts know right now:\n").append(known).append("\n\n")
-            if (history.isNotBlank()) append("Recent conversation:\n").append(history).append("\n\n")
-            append("They say: ").append(question.trim())
-        }
-
-        val show = onText?.let { f -> { s: String -> Tools.visible(s).let { if (it.isNotEmpty()) f(it) } } }
+        val said = question.trim()
+        val history = recent(core)
+        val before = history.lastOrNull { it.first == "user" }?.second ?: ""
+        val about = about(said, before)
         var toolResult: String? = null
         val text = withContext(Dispatchers.Default) {
-            if (!Ai.canThink(ctx)) {
-                "No thinking model is loaded yet, so here is what the parts found:\n\n$known"
-            } else {
-                val first = Ai.generate(ctx, system, prompt, imagePath, keepIf = { Tools.parse(it).first != null }, onText = show)
-                if (first == null) {
-                    "The model couldn't answer (${Ai.lastError ?: "unknown error"}). Here is what the parts found:\n\n$known"
-                } else {
-                    val (call, rest) = Tools.parse(first)
-                    if (call == null) rest.ifBlank { "The model finished without saying anything. Here is what the parts found:\n\n$known" } else {
-                        toolResult = Tools.handle(ctx, call)
-                        val told = "You used the tool ${call.optString("name")}. Result: $toolResult\nNow reply to them in one or two sentences. Do not use another tool."
-                        // Carrying on in the same exchange saves reading the whole question again.
-                        val follow = Ai.followUp(told, show) ?: Ai.generate(ctx, system, "$prompt\n\n$told", temperature = 0.5, onText = show)
-                        (follow?.let { Tools.parse(it).second } ?: rest).ifBlank { toolResult!! }
-                    }
+            if (!Ai.canThink(ctx)) return@withContext "No thinking model is loaded yet, so here is what the parts found:\n\n${found(gather(ctx, core, said, about, before))}"
+            // First, anything they asked to be done. A photo is something to look at, not an instruction.
+            if (imagePath == null) {
+                val last = history.lastOrNull { it.first != "user" }?.second?.let { before to it }?.takeIf { before.isNotBlank() }
+                val call = Picker.choose(ctx, said, Picker.around(core, last))
+                if (call != null) {
+                    val r = Tools.handle(ctx, call)
+                    toolResult = r
+                    if (Picker.onlyThat(said, call)) return@withContext r
                 }
             }
+            val done = toolResult
+            val show = onText?.let { f -> { s: String -> Tools.visible(s).let { if (it.isNotEmpty()) f(if (done == null) it else "$done\n\n$it") } } }
+            val known = gather(ctx, core, said, about, before)
+            val first = Ai.generate(ctx, Persona.system(ctx, core, mode, about), prompt(LocalDateTime.now(), known, history, said, done), imagePath, TEMPERATURE, onText = show)
+                ?: return@withContext done ?: "The model couldn't answer (${Ai.lastError ?: "unknown error"}). Here is what the parts found:\n\n${found(known)}"
+            var (written, words) = Tools.parse(first)
+            if (done == null && written != null) {
+                // A model you trained yourself may still ask for its tool inside the reply.
+                toolResult = Picker.vet(written, said)?.let { Tools.handle(ctx, it) }
+                words = listOfNotNull(toolResult, words.takeIf { it.isNotBlank() && toolResult == null }).joinToString("\n\n")
+            }
+            if (toolResult == null) words = Claims.honest(words)
+            listOfNotNull(done, words.takeIf { it.isNotBlank() }).joinToString("\n\n")
+                .ifBlank { "The model finished without saying anything. Here is what the parts found:\n\n${found(known)}" }
         }
 
         core.db.add("chat", "user", question)
@@ -115,13 +214,35 @@ object Chat {
         return Reply(id, text, toolResult)
     }
 
+    private fun found(facts: String) = facts.ifBlank { "Nothing recorded matches that." }
+
     /** A one-off generation for a feature (briefing, review, decision helper…), grounded in the parts. */
     suspend fun compose(ctx: Context, task: String, facts: String, maxChars: Int = 1200): String? {
         val core = SeedRuntime.brain(ctx, Seeds.CORE) as CoreBrain
         if (!Ai.canThink(ctx)) return null
-        val system = Persona.system(ctx, core, Persona.MODE_GUIDE, "Do not use tools in this reply.")
+        val system = Persona.system(ctx, core, Persona.MODE_GUIDE, null)
         return withContext(Dispatchers.Default) {
-            Ai.generate(ctx, system, "$task\n\nFacts from the parts:\n$facts")?.let { Tools.parse(it).second.take(maxChars) }
+            Ai.generate(ctx, system, "$task\n\n${Moment.now(LocalDateTime.now())}\nFacts from the parts:\n$facts")?.let { Tools.parse(it).second.take(maxChars) }
         }
     }
+}
+
+/** Catches Leaf saying it did something when nothing was done this turn. */
+object Claims {
+    private val DID = Regex("\\b(I|I've|I have|I'll|I will)( have| just|'ve just)? ?(now )?(set|start|started|add|added|log|logged|schedule|scheduled|create|created|save|saved|record|recorded|sent|send|booked|book|ordered|order|deleted|delete|remind)\\b" +
+        "|\\b(timer|alarm|reminder|habit|mood|workout|water|note|glass(es)?)\\b[^.!?]{0,40}\\b(is|are|has been|have been|was)? ?(now )?(set|started|logged|saved|recorded|added|scheduled)\\b", RegexOption.IGNORE_CASE)
+    private val FINE = Regex("\\b(if|when|once|want|would|could|can|can't|cannot|not|haven't|didn't|don't|no|none|nothing|you've|you have|you had|you logged|yesterday|today so far|earlier|last)\\b|\\?", RegexOption.IGNORE_CASE)
+
+    fun untrue(sentence: String): Boolean = DID.containsMatchIn(sentence.replace('’', '\'')) && !FINE.containsMatchIn(sentence.replace('’', '\''))
+
+    /** The reply without any claim to have done something. If nothing else is left, it says plainly that nothing was done. */
+    fun honest(reply: String): String {
+        val parts = reply.split(Regex("(?<=[.!?])(?=\\s)"))
+        val kept = parts.filterNot { untrue(it) }
+        if (kept.size == parts.size) return reply
+        val rest = kept.joinToString("").trim()
+        return if (rest.isEmpty()) NOTHING_DONE else "$rest\n\n$NOTHING_DONE"
+    }
+
+    const val NOTHING_DONE = "I haven't set or saved anything for that. Tell me plainly what to do, like \"set a timer for ten minutes\" or \"remember my ring size is R\", and I will."
 }

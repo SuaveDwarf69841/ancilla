@@ -96,7 +96,7 @@ class VoiceActivity : ComponentActivity() {
                 try { Chat.answer(this@VoiceActivity, heard) } catch (e: Exception) { null }
             }
             val text = r?.text ?: "Sorry, I couldn't think just now. Check that a model is loaded in Settings."
-            reply.say(Prose.render(this@VoiceActivity, text + (r?.toolResult?.let { "\n\n$it" } ?: "")))
+            reply.say(Prose.render(this@VoiceActivity, text))
             val spoke = Voice.sayIfBuds(this@VoiceActivity, Voice.speakable(text)) { runOnUiThread { if (!busy) rest("Tap the microphone to keep talking.") } }
             rest(if (spoke) "Speaking through your Buds. Say \"Leaf, stop\" to stop." else "Tap the microphone to keep talking.")
             if (spoke) presence.mood = LeafPresence.Mood.SPEAKING

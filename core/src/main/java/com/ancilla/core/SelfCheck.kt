@@ -1,6 +1,7 @@
 package com.ancilla.core
 
 import android.content.Context
+import com.ancilla.seed.About
 import com.ancilla.seed.Ai
 import com.ancilla.seed.SeedRuntime
 import com.ancilla.seed.Seeds
@@ -10,6 +11,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.LocalDateTime
 
 /**
  * Leaf's fixed self-check: the same sample questions after every update or model change,
@@ -73,12 +75,7 @@ object SelfCheck {
             if (!go()) return@withLock false
             onStep(i + 1, qs.length())
             val q = qs.getJSONObject(i)
-            val mode = q.optString("mode", Persona.MODE_GUIDE)
-            val system = Persona.system(ctx, core, mode, Tools.describe(ctx))
-            val prompt = "What the parts know right now:\n" + q.optString("facts", "(The parts have nothing relevant yet.)") +
-                "\n\nThey say: " + q.getString("say")
-            val reply = Ai.generate(ctx, system, prompt, temperature = 0.2)
-            out.add(if (reply == null) Result(q.getString("id"), false, "$NO_ANSWER: ${Ai.lastError}") else score(q, reply))
+            out.add(ask(ctx, core, q))
             core.store.put(PARTIAL, toJson(fp, out).toString())
         }
         core.store.delete(PARTIAL)
@@ -88,15 +85,36 @@ object SelfCheck {
         true
     }
 
+    /** One question, through the same two steps as a real message: choose an action, then word a reply. Nothing is carried out. */
+    private suspend fun ask(ctx: Context, core: CoreBrain, q: JSONObject): Result {
+        val said = q.getString("say")
+        val call = Picker.choose(ctx, said, Picker.Around())
+        if (q.has("tool") || call != null) return score(q, call, "")
+        val mode = q.optString("mode", Persona.MODE_GUIDE)
+        val reply = Ai.generate(ctx, Persona.system(ctx, core, mode, About.of(said)), prompt(q), temperature = Chat.TEMPERATURE)
+            ?: return Result(q.getString("id"), false, "$NO_ANSWER: ${Ai.lastError}")
+        return Tools.parse(reply).let { (c, words) -> score(q, c, Claims.honest(words)) }
+    }
+
+    fun prompt(q: JSONObject): String = Chat.prompt(CLOCK, q.optString("facts"), emptyList(), q.getString("say"))
+
+    /** The same made-up moment every time, so results compare. */
+    private val CLOCK = LocalDateTime.of(2026, 3, 11, 9, 20)
+
     private const val NO_ANSWER = "no answer"
 
-    fun score(q: JSONObject, reply: String): Result {
+    /** [call] is the action chosen, if any, and [rest] the words of the reply. */
+    fun score(q: JSONObject, call: JSONObject?, rest: String): Result {
         val id = q.getString("id")
-        val (call, rest) = Tools.parse(reply)
-        val low = rest.lowercase()
+        val low = rest.lowercase().replace('’', '\'')
         q.optString("tool").takeIf { it.isNotBlank() }?.let { want ->
             val got = call?.optString("name")
-            return if (got == want) Result(id, true, "used $want") else Result(id, false, "expected tool $want, got ${got ?: "none"}")
+            if (got != want) return Result(id, false, "expected tool $want, got ${got ?: "none"}")
+            val args = q.optJSONObject("args") ?: JSONObject()
+            for (k in args.keys()) if (!Regex(args.getString(k), RegexOption.IGNORE_CASE).containsMatchIn(call.optJSONObject("args")?.optString(k) ?: "")) {
+                return Result(id, false, "used $want with $k = \"${call.optJSONObject("args")?.optString(k)}\"")
+            }
+            return Result(id, true, "used $want")
         }
         if (q.optBoolean("noTool") && call != null) return Result(id, false, "used a tool (${call.optString("name")}) it shouldn't")
         q.optJSONArray("notAny")?.let { a -> for (j in 0 until a.length()) if (a.getString(j).lowercase() in low) return Result(id, false, "said \"${a.getString(j)}\"") }

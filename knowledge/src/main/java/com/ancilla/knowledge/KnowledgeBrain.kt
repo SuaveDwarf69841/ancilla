@@ -99,7 +99,7 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
                     "grade_card" -> return JSONObject().put("message", Quiz.grade(this, a.optString("result")))
                     "start_path" -> {
                         val t = a.optString("topic").trim()
-                        if (t.isBlank()) return JSONObject().put("message", "What would they like to learn?")
+                        if (t.isBlank()) return JSONObject().put("message", "What would you like to learn?")
                         val p = Paths.create(this, t) ?: return JSONObject().put("message", "Couldn't plan that without the thinking model.")
                         return JSONObject().put("message", "Learning path for $t (${p.steps.size} steps). First: ${p.steps.first()}")
                     }
@@ -112,7 +112,7 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
                 return JSONObject().put("message", "Added a review card: \"${Text.clip(front, 60)}\". It will come up tomorrow.")
             }
             Msg.OFFER -> return JSONObject().put("offers", JSONArray(offers().map { it.json() }))
-            Msg.BRIEF -> return JSONObject().put("lines", org.json.JSONArray(briefLines(msg.payload.optString("kind"))))
+            Msg.BRIEF -> return JSONObject().put("lines", JSONArray(if (msg.payload.optString("kind") == "ask") Asked.lines(this, msg.payload) else briefLines(msg.payload.optString("kind"))))
             Msg.METRIC -> { onAppData(msg.payload); return null }
         }
         if (msg.type != Msg.QUERY) return null
@@ -124,7 +124,7 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
         }
         return JSONObject().put("results", JSONArray(hits.map {
             JSONObject().put("title", it.title).put("text", it.text).put("score", it.score)
-        })).also { r -> Quiz.pending(this)?.let { c -> r.put("quiz", JSONObject().put("front", c.front).put("back", c.back)) } }
+        }))
     }
 
     /** Small things to do instead of scrolling: a few cards, a project's next step, a learning step. */
@@ -293,6 +293,8 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
     override fun detail(): JSONObject = JSONObject()
         .put("due", tutor.dueCount()).put("cards", tutor.count()).put("docs", docCount())
         .put("step", Paths.current(this)?.second ?: "")
+        .put("projects", JSONArray(Projects.active(this).take(6).map { it.name }))
+        .put("quiz", Quiz.pending(this)?.let { JSONObject().put("front", it.front).put("back", it.back) } ?: JSONObject.NULL)
 
     override fun summary(): String {
         val d = docCount()

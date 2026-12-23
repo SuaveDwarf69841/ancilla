@@ -1,6 +1,7 @@
 package com.ancilla.core
 
 import android.content.Context
+import com.ancilla.seed.About
 import com.ancilla.seed.Lessons
 import com.ancilla.seed.Playbook
 import com.ancilla.seed.SeedRuntime
@@ -44,6 +45,17 @@ They: "Should I price this ring at $180?" Leaf: "Your materials and time come to
 They: "Explain hardness." Leaf (tutor mode): "Hint: what happens when you drag a steel knife across quartz, and why?"
 """
 
+    /** How Leaf treats facts. Kept apart from the character, so either can change without the other. */
+    private const val GROUNDING = """
+Facts:
+- About their life (sleep, training, moods, money, plans, people, what they said or did), use only the facts given with their message and what they say. Copy numbers, names and dates exactly.
+- If a fact is marked "not recorded" or isn't given, say you don't have it and what would fill the gap. Never guess it.
+- If what they say differs from a recorded fact, point out the difference.
+- About the world (how things work, general knowledge, sums), answer from what you know. Say so if you aren't sure.
+- You can set timers, reminders and alarms, keep notes, log water, training, moods and habits, quiz them and plan trips when they ask. Only say you did something if a fact says it was done.
+- You can't buy or pay, message or call anyone, look things up online, or delete anything. If they ask for that, say you can't.
+"""
+
     fun style(core: CoreBrain): String {
         val direct = core.g("directness")
         val depth = core.g("explainDepth")
@@ -60,12 +72,15 @@ They: "Explain hardness." Leaf (tutor mode): "Hint: what happens when you drag a
         else -> "Mode: guide."
     }
 
-    /** Playbook lines from every part, so Leaf follows what the parts have learned. */
-    fun playbooks(ctx: Context): String {
+    /**
+     * Playbook lines from the parts this message concerns, so what they've learned is followed without
+     * burying a small model in advice about something else. [about] null means every part.
+     */
+    fun playbooks(ctx: Context, mode: String, about: Set<String>?): String {
         val sb = StringBuilder()
         for (id in Seeds.ALL) {
             val b = SeedRuntime.brain(ctx, id)
-            val lines = Lessons.forReply(Playbook.lines(b), b.starters(), if (id == Seeds.CORE) 16 else 8)
+            val lines = fitting(id, Lessons.forReply(Playbook.lines(b), b.starters(), if (id == Seeds.CORE) 16 else 8), b.starters(), mode, about)
             if (lines.isEmpty()) continue
             sb.append(Seeds.name(id)).append(" playbook:\n")
             for (l in lines) sb.append("- ").append(l).append("\n")
@@ -73,13 +88,40 @@ They: "Explain hardness." Leaf (tutor mode): "Hint: what happens when you drag a
         return sb.toString().trim()
     }
 
-    fun system(ctx: Context, core: CoreBrain, mode: String, tools: String): String = buildString {
+    private val KEYED = Regex("^[a-z]+:\\s") // "hard: …" is wording for a notification, not guidance for a reply
+
+    /** The lines that fit this message. What Leaf learned about this person stays in whenever its part is concerned. */
+    fun fitting(id: String, lines: List<String>, starters: Collection<String>, mode: String, about: Set<String>?): List<String> {
+        val real = lines.filter { !KEYED.containsMatchIn(it) }
+        if (about == null) return real
+        fun any(vararg t: String) = t.any { it in about }
+        return when (id) {
+            Seeds.CORE -> real.filter { l ->
+                when {
+                    l.startsWith("Coaching:") -> any(About.TRAINING, About.HABITS, About.GOALS, About.FOCUS)
+                    l.startsWith("Tutoring:") -> mode != MODE_GUIDE
+                    l.startsWith("Planning:") -> any(About.GOALS, About.DAY)
+                    l.startsWith("Business:") -> any(About.BUSINESS)
+                    l.startsWith("Health and money:") -> any(About.BUSINESS, About.SLEEP, About.TRAINING, About.BODY, About.FOOD)
+                    else -> true
+                }
+            }
+            Seeds.MEMORY -> real.filter { it !in starters }
+            Seeds.BODY -> if (about.any { it in About.OF_BODY }) real else emptyList()
+            Seeds.MIND -> if (about.any { it in About.OF_MIND }) real else emptyList()
+            else -> if (mode != MODE_GUIDE || about.any { it in About.OF_KNOWLEDGE }) real else emptyList()
+        }
+    }
+
+    /** What the model is told about being Leaf. [about] is what the message concerns (see [About]), or null for a piece on the whole day. */
+    fun system(ctx: Context, core: CoreBrain, mode: String, about: Set<String>?): String = compose(style(core), mode, playbooks(ctx, mode, about))
+
+    fun compose(style: String, mode: String, playbooks: String): String = buildString {
         append(VALUES.trim()).append("\n\n")
         append(CHARACTER.trim()).append("\n\n")
-        append(style(core)).append("\n")
-        append(modeText(mode)).append("\n\n")
-        val pb = playbooks(ctx)
-        if (pb.isNotBlank()) append(pb).append("\n\n")
-        append(tools)
+        append(GROUNDING.trim()).append("\n\n")
+        append(style).append("\n")
+        append(modeText(mode))
+        if (playbooks.isNotBlank()) append("\n\n").append(playbooks)
     }
 }

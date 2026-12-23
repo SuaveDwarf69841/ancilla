@@ -1,0 +1,157 @@
+package com.ancilla.core
+
+import android.content.Context
+import com.ancilla.seed.Ai
+import com.ancilla.seed.Bus
+import com.ancilla.seed.Msg
+import com.ancilla.seed.Policy.Level
+import com.ancilla.seed.Seeds
+import com.ancilla.seed.Text
+import org.json.JSONObject
+
+/**
+ * Decides whether a message asks Leaf to do something, before Leaf words a reply. Asked on its own like this,
+ * a small model picks the right tool nearly every time. Asked in the middle of a long chat instruction, the
+ * same model often just says "timer set" and sets nothing.
+ *
+ * The model proposes; plain rules check it against the person's own words ([vet]), so a passing remark is
+ * never logged and an amount they didn't say is never made up.
+ */
+object Picker {
+    private const val HEAD = """You choose the action for Leaf, an assistant on one person's phone. Read what they just said and reply with one line and nothing else: an action from the list with its args, or the word none.
+Choose an action when they tell you to do it, or report something it records. Answer none when they ask a question, chat, or share a thought or feeling.
+
+Actions, each with example args:"""
+
+    private const val TAIL = """Leaf cannot buy, pay, message or call people, look things up online, or delete. For those answer none.
+Use only numbers and names they said. Leave out what they didn't say.
+
+Examples:
+"how much water have I had?" -> none
+"I had a glass of water" -> log_water {"glasses": 1}
+"I'm worn out" -> none
+"text Sam I'm late" -> none
+"did I walk today?" -> none
+"walked for an hour" -> log_workout {"kind": "walking", "minutes": 60}
+"remind me tomorrow at 8 to ring Jo" -> set_reminder {"at": "08:00", "day": "tomorrow", "text": "ring Jo"}
+"what do I need to remember?" -> none"""
+
+    fun system(tools: List<Tools.Tool>): String =
+        HEAD + "\n" + tools.joinToString("\n") { "${it.name} ${it.example} - ${it.what}" } + "\n\n" + TAIL
+
+    /** What the choice may depend on: names they already use, a question waiting for an answer, and the last exchange. */
+    data class Around(val habits: List<String> = emptyList(), val projects: List<String> = emptyList(), val quiz: Pair<String, String>? = null, val before: Pair<String, String>? = null)
+
+    fun prompt(said: String, around: Around): String = buildString {
+        if (around.habits.isNotEmpty()) append("Their habits: ").append(around.habits.joinToString("; ")).append("\n")
+        if (around.projects.isNotEmpty()) append("Their workshop projects: ").append(around.projects.joinToString("; ")).append("\n")
+        around.before?.let { (they, leaf) -> append("Just before, they said \"").append(Text.clip(they, 160)).append("\" and Leaf answered \"").append(Text.clip(leaf, 160)).append("\"\n") }
+        around.quiz?.let { (q, a) -> append("A study question is waiting: \"").append(q).append("\" The right answer: \"").append(Text.clip(a, 300))
+            .append("\" If this message answers it, or gives up on it, choose grade_card with right, close or wrong.\n") }
+        append("\"").append(said.trim().replace('"', '\'')).append("\" ->")
+    }
+
+    private val LINE = Regex("\\b([a-z]+(?:_[a-z]+)*)\\b\\s*(\\{.*\\})?", RegexOption.DOT_MATCHES_ALL)
+
+    /** The chosen action, or null for none or anything that isn't an action. */
+    fun parse(reply: String): JSONObject? {
+        val m = LINE.find(reply.trim().removePrefix("->").trim().lineSequence().firstOrNull() ?: return null) ?: return null
+        if (Tools.ALL.none { it.name == m.groupValues[1] }) return null
+        val args = try { JSONObject(m.groupValues[2].ifBlank { "{}" }) } catch (e: Exception) { JSONObject() }
+        return JSONObject().put("name", m.groupValues[1]).put("args", args)
+    }
+
+    // ------------------------------------------------------------------ checking the choice
+
+    private fun re(p: String) = Regex(p, RegexOption.IGNORE_CASE)
+    private val QUESTION = re("^\\s*(so |and |but |ok(ay)?,? |hey,? |leaf,? )*(did|do|does|have|has|had|am|is|are|was|were|how|what|when|where|who|which|why|should|will|would it|is it)\\b")
+    private val WONDERING = re("\\b(thinking (about|of)|might|maybe|wondering|not sure|considering|should i|would it|wish i|used to|going to try)\\b")
+    private val NOT_DONE = re("\\b(skipped|skip|missed|didn'?t|did not|haven'?t|have not|couldn'?t|can'?t|won'?t|forgot|no time|never|not today|don'?t feel)\\b")
+    private val REMEMBER = re("\\b(remember|don'?t forget|do not forget|note( that| down|:)?|write (this|that|it)? ?down|jot|keep in mind|for the record|save (this|that|to memory)|make a note|memori[sz]e)\\b")
+    private val MOOD = re("\\b(moods?|out of (5|five)|/ ?5)\\b")
+    /** Tools that record something they say happened. */
+    private val RECORDS = setOf("log_water", "log_workout", "log_sets", "log_mood", "log_bench", "log_find", "habit_done", "remember")
+    /** The ones that would be plainly wrong for something they say they didn't do. */
+    private val DID = setOf("log_water", "log_workout", "log_sets", "habit_done")
+    /** Tools that begin something new, which needs more than a passing thought. */
+    private val STARTS = setOf("add_habit", "add_goal", "start_path", "plan_trip", "set_level", "drop_habit")
+
+    /** The choice, corrected from their own words, or null if they didn't really ask for it. */
+    fun vet(call: JSONObject, said: String, quiz: Boolean = false): JSONObject? {
+        val name = call.optString("name")
+        val a = JSONObject((call.optJSONObject("args") ?: JSONObject()).toString())
+        val t = said.replace('’', '\'').trim()
+        val asks = QUESTION.containsMatchIn(t)
+        when {
+            name == "grade_card" && !quiz -> return null
+            name in RECORDS && asks -> return null
+            name in DID && NOT_DONE.containsMatchIn(t) -> return null
+            name in STARTS && (WONDERING.containsMatchIn(t) || (asks && t.endsWith("?"))) -> return null
+            name == "remember" && !REMEMBER.containsMatchIn(t) -> return null
+            name == "log_mood" && !MOOD.containsMatchIn(t) && Moment.numbers(t).none { it in 1.0..5.0 } -> return null
+        }
+        val seconds = Moment.seconds(t)
+        when (name) {
+            "remember" -> a.put("text", keep(a.optString("text"), t))
+            "set_timer" -> { a.remove("minutes"); a.remove("seconds"); seconds?.let { a.put("seconds", it) } }
+            "start_focus" -> if (seconds != null) a.put("minutes", (seconds + 59) / 60) else a.remove("minutes")
+            "log_workout", "log_bench" -> if (seconds != null) a.put("minutes", (seconds + 59) / 60) else a.remove("minutes")
+            "log_water" -> { a.remove("glasses"); (Moment.glasses(t) ?: Moment.numbers(t).singleOrNull())?.let { a.put("glasses", it) } }
+            "log_mood" -> { val n = Moment.numbers(t).filter { it in 1.0..5.0 }; if (n.size == 1) a.put("score", n[0].toInt()) }
+            "log_sets" -> { val n = Moment.numbers(t); if (Regex("\\d+").findAll(a.optString("reps")).any { it.value.toDouble() !in n }) a.remove("reps") }
+            "set_reminder" -> { a.put("said", t); if (seconds != null && re("\\bin\\b|\\bfrom now\\b").containsMatchIn(t)) { a.put("minutes", maxOf(1, (seconds + 59) / 60)); a.remove("at") } else a.remove("minutes") }
+            "set_alarm" -> a.put("said", t)
+            "plan_trip" -> a.put("said", t)
+        }
+        return JSONObject().put("name", name).put("args", a)
+    }
+
+    private val ASKED_TO = re("^\\s*(hey )?(leaf,? )?(please |can you |could you )*(remember|don'?t forget|do not forget|note( down)?|make a note|write (this |that |it )?down|keep in mind|for the record|save (this|that))( that| of| to memory)?[,:]? +")
+
+    /** What to remember: the model's wording, unless it dropped or changed a number or a word they used. Then their own words. */
+    private fun keep(text: String, said: String): String {
+        val own = said.replace(ASKED_TO, "").trim().trimEnd('.', '!').ifBlank { said }
+        val theirs = Text.terms(said).toSet()
+        val words = Text.terms(text)
+        val numbers = Regex("\\d+").findAll(own).map { it.value }.toSet()
+        val faithful = words.isNotEmpty() && words.all { it in theirs } && numbers.all { it in text } && Text.terms(own).all { it in words }
+        return if (faithful) text else own
+    }
+
+    private val ORDER = re("\\b(remind|reminder|timer|alarm|wake me|time me|quiz|test me|log|track(ing)?|remember|don'?t forget|note|add|start|stop|plan (a|my|the)? ?(trip|visit)|flash ?card|card|record|save|put|make|set|teach me|move me|focus)\\b")
+    private val ASKING = re("^\\s*(so |and |but |ok(ay)?,? |hey,? |leaf,? )*(what|how|why|when|where|who|whose|which|is|are|am|do|does|did|was|were|should|would)\\b")
+
+    /** Plain questions skip the choosing step, so they're answered sooner. */
+    fun worthAsking(said: String, quiz: Boolean): Boolean {
+        val t = said.replace('’', '\'').trim()
+        if (quiz) return true
+        return t.isNotEmpty() && !(ASKING.containsMatchIn(t) && !ORDER.containsMatchIn(t))
+    }
+
+    /** The tool call this message asks for, checked, or null. Needs the thinking model. */
+    suspend fun choose(ctx: Context, said: String, around: Around): JSONObject? {
+        if (!worthAsking(said, around.quiz != null)) return null
+        val tools = Tools.ALL.filter { Tools.level(ctx, it) != Level.NEVER && (it.name != "grade_card" || around.quiz != null) }
+        val reply = Ai.generate(ctx, system(tools), prompt(Text.clip(said, 600), around), temperature = 0.0) ?: return null
+        return parse(reply)?.let { vet(it, said, around.quiz != null) }
+    }
+
+    /** The names and the waiting question the choice may need. */
+    suspend fun around(core: CoreBrain, before: Pair<String, String>?): Around {
+        fun list(o: JSONObject?, key: String) = o?.optJSONArray(key)?.let { a -> (0 until a.length()).map { i -> a.optJSONObject(i)?.optString("name") ?: a.optString(i) } } ?: emptyList()
+        val mind = Bus.request(core.ctx, Seeds.MIND, Msg.STATUS, timeoutMs = 6_000)?.optJSONObject("detail")
+        val know = Bus.request(core.ctx, Seeds.KNOWLEDGE, Msg.STATUS, timeoutMs = 6_000)?.optJSONObject("detail")
+        return Around(list(mind, "habits"), list(know, "projects"), know?.optJSONObject("quiz")?.let { it.optString("front") to it.optString("back") }, before)
+    }
+
+    /**
+     * The message is only an instruction, so what the tool reports is the whole answer: exact, and there at once.
+     * Anything more (a question too, a second thought, a hard day) deserves words from Leaf as well.
+     */
+    fun onlyThat(said: String, call: JSONObject): Boolean {
+        val t = said.trim().trimEnd('.', '!', ' ')
+        if ('?' in t && !re("^\\s*(can|could|will|would) you\\b").containsMatchIn(t)) return call.optString("name") in setOf("quiz_me", "grade_card", "add_card")
+        if (call.optString("name") == "log_mood" && (call.optJSONObject("args")?.optInt("score", 3) ?: 3) <= 2) return false
+        return Regex("[.!?]\\s+\\p{L}").findAll(t).none() || call.optString("name") in setOf("add_card", "log_bench", "grade_card")
+    }
+}

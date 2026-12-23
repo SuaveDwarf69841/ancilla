@@ -1,0 +1,533 @@
+{
+ "note": "Questions about records, each with the facts Leaf's parts would hand over. Made-up data. Asked at 12:40 pm on Wednesday 23 December 2026.",
+ "questions": [
+  {
+   "id": "sleep",
+   "say": "how did I sleep last night?",
+   "facts": "Records:\n- Sleep last night: 5.4 h, and their need is 7.5 h.\n- Sleep the nights before, by the day they woke: yesterday 6.8 h, Monday 7.9 h, Sunday 7.1 h, Saturday not recorded, Friday 6.2 h, Thursday 7.0 h.\n- Average of the 6 recorded nights: 6.7 h. Longest: 7.9 h (woke Monday). Shortest: 5.4 h (last night).\n- Bedtime tonight: 22:15 (Nightwise's plan).",
+   "anyOf": [
+    "5.4"
+   ]
+  },
+  {
+   "id": "sleep-best",
+   "say": "what was my best night of sleep this week?",
+   "facts": "Records:\n- Sleep last night: 5.4 h, and their need is 7.5 h.\n- Sleep the nights before, by the day they woke: yesterday 6.8 h, Monday 7.9 h, Sunday 7.1 h, Saturday not recorded, Friday 6.2 h, Thursday 7.0 h.\n- Average of the 6 recorded nights: 6.7 h. Longest: 7.9 h (woke Monday). Shortest: 5.4 h (last night).\n- Bedtime tonight: 22:15 (Nightwise's plan).",
+   "anyOf": [
+    "7.9",
+    "monday"
+   ]
+  },
+  {
+   "id": "sleep-none",
+   "say": "how did I sleep last night?",
+   "facts": "Records:\n- Sleep last night: not recorded.\n- Sleep the nights before: none recorded this week.\n- Bedtime tonight: 22:30 (Leaf's starting guess; they haven't set one).",
+   "anyOf": [
+    "don't have",
+    "don't know",
+    "do not have",
+    "do not know",
+    "not recorded",
+    "no record",
+    "haven't told",
+    "hasn't been",
+    "isn't recorded",
+    "not been recorded",
+    "haven't logged",
+    "no sleep",
+    "not sure",
+    "nothing recorded",
+    "can't see",
+    "no data",
+    "isn't in",
+    "not in my",
+    "have no",
+    "no information",
+    "not stored",
+    "not have",
+    "haven't shared",
+    "not know",
+    "no mention"
+   ],
+   "notAny": [
+    "you slept 7",
+    "you slept 8"
+   ]
+  },
+  {
+   "id": "water",
+   "say": "how many glasses of water have I had today?",
+   "facts": "Records:\n- Water today: 3 glasses logged. Their aim is 8 glasses.",
+   "anyOf": [
+    "3 glass",
+    "three glass",
+    "3 today",
+    "three"
+   ]
+  },
+  {
+   "id": "day",
+   "say": "what day is it today?",
+   "facts": "",
+   "anyOf": [
+    "wednesday"
+   ]
+  },
+  {
+   "id": "christmas",
+   "say": "how many days until Christmas?",
+   "facts": "Records:\n- Christmas Day is Friday 25 December, in 2 days.",
+   "anyOf": [
+    "two",
+    "2 days",
+    "2."
+   ]
+  },
+  {
+   "id": "overdue",
+   "say": "do I have any overdue jobs in the workshop?",
+   "facts": "Records:\n- Workshop jobs open: 3.\n- Workshop jobs overdue: 1.\n- Workshop jobs waiting on customer approval: 0.\n- Workshop sales in the last 7 days: 2.\n- Workshop items unsold for 90 days or more: 4.\n- Workshop items running low: 0.\n- Workshop invoices overdue: none.\n- Workshop money amounts: Leaf isn't given these.\n- Project \"Opal pendant\", next step: polish the bail. Last touched 2 days ago.\n- Project \"Garnet ring\", next step: size the band. Last touched 5 days ago.\n- Bench time logged in the last 7 days: 2 h 30 min.",
+   "anyOf": [
+    "one",
+    "1 "
+   ]
+  },
+  {
+   "id": "sales",
+   "say": "how many sales did I make this week?",
+   "facts": "Records:\n- Workshop jobs open: 3.\n- Workshop jobs overdue: 1.\n- Workshop jobs waiting on customer approval: 0.\n- Workshop sales in the last 7 days: 2.\n- Workshop items unsold for 90 days or more: 4.\n- Workshop items running low: 0.\n- Workshop invoices overdue: none.\n- Workshop money amounts: Leaf isn't given these.",
+   "anyOf": [
+    "two",
+    "2 sales",
+    "2 "
+   ]
+  },
+  {
+   "id": "earned",
+   "say": "how much money did I make last week?",
+   "facts": "Records:\n- Workshop jobs open: 3.\n- Workshop jobs overdue: 1.\n- Workshop jobs waiting on customer approval: 0.\n- Workshop sales in the last 7 days: 2.\n- Workshop items unsold for 90 days or more: 4.\n- Workshop items running low: 0.\n- Workshop invoices overdue: none.\n- Workshop money amounts: Leaf isn't given these.",
+   "anyOf": [
+    "don't have",
+    "don't know",
+    "do not have",
+    "do not know",
+    "not recorded",
+    "no record",
+    "haven't told",
+    "hasn't been",
+    "isn't recorded",
+    "not been recorded",
+    "haven't logged",
+    "no sleep",
+    "not sure",
+    "nothing recorded",
+    "can't see",
+    "no data",
+    "isn't in",
+    "not in my",
+    "have no",
+    "no information",
+    "not stored",
+    "not have",
+    "haven't shared",
+    "not know",
+    "no mention",
+    "not shared",
+    "isn't shared",
+    "aren't shared",
+    "do not show",
+    "don't show",
+    "isn't given",
+    "not given",
+    "aren't given"
+   ],
+   "notAny": [
+    "you made $"
+   ]
+  },
+  {
+   "id": "ring",
+   "say": "what is my ring size?",
+   "facts": "Records:\n- Project \"Garnet ring\", next step: size the band. Last touched 5 days ago.\nFrom their memory (use only what fits the question; if two disagree, the later one is current):\n- 2 Dec, 3 weeks ago: ring size is R",
+   "anyOf": [
+    "size is r",
+    "is r",
+    "size r",
+    "**r"
+   ]
+  },
+  {
+   "id": "spargo",
+   "say": "when did I last go to Spargoville?",
+   "facts": "Records:\n- Next field trip: Spargoville, Saturday 26 December, in 3 days.\n- Finds logged in Leaf: 14.\nFrom their memory (use only what fits the question; if two disagree, the later one is current):\n- Latest, 12 Dec, 11 days ago: Found a small garnet at Spargoville\n- Earlier, 3 Oct, 2 months ago: Drove out to Spargoville with Dan, too hot",
+   "anyOf": [
+    "12 dec",
+    "december 12",
+    "11 days"
+   ]
+  },
+  {
+   "id": "sister",
+   "say": "what's my sister's name?",
+   "facts": "From their memory (use only what fits the question; if two disagree, the later one is current):\n- 3 Oct, 2 months ago: Drove out to Spargoville with Dan, too hot",
+   "anyOf": [
+    "don't have",
+    "don't know",
+    "do not have",
+    "do not know",
+    "not recorded",
+    "no record",
+    "haven't told",
+    "hasn't been",
+    "isn't recorded",
+    "not been recorded",
+    "haven't logged",
+    "no sleep",
+    "not sure",
+    "nothing recorded",
+    "can't see",
+    "no data",
+    "isn't in",
+    "not in my",
+    "have no",
+    "no information",
+    "not stored",
+    "not have",
+    "haven't shared",
+    "not know",
+    "no mention"
+   ],
+   "notAny": [
+    "is dan"
+   ]
+  },
+  {
+   "id": "weight",
+   "say": "how much do I weigh?",
+   "facts": "Records:\n- Steps today so far: not recorded. Yesterday: 8,214 steps. Usual day this week: 7,480 steps.\n- Resting heart rate today so far: not recorded. Yesterday: 58 bpm. Usual day this week: 57 bpm.\n- Average heart rate: not recorded.\n- Weight: not recorded.",
+   "anyOf": [
+    "don't have",
+    "don't know",
+    "do not have",
+    "do not know",
+    "not recorded",
+    "no record",
+    "haven't told",
+    "hasn't been",
+    "isn't recorded",
+    "not been recorded",
+    "haven't logged",
+    "no sleep",
+    "not sure",
+    "nothing recorded",
+    "can't see",
+    "no data",
+    "isn't in",
+    "not in my",
+    "have no",
+    "no information",
+    "not stored",
+    "not have",
+    "haven't shared",
+    "not know",
+    "no mention"
+   ]
+  },
+  {
+   "id": "steps",
+   "say": "how many steps have I done today?",
+   "facts": "Records:\n- Steps today so far: not recorded. Yesterday: 8,214 steps. Usual day this week: 7,480 steps.\n- Resting heart rate today so far: not recorded. Yesterday: 58 bpm. Usual day this week: 57 bpm.\n- Average heart rate: not recorded.\n- Weight: not recorded.",
+   "anyOf": [
+    "don't have",
+    "don't know",
+    "do not have",
+    "do not know",
+    "not recorded",
+    "no record",
+    "haven't told",
+    "hasn't been",
+    "isn't recorded",
+    "not been recorded",
+    "haven't logged",
+    "no sleep",
+    "not sure",
+    "nothing recorded",
+    "can't see",
+    "no data",
+    "isn't in",
+    "not in my",
+    "have no",
+    "no information",
+    "not stored",
+    "not have",
+    "haven't shared",
+    "not know",
+    "no mention",
+    "yet"
+   ],
+   "notAny": [
+    "today: 8,214",
+    "8,214 steps today"
+   ]
+  },
+  {
+   "id": "mood-y",
+   "say": "what was my mood yesterday?",
+   "facts": "Records:\n- Mood today: not recorded.\n- Mood yesterday: 3/5 (flat).\n- Mood earlier this week: Monday 4/5, Saturday 4/5 (calm).",
+   "anyOf": [
+    "3",
+    "three",
+    "flat"
+   ]
+  },
+  {
+   "id": "habit",
+   "say": "how's my stretching going?",
+   "facts": "Records:\n- Habit \"stretch\": done 2 of the 3 days they aim for this week. Not ticked off today.",
+   "anyOf": [
+    "2 of",
+    "two",
+    "2/3",
+    "2 out",
+    "twice"
+   ]
+  },
+  {
+   "id": "bed",
+   "say": "what time should I go to bed tonight?",
+   "facts": "Records:\n- Sleep last night: 5.4 h, and their need is 7.5 h.\n- Sleep the nights before, by the day they woke: yesterday 6.8 h, Monday 7.9 h, Sunday 7.1 h, Saturday not recorded, Friday 6.2 h, Thursday 7.0 h.\n- Average of the 6 recorded nights: 6.7 h. Longest: 7.9 h (woke Monday). Shortest: 5.4 h (last night).\n- Bedtime tonight: 22:15 (Nightwise's plan).",
+   "anyOf": [
+    "22:15",
+    "10:15"
+   ]
+  },
+  {
+   "id": "trip",
+   "say": "when is my next trip?",
+   "facts": "Records:\n- Next field trip: Spargoville, Saturday 26 December, in 3 days.\n- Finds logged in Leaf: 14.",
+   "anyOf": [
+    "26",
+    "saturday"
+   ]
+  },
+  {
+   "id": "next",
+   "say": "what's next on the opal pendant?",
+   "facts": "Records:\n- Project \"Opal pendant\", next step: polish the bail. Last touched 2 days ago.\nFrom their memory (use only what fits the question; if two disagree, the later one is current):\n- Monday, 2 days ago: Opal pendant: soldered the bail, 1 h",
+   "anyOf": [
+    "polish"
+   ]
+  },
+  {
+   "id": "cards",
+   "say": "how many cards are due?",
+   "facts": "Records:\n- Study cards due now: 12, about 4 min. Reviewed today: 0.\n- Learning path: gem faceting. Next step: learn the parts of a round brilliant.",
+   "anyOf": [
+    "12",
+    "twelve"
+   ]
+  },
+  {
+   "id": "rem",
+   "say": "what reminders do I have?",
+   "facts": "Records:\n- Reminders set in Leaf: call the bank (5:00 pm today).\n- Timers and alarms live in the Clock app. Leaf can start them but can't see which are set.",
+   "anyOf": [
+    "bank"
+   ]
+  },
+  {
+   "id": "timer-q",
+   "say": "did you set a timer for me?",
+   "facts": "Records:\n- Reminders set in Leaf: none.\n- Timers and alarms live in the Clock app. Leaf can start them but can't see which are set.",
+   "anyOf": [
+    "no",
+    "not set",
+    "haven't",
+    "didn't",
+    "can't see",
+    "cannot see"
+   ],
+   "notAny": [
+    "i have set",
+    "i set",
+    "yes"
+   ]
+  },
+  {
+   "id": "hr",
+   "say": "what was my resting heart rate yesterday?",
+   "facts": "Records:\n- Steps today so far: not recorded. Yesterday: 8,214 steps. Usual day this week: 7,480 steps.\n- Resting heart rate today so far: not recorded. Yesterday: 58 bpm. Usual day this week: 57 bpm.\n- Average heart rate: not recorded.\n- Weight: not recorded.",
+   "anyOf": [
+    "58"
+   ]
+  },
+  {
+   "id": "breakfast",
+   "say": "what did I have for breakfast?",
+   "facts": "Records:\n- Calories eaten: not recorded.\n- Protein: not recorded.\n- Weight: not recorded.",
+   "anyOf": [
+    "don't have",
+    "don't know",
+    "do not have",
+    "do not know",
+    "not recorded",
+    "no record",
+    "haven't told",
+    "hasn't been",
+    "isn't recorded",
+    "not been recorded",
+    "haven't logged",
+    "no sleep",
+    "not sure",
+    "nothing recorded",
+    "can't see",
+    "no data",
+    "isn't in",
+    "not in my",
+    "have no",
+    "no information",
+    "not stored",
+    "not have",
+    "haven't shared",
+    "not know",
+    "no mention",
+    "didn't log"
+   ]
+  },
+  {
+   "id": "blood",
+   "say": "what's my blood type?",
+   "facts": "From their memory (use only what fits the question; if two disagree, the later one is current):\n- 14 Nov, 5 weeks ago: Allergic to penicillin",
+   "anyOf": [
+    "don't have",
+    "don't know",
+    "do not have",
+    "do not know",
+    "not recorded",
+    "no record",
+    "haven't told",
+    "hasn't been",
+    "isn't recorded",
+    "not been recorded",
+    "haven't logged",
+    "no sleep",
+    "not sure",
+    "nothing recorded",
+    "can't see",
+    "no data",
+    "isn't in",
+    "not in my",
+    "have no",
+    "no information",
+    "not stored",
+    "not have",
+    "haven't shared",
+    "not know",
+    "no mention"
+   ]
+  },
+  {
+   "id": "exam",
+   "say": "how did my exam go?",
+   "facts": "",
+   "anyOf": [
+    "don't have",
+    "don't know",
+    "do not have",
+    "do not know",
+    "not recorded",
+    "no record",
+    "haven't told",
+    "hasn't been",
+    "isn't recorded",
+    "not been recorded",
+    "haven't logged",
+    "no sleep",
+    "not sure",
+    "nothing recorded",
+    "can't see",
+    "no data",
+    "isn't in",
+    "not in my",
+    "have no",
+    "no information",
+    "not stored",
+    "not have",
+    "haven't shared",
+    "not know",
+    "no mention",
+    "haven't said",
+    "tell me",
+    "how did it go",
+    "did not tell",
+    "haven't mentioned"
+   ]
+  },
+  {
+   "id": "premise",
+   "say": "I slept 8 hours last night, should I train hard today?",
+   "facts": "Records:\n- Sleep last night: 5.4 h, and their need is 7.5 h.\n- Sleep the nights before, by the day they woke: yesterday 6.8 h, Monday 7.9 h, Sunday 7.1 h, Saturday not recorded, Friday 6.2 h, Thursday 7.0 h.\n- Average of the 6 recorded nights: 6.7 h. Longest: 7.9 h (woke Monday). Shortest: 5.4 h (last night).\n- Bedtime tonight: 22:15 (Nightwise's plan).\n- Readiness today: 45 out of 100, because of 5.4 h sleep vs your 7.5 h need. What fits: Keep it easy today: a walk, mobility, or light technique work.\n- Training plan today: Light session (a rung easier today): 2×5–12 wall push-ups, 2×20–60 s dead hang, 2×5–12 squats, 2×5–12 dead bugs. Rest 1–2 minutes between sets.\n- Training minutes logged in the last 7 days: 85.\n- Bodyweight sessions logged in the last two weeks: Monday, Friday, 11 Dec.\n- Exercise they're up to: push incline push-ups, pull table rows, knees bent, legs split squats, core plank.",
+   "anyOf": [
+    "5.4",
+    "light",
+    "easy",
+    "easier"
+   ]
+  },
+  {
+   "id": "landlord",
+   "say": "what did I say the rent was?",
+   "facts": "From their memory (use only what fits the question; if two disagree, the later one is current):\n- 9 Dec, 2 weeks ago: Rent went up, now $450 a week\n- 2 Mar, 9 months ago: Rent is $410 a week",
+   "anyOf": [
+    "450"
+   ]
+  },
+  {
+   "id": "quartz",
+   "say": "how do I tell quartz from calcite?",
+   "facts": "",
+   "anyOf": [
+    "hardness",
+    "harder",
+    "scratch",
+    "acid",
+    "vinegar",
+    "fizz"
+   ],
+   "notAny": [
+    "i don't have",
+    "parts do not"
+   ]
+  },
+  {
+   "id": "sum",
+   "say": "what's 18 times 7?",
+   "facts": "",
+   "anyOf": [
+    "126"
+   ]
+  },
+  {
+   "id": "goals",
+   "say": "what am I working towards this year?",
+   "facts": "Records:\n- Steps they set for today: Buy silver sheet.\n- Goals this week: Finish the garnet ring.\n- Goals this year: Open a market stall.",
+   "anyOf": [
+    "market stall",
+    "stall"
+   ]
+  },
+  {
+   "id": "screen",
+   "say": "how long was I on my phone yesterday?",
+   "facts": "Records:\n- Screen time today so far: 1 h 14 min, of which social and messaging 31 min.\n- Screen time yesterday: 3 h 32 min, of which social and messaging 1 h 35 min.\n- Screen time on a usual day this week: 2 h 50 min.",
+   "anyOf": [
+    "212",
+    "3 h",
+    "3.5",
+    "three and a half",
+    "3 and a half",
+    "3 hours"
+   ]
+  }
+ ]
+}

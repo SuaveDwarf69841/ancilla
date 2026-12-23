@@ -238,6 +238,20 @@ object Business {
         return sb.toString()
     }
 
+    /** Every figure Workshop shares, zeros included, for a question about the business. */
+    fun asked(w: JSONObject): List<String> {
+        if (w.length() == 0) return listOf("Workshop app: not connected, so there are no job, stock or sales figures.")
+        fun n(key: String, what: String) = if (w.has(key) && !w.isNull(key)) "$what: ${w.optInt(key)}." else null
+        return listOfNotNull(
+            n("jobs_open", "Workshop jobs open"), n("jobs_overdue", "Workshop jobs overdue"),
+            n("jobs_awaiting_approval", "Workshop jobs waiting on customer approval"),
+            n("sales_7d", "Workshop sales in the last 7 days"),
+            n("slow_stock", "Workshop items unsold for 90 days or more"), n("low_stock", "Workshop items running low"),
+            if (w.has("cash_warning")) "Workshop invoices overdue: ${w.optString("cash_warning").ifBlank { "none" }.removeSuffix(" overdue")}." else null,
+            "Workshop money amounts: Leaf isn't given these.",
+        )
+    }
+
     /** One business nudge a day at most, shown in Workshop if you allowed Leaf there. */
     fun daily(ctx: Context) {
         val l = lines(ctx).lines().filter { it.isNotBlank() }
@@ -278,16 +292,23 @@ object People {
         } finally { w.endTransaction() }
     }
 
-    /** Details only when your question names that person. */
-    fun mentioned(ctx: Context, question: String): String {
-        val q = question.lowercase()
-        return db(ctx).readableDatabase.rawQuery("SELECT label, name, details FROM people", arrayOf<String>()).use { c ->
+    /** Details only when your question names that person, by first name or in full. */
+    fun mentioned(ctx: Context, question: String): String =
+        db(ctx).readableDatabase.rawQuery("SELECT name, details FROM people", arrayOf<String>()).use { c ->
             val sb = StringBuilder()
-            while (c.moveToNext()) {
-                val name = c.getString(1)
-                if (name.length >= 3 && q.contains(name.lowercase().substringBefore(' '))) sb.append("- ").append(c.getString(0)).append(": ").append(c.getString(2)).append("\n")
+            while (c.moveToNext()) if (named(question, c.getString(0))) {
+                sb.append("- ").append(line(c.getString(0), try { JSONObject(c.getString(1)) } catch (e: Exception) { JSONObject() })).append("\n")
             }
             sb.toString()
         }
+
+    /** The first name as a word of its own: "Ann" isn't named by "planning". */
+    fun named(text: String, name: String): Boolean {
+        val first = name.trim().substringBefore(' ')
+        return first.length >= 2 && Regex("(?<![\\p{L}])${Regex.escape(first)}('s|’s)?(?![\\p{L}])", RegexOption.IGNORE_CASE).findAll(text)
+            .any { first.length >= 4 || it.value[0].isUpperCase() || text.none(Char::isUpperCase) } // "Will" and "will", "Al" and "al"
     }
+
+    fun line(name: String, d: JSONObject): String = "$name (${d.optString("role").ifBlank { "contact" }} in Workshop). " +
+        "Last sale: ${d.optString("last").ifBlank { "not recorded" }}. Birthday: ${d.optString("bday").ifBlank { "not recorded" }}."
 }
