@@ -60,9 +60,8 @@ abstract class SeedBrain(val ctx: Context) {
     /** The starting lines of this part's playbook: plain guidance it follows and refines. */
     open fun starterPlaybook(): List<String> = emptyList()
 
-    fun ensureBuiltins() = plantBuiltins()
-
-    private fun plantBuiltins() {
+    /** Not grouped into one save: on a fresh install that made waking the first part a second slower. */
+    fun ensureBuiltins() {
         for (s in builtinSkills()) skills.add(s.id, s.type, s.spec, builtin = true)
         val pb = starterPlaybook()
         if (pb.isEmpty()) return
