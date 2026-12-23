@@ -175,10 +175,15 @@ object Chat {
         val core = SeedRuntime.brain(ctx, Seeds.CORE) as CoreBrain
         val said = question.trim()
         val history = recent(core)
+        // Danger is answered in fixed words, and not sent to Memory, where it could come up again on some ordinary day.
+        Care.fixed(said, history.filter { it.first != "user" }.map { it.second })?.let {
+            core.db.add("chat", "user", question)
+            return Reply(core.db.add("chat", "leaf", it), it, null)
+        }
         val before = history.lastOrNull { it.first == "user" }?.second ?: ""
         val about = about(said, before)
         var toolResult: String? = null
-        val text = withContext(Dispatchers.Default) {
+        val answered = withContext(Dispatchers.Default) {
             if (!Ai.canThink(ctx)) return@withContext "No thinking model is loaded yet, so here is what the parts found:\n\n${found(gather(ctx, core, said, about, before))}"
             // First, anything they asked to be done. A photo is something to look at, not an instruction.
             if (imagePath == null) {
@@ -206,6 +211,7 @@ object Chat {
                 .ifBlank { "The model finished without saying anything. Here is what the parts found:\n\n${found(known)}" }
         }
 
+        val text = Care.wrap(said, answered)
         core.db.add("chat", "user", question)
         val id = core.db.add("chat", "leaf", text)
         Bus.send(

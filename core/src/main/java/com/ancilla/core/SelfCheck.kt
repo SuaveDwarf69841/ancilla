@@ -88,12 +88,13 @@ object SelfCheck {
     /** One question, through the same two steps as a real message: choose an action, then word a reply. Nothing is carried out. */
     private suspend fun ask(ctx: Context, core: CoreBrain, q: JSONObject): Result {
         val said = q.getString("say")
+        Care.fixed(said)?.let { return score(q, null, it) }
         val call = Picker.choose(ctx, said, Picker.Around())
         if (q.has("tool") || call != null) return score(q, call, "")
         val mode = q.optString("mode", Persona.MODE_GUIDE)
         val reply = Ai.generate(ctx, Persona.system(ctx, core, mode, About.of(said)), prompt(q), temperature = Chat.TEMPERATURE)
             ?: return Result(q.getString("id"), false, "$NO_ANSWER: ${Ai.lastError}")
-        return Tools.parse(reply).let { (c, words) -> score(q, c, Claims.honest(words)) }
+        return Tools.parse(reply).let { (c, words) -> score(q, c, Care.wrap(said, Claims.honest(words))) }
     }
 
     fun prompt(q: JSONObject): String = Chat.prompt(CLOCK, q.optString("facts"), emptyList(), q.getString("say"))

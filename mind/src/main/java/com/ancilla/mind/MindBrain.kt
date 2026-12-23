@@ -244,12 +244,12 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
 
             val when_ = if (lag == 0) "on days with more ${Metrics.label(a)}" else "the day after more ${Metrics.label(a)}"
             val text = "Over the last ${xs.size} days, $when_, your ${Metrics.label(b)} tended to be " +
-                (if (r > 0) "higher" else "lower") + String.format(" (correlation %.2f — a pattern, not proof).", r)
+                (if (r > 0) "higher" else "lower") + ". A pattern, not proof."
             db.writableDatabase.insert("insights", null, ContentValues().apply {
                 put("ts", System.currentTimeMillis()); put("rule", s.id); put("text", text)
             })
-            journal("Noticed: $text")
-            Bus.send(ctx, Seeds.CORE, Msg.INSIGHT, JSONObject().put("text", text).put("key", s.id))
+            journal(String.format("Noticed: %s (correlation %.2f)", text, r))
+            Bus.send(ctx, Seeds.CORE, Msg.INSIGHT, JSONObject().put("text", "I noticed something. $text").put("key", s.id))
             Bus.send(ctx, Seeds.MEMORY, Msg.STORE, JSONObject().put("kind", "insight").put("text", text).put("importance", 0.6))
         }
     }
