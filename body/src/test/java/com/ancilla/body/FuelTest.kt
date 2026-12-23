@@ -32,3 +32,8 @@ class FuelWeekTest {
         assertEquals(null, Fuel.weekLine(listOf(8.0), 8.0, emptyList(), listOf(80.0)))
     }
 }
+
+class FuelWeekNoTargetTest {
+    @org.junit.Test fun noTargetNoCount() = org.junit.Assert.assertEquals("Food this week: water averaged 6 glasses a day.",
+        Fuel.weekLine(listOf(6.0, 6.0, 6.0), 0.0, emptyList(), emptyList()))
+}

@@ -44,3 +44,9 @@ class StepsStemTest {
         org.junit.Assert.assertEquals("Cutting a cabochon", Steps.match(names, "walk me through how to cut a cab"))
     }
 }
+
+class StepsBriefOneWordTest {
+    private val names = listOf("Cutting a cabochon", "Setting a cabochon", "Soldering a bezel")
+    @Test fun oneSharedWordIsNotEnough() =
+        org.junit.Assert.assertNull(Steps.briefLine(names, "Home office", "set up the desk", null))
+}
