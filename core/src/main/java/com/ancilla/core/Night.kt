@@ -151,10 +151,10 @@ class NightWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
             val wm = WorkManager.getInstance(ctx)
             val st = Policy.store(ctx)
             val policy = if (st.get("night:plan") == PLAN) ExistingPeriodicWorkPolicy.KEEP else ExistingPeriodicWorkPolicy.UPDATE
+            // Android refuses a job that needs an idle phone if it also sets its own waiting time between tries.
             val idle = Constraints.Builder().setRequiresCharging(true).setRequiresDeviceIdle(true).build()
             wm.enqueueUniquePeriodicWork("leaf-night", policy,
-                PeriodicWorkRequestBuilder<NightWorker>(3, TimeUnit.HOURS).setConstraints(idle)
-                    .setBackoffCriteria(BackoffPolicy.LINEAR, 1, TimeUnit.MINUTES).build())
+                PeriodicWorkRequestBuilder<NightWorker>(3, TimeUnit.HOURS).setConstraints(idle).build())
             // For nights when the phone never lay idle on the charger for long enough.
             val charging = Constraints.Builder().setRequiresCharging(true).build()
             wm.enqueueUniquePeriodicWork("leaf-night-catch-up", policy,
