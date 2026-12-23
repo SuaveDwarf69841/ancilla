@@ -119,6 +119,9 @@ class DemoActivity : Activity() {
             put("steps", JSONArray(listOf("Learn the parts of a cut stone", "Choose a forgiving first material", "Set the angles for quartz", "Cut a practice pavilion", "Polish and check meets")).toString())
         })
         Projects.add(k, "Jasper pendant", "Sand the back flat")
+        k.store.put("bench", JSONArray(listOf(5 to 45, 3 to 90, 2 to 30, 0 to 40).map { (ago, min) ->
+            JSONObject().put("p", "Jasper pendant").put("min", min).put("done", "sanding").put("day", LocalDate.now().minusDays(ago.toLong()).toString())
+        }).toString())
     }
 
     private fun memory() {
