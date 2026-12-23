@@ -7,6 +7,7 @@
         <activity android:name=".PerfModelActivity" android:exported="true" android:launchMode="standard" />
         <activity android:name=".WidgetPreviewActivity" android:exported="true" />
         <receiver android:name=".BackgroundCheckReceiver" android:exported="true" />
+        <receiver android:name=".RehearsalReceiver" android:exported="true" />
         <receiver android:name=".LinkCheckReceiver" android:exported="true" />
     </application>
 </manifest>

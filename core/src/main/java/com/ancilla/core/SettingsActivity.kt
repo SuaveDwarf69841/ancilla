@@ -166,7 +166,7 @@ class SettingsActivity : ComponentActivity() {
         val mic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         card(pad = 8, top = 12) {
             navRow(S.drawable.i_play, "Leaf's voice", Voice.chosen(a) ?: "The phone's default voice") { pickVoice() }
-            navRow(S.drawable.i_mic, "Microphone", if (mic) "Allowed, only while you talk or while Leaf speaks" else "Tap to allow, so you can talk to Leaf") { if (!mic) askMic.launch(Manifest.permission.RECORD_AUDIO) else toast("Already allowed.") }
+            navRow(S.drawable.i_mic, "Microphone", if (mic) "Allowed. It's only on while you talk or while Leaf speaks." else "Tap to allow, so you can talk to Leaf") { if (!mic) askMic.launch(Manifest.permission.RECORD_AUDIO) else toast("Already allowed.") }
         }
         card(top = 12) {
             fun nudge(name: String, value: Float, less: String, more: String, set: (Float) -> Unit) {
@@ -182,6 +182,14 @@ class SettingsActivity : ComponentActivity() {
             btn("Hear it", Btn.PRIMARY, S.drawable.i_play) { sample() }
         }
         card(top = 12) { toggle("Use other Bluetooth headphones too", "Leaf treats them like your Buds.", Voice.anyHeadset(a)) { Voice.setAnyHeadset(a, it); draw() } }
+        section("Hands-free")
+        card(top = 0) {
+            toggle("Keep the conversation going", "Leaf answers in your Buds, then listens again until you say \"Leaf, stop\". It works with the screen off.", Talk.wanted(a)) { Talk.setWanted(a, it) }
+            label("Stop listening after a quiet spell of", 15.5f, face = Look.medium(context)).setPadding(0, dp(10), 0, dp(8))
+            segmented(Talk.LIMITS.map { "$it" to "$it min" }, "${Talk.limit(a)}") { Talk.setLimit(a, it.toInt()) }
+            fine("While you follow a step-by-step guide it waits 30 minutes, so you can work between steps.")
+            fine(if (PhoneEars.onPhone(a)) "Your phone turns your speech into text by itself. Your voice never leaves it." else PhoneEars.NOT_ON_PHONE)
+        }
         section("More voices")
         card(top = 0) {
             label("In Android's text-to-speech settings, choose Speech Services by Google, then install English voices for Australia, the UK or the US. Each has male voices that work offline.", 14.5f, pal.muted)
@@ -194,7 +202,7 @@ class SettingsActivity : ComponentActivity() {
         }
     }
 
-    private fun sample() { if (!Voice.sayIfBuds(this, "Leaf here. This is how I'll sound. If it grates, there are others.")) toast("Connect your Buds to hear it. Leaf never speaks from the phone.") }
+    private fun sample() { if (!Voice.sayIfBuds(this, "Leaf here. This is how I'll sound. If it grates, there are others.") { alert(Talk.NO_VOICE) }) toast("Connect your Buds to hear it. Leaf never speaks from the phone.") }
 
     private fun pickVoice() = Voice.voices(this) { list ->
         if (list.isEmpty()) { alert("No offline English voices are installed yet. \"More voices\" below shows how to add some."); return@voices }
@@ -229,7 +237,7 @@ class SettingsActivity : ComponentActivity() {
             )
             fine("Quiet hours start and end on the hour.")
         }
-        card(top = 12) { toggle("Pause Leaf", "No reading and no nudges.", Policy.paused(a)) { Policy.setPaused(a, it); LeafWidget.refresh(a) } }
+        card(top = 12) { toggle("Pause Leaf", "No reading and no nudges.", Policy.paused(a)) { Policy.setPaused(a, it); if (it) Voice.stop(); LeafWidget.refresh(a) } }
     }
 
     private fun pickTime(h: Int, m: Int, then: (Int, Int) -> Unit) = TimePickerDialog(this, { _, hh, mm -> then(hh, mm) }, h, m, true).show()

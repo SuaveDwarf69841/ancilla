@@ -312,7 +312,7 @@ def lock():
         adb("shell", "am", "start", "-W", "-n", f"{PKG}/.WidgetPreviewActivity"); time.sleep(2); shot("lock-widget")
         need("Leaf is here when you need it.")
         if any(n["content-desc"].startswith("Done: ") for n in nodes()): raise AssertionError("the widget shows your step while the lock is on")
-        for where, secret in (("com.ancilla.body.MainActivity", "Readiness"), ("com.ancilla.core.VoiceActivity", "Listen again"), ("com.ancilla.core.MainActivity", "Talk")):
+        for where, secret in (("com.ancilla.body.MainActivity", "Readiness"), ("com.ancilla.core.VoiceActivity", "Microphone off"), ("com.ancilla.core.MainActivity", "Talk")):
             show(where); shut(where, secret)
         shot("locked"); back()  # Back leaves Leaf; it doesn't get past the lock
         if find("Talk"): raise AssertionError("Back got past the lock")

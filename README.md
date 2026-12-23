@@ -67,7 +67,13 @@ Leaf is a private guide that lives only on your phone (built for a Galaxy S24 Ul
 
 ## Voice
 
-Leaf speaks only through Galaxy Buds (never the phone speaker or a watch). Say "Leaf, stop" while it speaks to stop it. Push-to-talk: the Talk button, the quick-settings tile, the home widget, or a Buds long-press once Leaf is your default digital assistant (Settings › Apps › Default apps › Digital assistant app, then set the Buds long-press to Voice assistant in Galaxy Wearable).
+Leaf speaks only through Galaxy Buds (never the phone speaker or a watch). Say "Leaf, stop" while it speaks to stop it.
+
+Hands-free (`Talk.kt`, `Conversation.kt`): Leaf listens, answers and listens again until you say "Leaf, stop", tap Stop, put the Buds away or stay quiet for a while (2 minutes unless you change it). It only starts when you start it. The screen and a notification show it's on, and it carries on with the screen off. After 30 seconds without an exchange it only answers what starts with "Leaf", or what sounds like an emergency. "Leaf, wait" cuts an answer short. In a step-by-step guide, "next", "back" and "repeat" work without its name or the thinking model, and it waits 30 minutes between steps.
+
+Speech becomes text with Android's on-device recogniser only (`PhoneEars.kt`), and Leaf only uses voices that need no network. If the phone lacks either, Leaf says so. There is no online fallback.
+
+To start talking: the Talk button, the quick-settings tile, the home widget, or a Buds long-press once Leaf is your default digital assistant (Settings › Apps › Default apps › Digital assistant app, then set the Buds long-press to Voice assistant in Galaxy Wearable).
 
 ## Your apps
 
@@ -89,5 +95,5 @@ Patterns need at least a week of data. Leaf gets more useful after the first cou
 
 - Not yet tested on a real device; first runs may need fixes.
 - The Buds long-press relies on Samsung passing it to the default assistant; if it doesn't, use the tile or widget.
-- Speech recognition and the voice use the phone's own on-device engines.
+- Speech recognition and the voice use the phone's own on-device engines, so how well they hear you in a noisy workshop is up to the phone. Hands-free has only been tried on a simulated phone with a stand-in for the voice and the Buds.
 - Location is approximate (about 2 km), and patterns are correlations, not proof. Leaf is not a doctor.

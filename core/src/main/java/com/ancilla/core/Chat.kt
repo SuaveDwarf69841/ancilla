@@ -76,8 +76,9 @@ object Chat {
     /**
      * Ask Leaf something. Uses the parts' knowledge, the current mode, and (if needed) one tool.
      * [onText] gets the words so far while they're being written; it isn't called on the main thread.
+     * [aloud] is for an answer they'll hear, not read.
      */
-    suspend fun answer(ctx: Context, question: String, mode: String = Persona.MODE_GUIDE, imagePath: String? = null, onText: ((String) -> Unit)? = null): Reply {
+    suspend fun answer(ctx: Context, question: String, mode: String = Persona.MODE_GUIDE, imagePath: String? = null, aloud: Boolean = false, onText: ((String) -> Unit)? = null): Reply {
         val core = SeedRuntime.brain(ctx, Seeds.CORE) as CoreBrain
         // Danger is answered in fixed words, and not sent to Memory, where it could come up again on some ordinary day.
         val said = core.db.recent("chat", 6).filter { it.second != "user" && System.currentTimeMillis() - it.first < 2 * 3_600_000L }.map { it.third }
@@ -94,6 +95,7 @@ object Chat {
             append("What the parts know right now:\n").append(known).append("\n\n")
             if (history.isNotBlank()) append("Recent conversation:\n").append(history).append("\n\n")
             append("They say: ").append(question.trim())
+            if (aloud) append("\n\n(They are listening, not reading. Answer in one to three short spoken sentences, with no lists or headings.)")
         }
 
         val show = onText?.let { f -> { s: String -> Tools.visible(s).let { if (it.isNotEmpty()) f(it) } } }
