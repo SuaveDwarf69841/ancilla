@@ -26,7 +26,7 @@ class TalkService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == STOP) { Voice.stop(); return START_NOT_STICKY }
+        if (intent?.action == STOP) { Voice.stop(); stopSelf(); return START_NOT_STICKY }
         try {
             ServiceCompat.startForeground(this, NOTE, note(), if (Build.VERSION.SDK_INT >= 30) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0)
             up = true

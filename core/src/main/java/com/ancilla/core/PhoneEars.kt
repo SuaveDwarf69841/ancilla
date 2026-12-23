@@ -36,8 +36,6 @@ import kotlin.coroutines.resume
  */
 class PhoneEars(private val ctx: Context, private val onLevel: (Float) -> Unit = {}) : Ears {
     private var recognizer: SpeechRecognizer? = null
-    private var language: String? = null
-
     /** Why Leaf can't listen, in words for the person. [pack] is a language that Android could fetch to fix it. */
     class Problem(val why: String, val pack: String? = null)
 
@@ -121,6 +119,8 @@ class PhoneEars(private val ctx: Context, private val onLevel: (Float) -> Unit =
     companion object {
         const val NOT_ON_PHONE = "This phone can't turn speech into text by itself, and Leaf won't send your voice anywhere else. You can still type in Talk."
         const val NO_PACK = "To understand speech without the internet, your phone needs its offline language pack."
+        /** The installed language pack that suits you best, once [check] has found it. */
+        private var language: String? = null
         private const val NO_ANSWER = "Your phone's speech recognition isn't answering. Try again in a moment."
 
         /** Whether Leaf may use the microphone and the phone can understand speech by itself. */

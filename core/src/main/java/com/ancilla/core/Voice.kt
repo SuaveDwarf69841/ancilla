@@ -157,6 +157,8 @@ object Voice {
     /** Starts the phone's text-to-speech if needed. False if it isn't there or won't start. */
     private suspend fun ready(ctx: Context): Boolean = withContext(Dispatchers.Main.immediate) {
         val wait = ttsReady ?: CompletableDeferred<Boolean>().also { d ->
+            // Sound files left behind if Leaf was closed while speaking.
+            ctx.cacheDir.listFiles { f -> f.name.startsWith("leaf-voice") }?.forEach { it.delete() }
             ttsReady = d
             tts = TextToSpeech(ctx.applicationContext) { status -> d.complete(status == TextToSpeech.SUCCESS) }
         }
@@ -288,9 +290,6 @@ object Voice {
             } catch (e: IllegalStateException) { } finally { t.release() }
         }
     }
-
-    /** Sound files left behind if Leaf was closed while speaking. */
-    fun tidy(ctx: Context) { ctx.cacheDir.listFiles { f -> f.name.startsWith("leaf-voice") }?.forEach { it.delete() } }
 
     /** Turn an on-screen answer into something that sounds right: no markdown, no tool tags, not too long. */
     fun speakable(text: String): String = text

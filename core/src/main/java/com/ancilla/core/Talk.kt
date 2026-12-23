@@ -159,7 +159,8 @@ object Talk {
                 Ear.Quiet -> return "I didn't catch that. Tap the microphone to try again."
             }
             when (TalkRules.meant(text, 0)) {
-                TalkRules.Meant.STOP -> return Conversation.STOPPED
+                // "Good night" ends a conversation, but on its own it deserves an answer.
+                TalkRules.Meant.STOP -> if (text.contains("stop", ignoreCase = true)) return Conversation.STOPPED
                 TalkRules.Meant.NOTHING, TalkRules.Meant.NAME_ONLY -> return "I didn't catch that. Tap the microphone to try again."
                 else -> {}
             }
@@ -210,7 +211,13 @@ object Talk {
             val mouth = stand?.mouth ?: Voice.BudsMouth(ctx, line?.buds ?: Voice.buds(ctx) ?: return NO_BUDS, inCall = line != null)
             val talk = Conversation(
                 stand?.ears ?: ears, mouth, limit(ctx) * 60_000L,
-                think = { q -> think(ctx, q, aloud = true) }, show = ::show, blocked = { blocked(ctx) }, waiting = { toSay.poll()?.first },
+                think = { q -> think(ctx, q, aloud = true) },
+                show = { s ->
+                    // The model may have been put away during a quiet spell. Fetch it while you're still speaking.
+                    if (s is Conversation.Step.Hearing && state.value.let { it.hearing.isEmpty() && !it.byName }) Ai.warm(ctx)
+                    show(s)
+                },
+                blocked = { blocked(ctx) }, waiting = { toSay.poll()?.first },
                 now = SystemClock::elapsedRealtime,
             )
             talking = talk
