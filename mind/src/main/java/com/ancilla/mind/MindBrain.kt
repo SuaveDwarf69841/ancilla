@@ -107,7 +107,7 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
             val name = { d: java.time.DayOfWeek -> d.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH) + "s" }
             return "Over the last two months your mood tends to be best on ${name(hi.key)} and lowest on ${name(lo.key)}."
         }
-        /** "Focused for 95 minutes today, your most this week." Nothing on a day without focus. */
+        /** "Focused for 1 h 35 min today, your most this week." Nothing on a day without focus. */
         fun focusTodayLine(today: Int, lastSix: List<Int>): String? {
             if (today <= 0) return null
             val best = lastSix.count { it > 0 } >= 2 && today > (lastSix.maxOrNull() ?: 0)
