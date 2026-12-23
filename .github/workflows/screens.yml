@@ -38,6 +38,10 @@ jobs:
           api-level: 34
           target: google_apis
           arch: x86_64
+          # The default device is 320x640 and Android won't stretch a screen past three times that, so the
+          # pictures came out 1080x1920: shorter than the phone Leaf is for, and hiding faults of a tall page.
+          profile: pixel_6
+          ram-size: 4096M
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: MODES=${{ matrix.night }} bash .github/scripts/screens.sh shots

@@ -17,5 +17,9 @@
             android:name=".StepsActivity"
             android:exported="false"
             android:label="Leaf · Guide" />
+        <activity
+            android:name=".LearnedActivity"
+            android:exported="false"
+            android:label="Leaf · What you've learned" />
     </application>
 </manifest>

@@ -31,6 +31,13 @@ object Steps {
         }
     }
 
+    /** Morning: a guide that fits the active project's next step, unless one is already under way. */
+    fun briefLine(names: List<String>, project: String, next: String, current: String?): String? {
+        if (current != null) return null
+        val g = match(names, "$project $next") ?: return null
+        return "There's a step-by-step guide for that: say \"walk me through ${g.lowercase()}\"."
+    }
+
     fun say(steps: List<String>, i: Int) = "Step ${i + 1} of ${steps.size}: ${steps[i]}"
 
     fun start(kb: KnowledgeBrain, topic: String): String {

@@ -7,6 +7,10 @@ body|com.ancilla.body.MainActivity||2
 mind|com.ancilla.mind.MainActivity||3
 learn|com.ancilla.knowledge.LearnActivity||2
 review|com.ancilla.knowledge.LearnActivity|--es show review|0
+lesson|com.ancilla.knowledge.LearnActivity|--es show lesson|0
+practise|com.ancilla.knowledge.LearnActivity|--es show practise|0
+guide|com.ancilla.knowledge.LearnActivity|--es guide Sleep|0
+learned|com.ancilla.knowledge.LearnedActivity||1
 library|com.ancilla.knowledge.MainActivity||0
 steps|com.ancilla.knowledge.StepsActivity|--es guide "Cutting a cabochon"|0
 memory|com.ancilla.memory.MainActivity||1

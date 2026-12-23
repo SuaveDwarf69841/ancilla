@@ -83,7 +83,7 @@ class MainActivity : SeedActivity() {
                 pickMany("Starter guides", "Written for you and stored on the phone.", Packs.packs(this@MainActivity), "Add to library") { names -> add("Adding…") { names.map { Packs.addPack(this@MainActivity, kb, it) } } }
             }
             follow = box()
-            navRow(S.drawable.i_learn, "Learn from it", "Cards, learning paths and projects", hue) { startActivity(android.content.Intent(this@MainActivity, LearnActivity::class.java)) }
+            navRow(S.drawable.i_learn, "Learn from it", "Short lessons, cards and projects", hue) { startActivity(android.content.Intent(this@MainActivity, LearnActivity::class.java)) }
         }
         status = col.box().label("", 14f, Look.p(this).muted).apply { visibility = android.view.View.GONE; setPadding(dp(4), dp(10), dp(4), 0) }
         shelf = col.box()
@@ -96,9 +96,9 @@ class MainActivity : SeedActivity() {
             follow.navRow(S.drawable.i_project, "Step-by-step guides", Steps.at(kb)?.let { (g, i) -> "$g, step ${i + 1}" } ?: "Follow one at the bench, a step at a time", hue) { StepsActivity.choose(this@MainActivity, kb) }
             shelf.removeAllViews()
             shelf.section(if (n == 0L) "On the shelf" else "On the shelf, $n")
-            shelf.card(top = 0) {
-                if (docs.isEmpty()) label("Empty so far. The starter guides are a quick way to begin.", 14.5f, Look.p(context).muted)
-                for (t in docs) label(t, 15.5f).setPadding(0, dp(7), 0, dp(7))
+            if (docs.isEmpty()) shelf.card(top = 0) { label("Empty so far. The starter guides are a quick way to begin.", 14.5f, Look.p(context).muted) }
+            else shelf.card(pad = 8, top = 0) {
+                for (t in docs.distinct()) navRow(S.drawable.i_library, t, "", hue) { startActivity(android.content.Intent(this@MainActivity, LearnActivity::class.java).putExtra("guide", t)) }
             }
         }
     }
