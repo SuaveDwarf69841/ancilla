@@ -146,6 +146,8 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
                 out.addAll(Program.weekLines(this))
                 WindDown.reviewLine(this)?.let { out.add(it) }
                 Fuel.weekLine(this)?.let { out.add(it) }
+                Heart.weekLine((0..6).mapNotNull { day(today.minusDays(it.toLong()).toString())["rhr"] },
+                    (7..27).mapNotNull { day(today.minusDays(it.toLong()).toString())["rhr"] })?.let { out.add(it) }
             }
         }
         return out
