@@ -46,7 +46,7 @@ internal object Asked {
     }
 
     fun habit(h: Routines.Item): String =
-        "Habit \"${h.name}\": done ${h.week.count { it }} of the ${h.perWeek} days they aim for this week. ${if (h.doneToday) "Done today." else "Not ticked off today."}"
+        "Habit \"${h.name}\": ${h.week.count { it }.let { n -> if (n == 0) "not done yet this week" else "done on $n day${if (n == 1) "" else "s"} so far this week" }}; they aim for ${h.perWeek}. ${if (h.doneToday) "Done today." else "Not done yet today."}"
 
     /** "3 h 32 min" reads better than 212 min, and is easier to repeat correctly. */
     private fun hm(min: Double): String { val m = min.toInt(); return if (m < 60) "$m min" else "${m / 60} h ${m % 60} min" }

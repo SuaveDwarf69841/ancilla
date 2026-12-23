@@ -189,8 +189,9 @@ object StepPlan {
         val shown = on.map { it.id }.toSet()
         val other = own.filter { it.id !in shown }.sortedBy { it.day ?: LocalDate.MAX }
         return listOfNotNull(
-            "Steps for today: ${if (on.isEmpty()) "none" else on.joinToString("; ") { t(it) }}.",
-            if (done.isEmpty()) null else "Steps finished today: ${done.joinToString("; ") { t(it) }}.",
+            // The number first: asked for "the steps", a small model otherwise gives the first and stops.
+            if (on.isEmpty()) "Steps for today: none." else "${on.size} step${if (on.size == 1) "" else "s"} for today: ${on.joinToString("; ") { t(it) }}.",
+            if (done.isEmpty()) null else "${done.size} step${if (done.size == 1) "" else "s"} finished today: ${done.joinToString("; ") { t(it) }}.",
         ) + goals.take(5).map { g ->
             "Goal${when (g.level) { "month" -> " for this month"; "year" -> " for this year"; "life" -> " for life"; else -> "" }}: ${t(g)}. " +
                 (tree.next(g)?.let { "Next step: ${t(it)}${at(it)}." } ?: "It has no next step yet.")

@@ -153,7 +153,7 @@ class StepPlanTest {
 
     @Test fun `Talk gets each goal with the step that comes next`() {
         val all = ladder.with(3) { it.copy(day = today) } + Goal(7, null, "day", "Ring the dentist.", day = today.plusDays(1))
-        assertEquals(listOf("Steps for today: Sort the rough into cut and keep.",
+        assertEquals(listOf("1 step for today: Sort the rough into cut and keep.",
             "Goal for this year: Cut and set my first faceted stone. Next step: Sort the rough into cut and keep (today).",
             "Goal for this year: Sell at three new markets. Next step: Ring the market organiser.",
             "Other steps: Ring the dentist (tomorrow)."), StepPlan.facts(all, StepPlan.on(all, today), emptyList(), today))

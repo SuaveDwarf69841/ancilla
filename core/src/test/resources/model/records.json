@@ -283,7 +283,7 @@
   {
    "id": "habit",
    "say": "how's my stretching going?",
-   "facts": "Records:\n- Habit \"stretch\": done 2 of the 3 days they aim for this week. Not ticked off today.",
+   "facts": "Records:\n- Habit \"stretch\": done on 2 days so far this week; they aim for 3. Not done yet today.",
    "anyOf": [
     "2 of",
     "two",
@@ -511,7 +511,7 @@
   {
    "id": "goals",
    "say": "what am I working towards this year?",
-   "facts": "Records:\n- Steps for today: Buy silver sheet.\n- Goal for this month: Finish the garnet ring. Next step: Buy silver sheet (today).\n- Goal for this year: Open a market stall. Next step: Ring the market office (Friday).",
+   "facts": "Records:\n- 1 step for today: Buy silver sheet.\n- Goal for this month: Finish the garnet ring. Next step: Buy silver sheet (today).\n- Goal for this year: Open a market stall. Next step: Ring the market office (Friday).",
    "anyOf": [
     "market stall",
     "stall"
@@ -520,7 +520,7 @@
   {
    "id": "ladder",
    "say": "what's next for selling at the markets?",
-   "facts": "Records:\n- What's next for their goal \"Sell at three new markets\": Photograph every finished piece.\n- Steps for today: Sort the rough into cut and keep; Ring the dentist.\n- Goal for this year: Cut and set my first faceted stone. Next step: Sort the rough into cut and keep (today).\n- Goal for this year: Sell at three new markets. Next step: Photograph every finished piece.",
+   "facts": "Records:\n- What's next for their goal \"Sell at three new markets\": Photograph every finished piece.\n- 2 steps for today: Sort the rough into cut and keep; Ring the dentist.\n- Goal for this year: Cut and set my first faceted stone. Next step: Sort the rough into cut and keep (today).\n- Goal for this year: Sell at three new markets. Next step: Photograph every finished piece.",
    "anyOf": [
     "photo"
    ]

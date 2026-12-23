@@ -188,11 +188,31 @@ object Chat {
         mode != Persona.MODE_GUIDE && STRAIGHT.containsMatchIn(said) -> "They want the straight answer. Give it plainly."
         mode == Persona.MODE_SOCRATIC -> "Socratic: reply with one short question that leads them to it. Don't say the answer."
         mode == Persona.MODE_TUTOR && '?' in said -> "Tutor: give one hint, not the answer."
-        facts.isNotBlank() && FIGURE.containsMatchIn(said) && About.them(said) -> "They mention a figure. If the facts have a different one, say the recorded figure first."
+        facts.isNotBlank() && About.them(said) -> unrecorded(said, facts)?.let { they ->
+            recorded(said, they, facts)?.let { "They said \"$they\", but the record says $it. Start your reply by telling them the recorded figure, then answer from it." }
+                ?: "They said \"$they\", but no record has that figure. If a record has another figure for the same thing, say that one first and answer from it."
+        }
         else -> null
     }
 
-    private val FIGURE = Regex("\\d|\\b(two|three|four|five|six|seven|eight|nine|ten) (hours|glasses|days|sessions|steps)\\b", RegexOption.IGNORE_CASE)
+    private val FIGURE = Regex("(?<![\\w.])(\\d[\\d,]*(?:\\.\\d+)?k?|two|three|four|five|six|seven|eight|nine|ten)[ -]?(steps|hours?|hrs?|h|glasses|days|nights|sessions|workouts|times|kilos?|kgs?|minutes|mins?|reps|jobs|sales|cards|grams|g|kcal|calories)\\b", RegexOption.IGNORE_CASE)
+
+    /** A figure they mention that no record has: "10,000 steps" when the records say 8,214. */
+    fun unrecorded(said: String, facts: String): String? {
+        fun n(s: String) = s.replace(",", "").let { t -> if (t.endsWith("k", true)) t.dropLast(1).toDoubleOrNull()?.times(1000) else t.toDoubleOrNull() ?: Moment.numbers(t).firstOrNull() }
+        val known = Regex("\\d[\\d,]*(?:\\.\\d+)?").findAll(facts).mapNotNull { n(it.value.trimEnd(',')) }.toSet()
+        return FIGURE.findAll(said).firstOrNull { m -> n(m.groupValues[1])?.let { it !in known } == true }?.value
+    }
+
+    /** What the record says about the thing they gave a figure for: steps, water or sleep, on the day they mean. */
+    private fun recorded(said: String, they: String, facts: String): String? {
+        val s = said.lowercase()
+        val about = when { "step" in they.lowercase() -> "Steps"; "glass" in they.lowercase() -> "Water"; Regex("\\bsle(ep|pt)").containsMatchIn(s) -> "Sleep"; else -> return null }
+        val line = facts.lineSequence().map { it.removePrefix("- ") }.firstOrNull { it.startsWith(about) } ?: return null
+        val parts = line.split(Regex("(?<=\\.) ")).map { it.trimEnd('.') }
+        val part = (if ("yesterday" in s) parts.firstOrNull { it.startsWith("Yesterday") } ?: return null else parts.first()).takeIf { p -> p.any(Char::isDigit) } ?: return null
+        return if (part.startsWith("Yesterday")) "${about.lowercase()} yesterday: ${part.substringAfter(": ")}" else part.replaceFirstChar { it.lowercase() }
+    }
 
     /** Facts rarely need invention: a low setting keeps a small model to what it was given. */
     const val TEMPERATURE = 0.4

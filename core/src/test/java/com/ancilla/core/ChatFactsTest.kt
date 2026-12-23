@@ -38,7 +38,11 @@ class ChatFactsTest {
         assertEquals("", note("what's an agate?", "Records:\n- ${Chat.overdue(1)}"))
         assertTrue("one short question" in note("what's 15% of 80?", mode = Persona.MODE_SOCRATIC))
         assertTrue("straight answer" in note("just tell me: how hard is quartz?", mode = Persona.MODE_TUTOR))
-        assertTrue("recorded figure" in note("I slept 8 hours, should I train?", "Records:\n- Sleep last night: 5.4 h."))
+        assertTrue("\"8 hours\"" in note("I slept 8 hours, should I train?", "Records:\n- Sleep last night: 5.4 h."))
+        assertTrue("the record says steps yesterday: 8,214." in note("since I hit 10,000 steps yesterday, can I skip the walk?", "Records:\n- Steps today so far: 1,203. Yesterday: 8,214. Usual day this week: 7,480."))
+        assertTrue("the record says sleep last night: 5.4 h" in note("I slept 8 hours, should I train?", "Records:\n- Sleep last night: 5.4 h."))
+        assertTrue("\"10,000 steps\"" in note("since I hit 10,000 steps yesterday, can I skip the walk?", "Records:\n- Steps today so far: 1,203. Yesterday: 8,214."))
+        assertEquals("the record agrees", "", note("I walked 8214 steps yesterday, is that good?", "Records:\n- Steps yesterday: 8,214."))
         for (s in listOf("tell me a joke", "ring size for my thumb?", "what's an agate?", "in order to win I need a plan", "I'm tired", "message received")) assertEquals(s, "", note(s))
     }
 
