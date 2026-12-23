@@ -89,7 +89,7 @@ def no_crash():
 
 def choose(password=PW):
     tap(r"^Choose a backup file$")
-    tap(r"leaf-backup-")  # Android's file picker
+    tap(r"^leaf-backup-.*zip$")  # Android's file picker
     write(r"^Password$", password)
     tap(r"^Check the backup$")
 
