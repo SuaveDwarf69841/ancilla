@@ -367,6 +367,7 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
                 if (stuck > 0) out.add("$stuck fact${if (stuck == 1) "" else "s"} stuck this week: remembered after a week or more away.")
                 val shaky = Learned.tricky(facts).size
                 if (shaky > 0) out.add("$shaky card${if (shaky == 1) "" else "s"} could use extra practice in Learn.")
+                Trips.monthLine(this)?.let { out.add(it) }
                 val a = Projects.active(this)
                 val bench = Workshop.weekLines(this)
                 if (bench.isNotEmpty()) out.addAll(bench)
