@@ -13,6 +13,7 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -136,8 +137,11 @@ class LeafPresence(ctx: Context) : View(ctx) {
         c.drawCircle(0f, 0f, r * 0.30f, glow)
         c.restore()
         c.restore()
-        // About 30 frames a second is plenty for something this slow, and kinder to the battery.
-        if (moving && isShown && hasWindowFocus()) postInvalidateDelayed(33)
+        // About 30 frames a second is plenty for something this slow, and half that once it has settled
+        // into breathing. Fewer frames are kinder to the battery.
+        val settled = (mood == Mood.IDLE || mood == Mood.ASLEEP) && smoothLevel < 0.01f &&
+            abs(want - open) < 0.01f && (0..4).all { abs(health[it] - shown[it]) < 0.01f }
+        if (moving && isShown && hasWindowFocus()) postInvalidateDelayed(if (settled) 66 else 33)
     }
 
     override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); if (has) invalidate() }

@@ -2,6 +2,7 @@ package com.ancilla.mind
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.app.AppOpsManager
 import android.app.usage.UsageStatsManager
 import android.content.Context
@@ -42,10 +43,15 @@ object Senses {
         val lm = ctx.getSystemService(LocationManager::class.java) ?: return null
         // If the phone already worked out where it is in the last few minutes, use that instead of asking again.
         val known = lastKnown(lm)?.takeIf { System.currentTimeMillis() - it.time < 10 * 60 * 1000L }
-        val loc = known ?: fresh(lm) ?: lastKnown(lm) ?: return null
+        // In the background Android only answers with "allow all the time"; without it, asking just keeps the phone awake waiting.
+        val mayAsk = hasBackgroundLocation(ctx) || onScreen()
+        val loc = known ?: (if (mayAsk) fresh(lm) else null) ?: lastKnown(lm) ?: return null
         if (System.currentTimeMillis() - loc.time > 60 * 60 * 1000L) return null
         return cell(loc.latitude, loc.longitude)
     }
+
+    private fun onScreen(): Boolean = ActivityManager.RunningAppProcessInfo()
+        .also { ActivityManager.getMyMemoryState(it) }.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
 
     @SuppressLint("MissingPermission")
     private suspend fun fresh(lm: LocationManager): Location? {
@@ -54,7 +60,7 @@ object Senses {
         val provider = listOf("fused", LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
             .firstOrNull { it in providers } ?: return null
         return try {
-            withTimeoutOrNull(20_000) {
+            withTimeoutOrNull(10_000) {
                 suspendCancellableCoroutine<Location?> { cont ->
                     val signal = CancellationSignal()
                     cont.invokeOnCancellation { signal.cancel() }
