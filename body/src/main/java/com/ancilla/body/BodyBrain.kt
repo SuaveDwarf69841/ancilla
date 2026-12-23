@@ -105,7 +105,8 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
                     }
                     "log_sets" -> {
                         val reps = Regex("\\d+").findAll(a.optString("reps")).map { it.value.toInt() }.toList()
-                        JSONObject().put("message", Program.log(this, a.optString("move"), reps))
+                        val doing = Program.doing(this, a.optString("move")) // before logging, which can move them up a rung
+                        JSONObject().put("message", Program.log(this, a.optString("move"), reps)).put("exercise", doing ?: "")
                     }
                     "set_level" -> JSONObject().put("message", Program.setLevel(this, a.optString("move"), a.optString("exercise")))
                     else -> null
@@ -149,10 +150,18 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
         return out
     }
 
-    /** Nightwise shares last night and tonight's plan; Daily Log shares water and workouts. */
+    /**
+     * Nightwise shares last night and tonight's plan; Daily Log shares water and workouts. Apps only share while
+     * they're open, so the figures count for the day they date from, which isn't always today.
+     */
     private fun onAppData(p: JSONObject) {
+        if (p.optBoolean("forget")) {
+            if (p.optString("app") == "nightwise") for (k in listOf("app:bedtime", "app:bedtimeDate")) store.delete(k)
+            if (p.optString("app") == "dailylog") db.writableDatabase.delete("days", "substr(key, 1, 3) = 'dl_'", arrayOf<String>())
+            return
+        }
         val data = p.optJSONObject("data") ?: return
-        val today = LocalDate.now().toString()
+        val today = p.optString("day").takeIf { it.isNotBlank() } ?: return
         when (p.optString("app")) {
             "nightwise" -> {
                 data.optString("tonight_bedtime").takeIf { Regex("^\\d{1,2}:\\d{2}$").matches(it) }?.let {
@@ -160,7 +169,8 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
                 }
                 data.optDouble("sleep_need_h").takeIf { !it.isNaN() && it in 5.0..11.0 }?.let { store.putNum("sleepNeed", it) }
                 data.optDouble("last_sleep_h").takeIf { !it.isNaN() && it in 0.0..16.0 }?.let {
-                    if (day(today)["sleep_h"] == null) save(today, mapOf("sleep_h" to it))
+                    val woke = data.optString("last_sleep_day").takeIf { d -> Regex("\\d{4}-\\d\\d-\\d\\d").matches(d) } ?: today
+                    if (day(woke)["sleep_h"] == null) save(woke, mapOf("sleep_h" to it))
                 }
             }
             "dailylog" -> {
