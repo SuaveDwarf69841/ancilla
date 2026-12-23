@@ -90,6 +90,24 @@ object Trips {
         return "Logged: $what${if (place.isNotBlank()) " at $place" else ""}. That's find number $n. A photo and a streak test will help confirm it later."
     }
 
+    /** Sunday: finds and trips over the last 30 days. Empty when there's been neither. */
+    fun monthLine(finds: Int, places: List<String>, total: Long): String? {
+        if (finds == 0 && places.isEmpty()) return null
+        val trips = if (places.isEmpty()) "" else " over ${places.size} trip${if (places.size == 1) "" else "s"} (${places.distinct().joinToString(", ")})"
+        return "Finds in the last 30 days: $finds$trips." + if (total > finds) " $total logged in all." else ""
+    }
+
+    fun monthLine(kb: KnowledgeBrain): String? {
+        val today = LocalDate.now()
+        val finds = (0L until 30L).sumOf { kb.store.getLong("findsOn:${today.minusDays(it)}") }.toInt()
+        val a = load(kb)
+        val places = (0 until a.length()).map { a.getJSONObject(it) }.filter {
+            val d = try { LocalDate.parse(it.optString("date")) } catch (e: Exception) { null }
+            d != null && !d.isAfter(today) && !d.isBefore(today.minusDays(29))
+        }.map { it.optString("place") }
+        return monthLine(finds, places, kb.store.getLong("finds"))
+    }
+
     /** What Leaf says the evening of a trip. */
     fun followUp(place: String, findsToday: Int): String = when (findsToday) {
         0 -> "Back from $place? Tell me anything you found, like \"found red jasper by the creek\", and I'll log it while it's fresh."

@@ -19,3 +19,13 @@ class StepsTest {
         assertEquals(null, Steps.match(names, "baking bread"))
     }
 }
+
+class StepsBriefTest {
+    private val names = listOf("Cutting a cabochon", "Setting a cabochon", "Soldering a bezel")
+    @Test fun briefLine() {
+        org.junit.Assert.assertEquals("There's a step-by-step guide for that: say \"walk me through soldering a bezel\".",
+            Steps.briefLine(names, "Opal pendant", "solder the bezel", null))
+        org.junit.Assert.assertNull(Steps.briefLine(names, "Opal pendant", "solder the bezel", "Step 2 of 9: Flux"))
+        org.junit.Assert.assertNull(Steps.briefLine(names, "Garden bed", "buy timber", null))
+    }
+}
