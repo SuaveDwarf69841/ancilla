@@ -24,7 +24,8 @@ window.SeedlingAdapter = (function () {
     var pq = (q + 3) % 4, py = q === 0 ? y - 1 : y, last = t <= due(pq, py);
     var d = plData(periodRange(last ? 'bq1' : 'bq0')); if (last) { q = pq; y = py; }
     out.bas_quarter = NAMES[q] + ' ' + y; out.bas_due = due(q, y);
-    out.bas_sales = cents(num(d.salesGross) + num(d.oi));
+    /* Workshop 3.5 works out G1 itself. Older ones give the two parts of it. If neither is there, say nothing rather than $0. */
+    if (d.g1 != null) out.bas_sales = cents(num(d.g1)); else if (d.salesGross != null) out.bas_sales = cents(num(d.salesGross) + num(d.oi));
     out.bas_gst_sales = cents(num(d.gstIn)); out.bas_gst_purchases = cents(num(d.gstOut));
     out.bas_gst_owed = cents(num(d.gstIn) - num(d.gstOut));
   }
