@@ -23,9 +23,9 @@ def stop(): sh(f"am force-stop {PKG}"); time.sleep(1.5)
 
 
 def perf(what, wait=90, screen="PerfActivity"):
-    """Runs one measurement in a fresh process and returns its name=value lines."""
+    """Runs one measurement and returns its name=value lines."""
     adb("logcat", "-c")
-    sh(f"am start -n {PKG}/.{screen} --es what {what}")
+    sh(f"am start --activity-clear-task -n {PKG}/.{screen} --es what {what}")  # a new screen even if the last is still open
     end = time.time() + wait
     while time.time() < end:
         log = adb("logcat", "-d", "-s", "LeafPerf")
