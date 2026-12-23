@@ -59,6 +59,34 @@ object Fuel {
         return Check(water, b.g("waterGlasses") + 2, b.day(today.toString())["protein_g"], usual, now.hour)
     }
 
+    /** Sunday's look at the week: water against the target, protein on training days against rest days. */
+    fun weekLine(water: List<Double>, target: Double, proteinTrain: List<Double>, proteinRest: List<Double>): String? {
+        val parts = ArrayList<String>()
+        if (water.size >= 3) {
+            val avg = water.average()
+            val hit = water.count { it >= target }
+            parts.add("water averaged ${fmt(Math.round(avg * 2) / 2.0)} glasses a day (target met on $hit of ${water.size} days)")
+        }
+        if (proteinTrain.size >= 2 && proteinRest.size >= 2) {
+            val t = proteinTrain.average().toInt(); val r = proteinRest.average().toInt()
+            parts.add("protein was about $t g on training days and $r g on rest days")
+        } else if (proteinTrain.size + proteinRest.size >= 3) {
+            parts.add("protein averaged about ${(proteinTrain + proteinRest).average().toInt()} g a day")
+        }
+        if (parts.isEmpty()) return null
+        return "Food this week: " + parts.joinToString("; ") + "."
+    }
+
+    fun weekLine(b: BodyBrain, today: LocalDate = LocalDate.now()): String? {
+        val days = (1..7).map { today.minusDays(it.toLong()) }
+        val trained = Program.trainingDays(b).toSet()
+        val water = days.mapNotNull { d -> maxOf(Logs.total(b, "water", d), b.day(d.toString())["dl_water_glasses"] ?: 0.0).takeIf { it > 0 } }
+        fun isTraining(d: LocalDate) = d in trained || (b.day(d.toString())["exercise_min"] ?: 0.0) > 0
+        val pT = days.filter { isTraining(it) }.mapNotNull { b.day(it.toString())["protein_g"] }
+        val pR = days.filter { !isTraining(it) }.mapNotNull { b.day(it.toString())["protein_g"] }
+        return weekLine(water, b.g("waterGlasses"), pT, pR)
+    }
+
     /** From Body's tick: once a day, mid-afternoon, on a training day, before the wind-down. */
     fun tick(b: BodyBrain) {
         val now = LocalDateTime.now()

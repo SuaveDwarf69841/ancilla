@@ -24,3 +24,11 @@ class FuelTest {
         assertNull(Fuel.message(Check(null, 10.0, 10.0, 30.0, 15))) // too little protein history to judge
     }
 }
+
+class FuelWeekTest {
+    @Test fun weekly() {
+        assertEquals("Food this week: water averaged 7.5 glasses a day (target met on 2 of 4 days); protein was about 120 g on training days and 80 g on rest days.",
+            Fuel.weekLine(listOf(8.0, 9.0, 6.0, 7.0), 8.0, listOf(110.0, 130.0), listOf(70.0, 90.0)))
+        assertEquals(null, Fuel.weekLine(listOf(8.0), 8.0, emptyList(), listOf(80.0)))
+    }
+}
