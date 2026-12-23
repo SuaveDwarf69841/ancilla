@@ -19,15 +19,25 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.sqrt
 
-class KnowledgeDb(ctx: Context) : SecureDb(ctx, "knowledge.db", 2) {
+class KnowledgeDb(ctx: Context) : SecureDb(ctx, "knowledge.db", 3) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE docs (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, added INTEGER NOT NULL, chars INTEGER NOT NULL)")
         db.execSQL("CREATE VIRTUAL TABLE chunks USING fts4(doc_id, title, body)")
         db.execSQL("CREATE TABLE sent (chunk INTEGER PRIMARY KEY)")
         v2(db)
+        v3(db)
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) v2(db)
+        if (oldVersion < 3) v3(db)
+    }
+    private fun v3(db: SQLiteDatabase) {
+        // Lessons: the guides being learned from, which of their lessons were read, and where each card comes from.
+        // The first backups didn't note their version, so a restored one may already have some of this.
+        val has = db.rawQuery("SELECT 1 FROM pragma_table_info('cards') WHERE name = 'source'", arrayOf<String>()).use { it.moveToFirst() }
+        if (!has) db.execSQL("ALTER TABLE cards ADD COLUMN source TEXT NOT NULL DEFAULT ''")
+        db.execSQL("CREATE TABLE IF NOT EXISTS guides (title TEXT PRIMARY KEY, touched INTEGER NOT NULL, lessons INTEGER NOT NULL, next TEXT NOT NULL, minutes INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS lessons (guide TEXT NOT NULL, lesson TEXT NOT NULL, read INTEGER NOT NULL, PRIMARY KEY (guide, lesson))")
     }
     private fun v2(db: SQLiteDatabase) {
         // Tutor: review cards scheduled with FSRS.
@@ -102,8 +112,11 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
                     "start_path" -> {
                         val t = a.optString("topic").trim()
                         if (t.isBlank()) return JSONObject().put("message", "What would you like to learn?")
+                        // Lessons from the library come first: those are facts it can stand behind.
+                        Courses.fromChat(this, t)?.let { return JSONObject().put("message", it) }
                         val p = Paths.create(this, t) ?: return JSONObject().put("message", "Couldn't plan that without the thinking model.")
-                        return JSONObject().put("message", "Learning path for $t (${p.steps.size} steps). First: ${p.steps.first()}")
+                        return JSONObject().put("message", "Learning path for $t (${p.steps.size} steps). First: ${p.steps.first()}" +
+                            if (search(t, 1).isEmpty()) " Your library has nothing on $t yet, so this is only a plan: a guide or file on it, added in Library, turns it into lessons." else "")
                     }
                 }
                 if (msg.payload.optString("tool") != "add_card") return null
@@ -136,6 +149,7 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
         val n = minOf(tutor.dueCount(), LearnActivity.FEW)
         if (n >= 3) out.add(Offer("cards", "$n quiz cards, about ${tutor.minutesFor(n)} minute${if (tutor.minutesFor(n) == 1) "" else "s"}", learn, "review"))
         Projects.active(this).firstOrNull { it.next.isNotBlank() }?.let { out.add(Offer("project", "${it.name}, next step: ${it.next.trim().trimEnd('.')}", learn)) }
+        Courses.current(this)?.let { out.add(Offer("lesson", "a ${it.minutes} minute lesson, ${it.next}", learn, "lesson")) }
         Paths.current(this)?.let { (topic, step) -> out.add(Offer("path", "the next step in $topic: ${step.trim().trimEnd('.')}", learn)) }
         return out
     }
@@ -252,6 +266,7 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
     // ------------------------------------------------------------------ ticking
 
     override suspend fun tick() {
+        try { Packs.linkOld(ctx, this) } catch (e: Exception) { journal("Couldn't match older cards to their guides: ${e.message}") }
         tutor.nudgeIfDue()
         try { Trips.tick(this) } catch (e: Exception) { journal("Trip reminder problem: ${e.message}") }
         Projects.checkStale(this)
@@ -294,7 +309,7 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
 
     override fun detail(): JSONObject = JSONObject()
         .put("due", tutor.dueCount()).put("cards", tutor.count()).put("docs", docCount())
-        .put("step", Paths.current(this)?.second ?: "")
+        .put("step", Paths.current(this)?.second ?: "").put("lesson", Courses.nextJson(this))
         .put("projects", JSONArray(Projects.active(this).take(6).map { it.name }))
         .put("quiz", Quiz.pending(this)?.let { JSONObject().put("front", it.front).put("back", it.back) } ?: JSONObject.NULL)
         .put("guide", try { Steps.current(this) ?: "" } catch (e: Exception) { "" })
@@ -333,17 +348,25 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
             "morning" -> {
                 if (due > 0) out.add("$due review card${if (due == 1) "" else "s"} ready (about ${tutor.minutesFor(due)} min).")
                 Projects.active(this).firstOrNull { it.next.isNotBlank() }?.let { out.add("Next on ${it.name}: ${it.next}") }
+                Courses.current(this)?.let { out.add("Next short lesson: ${it.next}, from ${it.guide} (about ${it.minutes} min).") }
                 Paths.current(this)?.let { (topic, step) -> out.add("Learning $topic, next step: $step") }
                 Trips.briefLine(this)?.let { out.add(it) }
                 if (store.get("fact:on") != "0") try { DailyFact.briefLine(this)?.let { out.add(it) } } catch (e: Exception) { journal("Daily fact problem: ${e.message}") }
             }
             "evening" -> {
                 val n = tutor.reviewedToday()
+                val read = Courses.readSince(this, tutor.startOfToday())
+                if (read > 0) out.add("You read $read short lesson${if (read == 1) "" else "s"} today.")
                 if (n > 0) out.add("You reviewed $n card${if (n == 1) "" else "s"} today.")
                 Tutor.streakLine(Tutor.streak(tutor.reviewDays(), java.time.LocalDate.now()), n > 0)?.let { out.add(it) }
             }
             "review" -> {
                 out.add("Cards reviewed this week: ${tutor.reviewedSince(System.currentTimeMillis() - 7L * 86_400_000L)}; retention ${tutor.retentionText()}.")
+                val facts = tutor.facts()
+                val stuck = facts.count { it.state == Learned.State.LEARNED && it.since >= System.currentTimeMillis() - 7L * 86_400_000L }
+                if (stuck > 0) out.add("$stuck fact${if (stuck == 1) "" else "s"} stuck this week: remembered after a week or more away.")
+                val shaky = Learned.tricky(facts).size
+                if (shaky > 0) out.add("$shaky card${if (shaky == 1) "" else "s"} could use extra practice in Learn.")
                 val a = Projects.active(this)
                 val bench = Workshop.weekLines(this)
                 if (bench.isNotEmpty()) out.addAll(bench)

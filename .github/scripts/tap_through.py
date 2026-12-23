@@ -173,6 +173,28 @@ def bench():
     tap("Log progress", wait=3); need("3 h 55 min at the bench", 2); shot("bench")
 
 
+def lesson():
+    """Read the next lesson, answer its questions, miss one, and see it counted."""
+    show("com.ancilla.knowledge.LearnActivity")
+    tap("Sleep", 4); need("2 of 4 lessons read"); shot("guide"); tap("Next lesson", wait=3)
+    need("Lesson 3 of 4, Sleep"); shot("lesson-read"); tap("Ask me about it", 6, wait=3)
+    tap("Your answer (optional)"); write("no idea"); back(); tap("Check it", wait=3); shot("lesson-check")
+    tap("Show answer", 3); tap("See where this comes from", 3); shot("lesson-where"); tap("Back to the card", 6); tap("Again", wait=2)
+    for _ in range(12):
+        if find("Back to Learn"): break
+        tap("Show answer", 3); tap("Good", 3, wait=2)
+    if not any("1 lesson read." in n["text"] for n in nodes()): raise AssertionError("the sitting doesn't say what was done")
+    shot("lesson-done"); tap("Back to Learn", wait=3)
+    need("3 of 4 lessons. Next: Tracking", 4)
+
+
+def learned():
+    show("com.ancilla.knowledge.LearnedActivity")
+    tap("Practise what slipped", wait=3); need("Which is it?"); shot("practise-choose")
+    show("com.ancilla.knowledge.LearnedActivity")
+    tap("Calisthenics", 6); need("Ask me about this"); shot("learned-topic"); tap("Ask me about this", wait=3); need("Show answer", 2)
+
+
 def web():
     """From a memory to one it is linked to, then the whole web, moved by hand."""
     show("com.ancilla.memory.MainActivity")
@@ -294,6 +316,8 @@ FLOWS = (
     focus,
     person,
     bench,
+    lesson,
+    learned,
     web,
     lists,
     week,

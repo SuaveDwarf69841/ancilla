@@ -8,9 +8,13 @@ Leaf is a private guide that lives only on your phone (built for a Galaxy S24 Ul
 
 - **Answers from your records:** ask about sleep, water, moods, habits, screen time, jobs, trips or goals and Leaf reads the exact, dated record. If something isn't recorded it says so and doesn't guess.
 - **Does what you ask:** Leaf now chooses the action first, then replies, so "set a timer for an hour and a half" sets one, "remind me at 5" means the next 5 o'clock, and it checks its own reply so it doesn't claim something it didn't do. If you leave out the amount or the time, it asks.
+- **Short lessons:** Learn now turns the starter guides, and your own files, into lessons of a minute or two in the guide's own words, each followed by a few questions that become your cards. "Teach me about rocks" starts the guide that covers it. Answers always come from your library: when it has nothing on a topic, Leaf says so instead of guessing.
+- **Practice on what slipped:** cards you miss come first next time, and "Practise what slipped" starts the stubborn ones with a choice of answers. A missed card no longer jumps straight back to its old long gap.
+- **Quiz cards on tall phones:** the question no longer pushes Show answer and the marks off the bottom of the page.
+- **What you've learned:** a page of what you still knew after a week or more away, topic by topic, and what needs practice.
+- **Goals become daily steps:** break a goal into a milestone, a few steps for the week and one small step for today. Leaf suggests them when a thinking model is loaded, and you fill them in yourself when it isn't. Each day gets one step, or as many as you usually finish (three at most), lighter when you're low on rest and none from your goals on a field trip. A missed step moves on by itself and never piles up; one that keeps moving on is offered smaller instead. Tap a step to make it smaller, give it a day or let it go, or tell Leaf "done with sorting the rough" or "move the call to Thursday". It adds no notifications of its own.
 - **One character:** Leaf now speaks with the same voice in chat, briefings, nudges and tutoring: capable, curious, dry, on your side, and honest about what it doesn't know. It is still a guide, not a friend, and says so if asked.
 - **When it matters most:** if you say you might hurt yourself, or describe a medical emergency, Leaf answers at once in fixed words with Lifeline or 000, never left to the AI model.
-- **Goals become daily steps:** break a goal into a milestone, a few steps for the week and one small step for today. Leaf suggests them when a thinking model is loaded, and you fill them in yourself when it isn't. Each day gets one step, or as many as you usually finish (three at most), lighter when you're low on rest and none from your goals on a field trip. A missed step moves on by itself and never piles up; one that keeps moving on is offered smaller instead. Tap a step to make it smaller, give it a day or let it go, or tell Leaf "done with sorting the rough" or "move the call to Thursday". It adds no notifications of its own.
 - **Faster and lighter:** Leaf opens faster, background checks do less work, Talk shows replies as they're written, and the AI model leaves memory about 30 seconds after you close Leaf.
 - **Today and Talk:** Today opens with the briefing in the morning and with mood and habits at night. Talk has "Keep this" to save a reply to Memory. Times read naturally ("yesterday").
 - **Memory web:** named topics, colours by source, links between memories and a full-screen view.
@@ -53,7 +57,7 @@ Leaf is a private guide that lives only on your phone (built for a Galaxy S24 Ul
 | **Memory** | A self-linking web of memories, linked by shared words and by meaning (EmbeddingGemma). Hot, warm and compressed tiers. |
 | **Body** | Sleep, steps, heart rate, food and exercise from Health Connect. Readiness and workout coach, wind-down before bed, water and workout logs, Rest points. |
 | **Mind** | Mood, notes, places, screen time. Finds patterns. Focus blocks (optional Do Not Disturb), a gentle scroll interrupter that can offer something better, learns when your mornings start. |
-| **Knowledge** | Offline library. Tutor with FSRS review cards (hint first, answer when asked), learning paths, teach-back, hobby projects. |
+| **Knowledge** | Offline library, cut into short lessons. Tutor with FSRS review cards (hint first, answer when asked), learning paths, teach-back, hobby projects. |
 
 ## How Leaf grows (and why it stays safe)
 

@@ -17,6 +17,7 @@ internal object Asked {
         if (About.STUDY in about || day) {
             val due = kb.tutor.dueCount()
             out.add("Study cards due now: $due" + (if (due > 0) ", about ${kb.tutor.minutesFor(due)} min" else "") + ". Reviewed today: ${kb.tutor.reviewedToday()}.")
+            Courses.current(kb)?.let { out.add("Next short lesson, waiting in Learn: \"${it.next}\" from \"${it.guide}\", about ${it.minutes} min.") }
             Paths.current(kb)?.let { (topic, step) -> out.add("Learning path: $topic. Next step: ${step.trimEnd('.')}.") }
                 ?: if (About.STUDY in about) out.add("Learning path: none started.") else Unit
         }
