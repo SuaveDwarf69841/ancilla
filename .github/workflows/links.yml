@@ -1,0 +1,77 @@
+name: Leaf links
+
+# Checks Leaf's links with your other apps on an emulator, with small stand-ins for them that carry the
+# real link kit. The keys are made for this check and thrown away. Uses no secrets and publishes nothing.
+on:
+  push:
+    branches: ["claude/**", "one-app"]
+    paths:
+      - "seedling-kit/**"
+      - "**/Connect.kt"
+      - "**/Links.kt"
+      - "**/AppsPage.kt"
+      - "**/Tools.kt"
+      - "**/Mascot.kt"
+      - "**/LinkCheckReceiver.kt"
+      - "core/src/main/AndroidManifest.xml"
+      - ".github/scripts/link_check.py"
+      - ".github/workflows/links.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: links-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build the debug app
+        run: bash .github/scripts/gradle.sh :app:assembleDebug
+      - name: Build the stand-in apps and sign them with keys of their own
+        run: |
+          W="$RUNNER_TEMP/standins"; mkdir -p "$W" links
+          SIGN=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          CERT=$("$SIGN" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | sed -n 's/.*SHA-256 digest: //p' | head -1)
+          python3 seedling-kit/test/standins.py "$W" "$CERT"
+          ./gradlew --no-daemon -q -p "$W" assembleDebug
+          for K in link other; do
+            keytool -genkeypair -keystore "$W/$K.jks" -alias "$K" -keyalg RSA -keysize 2048 -validity 30 -storepass throwaway -dname "CN=$K" 2>/dev/null
+            for A in $(find "$W" -name "*-debug.apk"); do
+              "$SIGN" sign --ks "$W/$K.jks" --ks-pass pass:throwaway --out "links/$(basename "$A" -debug.apk)-$K.apk" "$A"
+            done
+          done
+          ls links
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: mkdir -p shots && python3 -u .github/scripts/link_check.py app/build/outputs/apk/debug/app-debug.apk links shots
+      - name: Print the pictures into the log
+        if: always()
+        run: |
+          python3 -m pip install -q pillow
+          python3 - <<'PY'
+          import glob, os
+          from PIL import Image
+          for f in sorted(glob.glob("shots/*.png")):
+              try: Image.open(f).convert("RGB").save(f[:-4] + ".jpg", quality=84)
+              except Exception as e: print("bad picture", f, e)
+              os.remove(f)
+          PY
+          echo "SHOTS-BEGIN"; tar -C shots -cf - . | base64 -w 8000; echo "SHOTS-END"
