@@ -45,6 +45,12 @@ class DemoActivity : Activity() {
         }
         // "away" pretends the last training was that many days ago. 0 puts the real days back.
         intent.getIntExtra("away", -1).takeIf { it >= 0 }?.let { n -> away(n); finish(); return }
+        // "slept" changes last night's hours, to see a rest day.
+        intent.getFloatExtra("slept", 0f).takeIf { it > 0 }?.let { h ->
+            BodyBrain::class.java.getDeclaredMethod("save", String::class.java, Map::class.java).apply { isAccessible = true }
+                .invoke(SeedRuntime.brain(this, Seeds.BODY), LocalDate.now().toString(), mapOf("sleep_h" to h.toDouble()))
+            finish(); return
+        }
         Thread {
             // "fresh" wakes the parts and adds nothing, like someone's first day.
             for (step in if (intent.getBooleanExtra("fresh", false)) listOf(::core) else listOf(::core, ::body, ::mind, ::knowledge, ::memory, ::beats)) {

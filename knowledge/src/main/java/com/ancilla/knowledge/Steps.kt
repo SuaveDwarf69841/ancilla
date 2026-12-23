@@ -36,7 +36,7 @@ object Steps {
     fun start(kb: KnowledgeBrain, topic: String): String {
         val all = guides(kb.ctx)
         val name = match(all, topic) ?: return "I don't have a step-by-step guide for that yet. I have: ${all.joinToString(", ")}."
-        kb.store.put("steps:name", name); kb.store.putNum("steps:at", 0)
+        go(kb, name, 0)
         return "$name, ${load(kb.ctx, name).size} steps. Say next, back or repeat. " + say(load(kb.ctx, name), 0)
     }
 
@@ -44,10 +44,20 @@ object Steps {
         val name = kb.store.get("steps:name")?.takeIf { it.isNotBlank() } ?: return "There's no guide going. Ask me to walk you through something."
         val steps = load(kb.ctx, name)
         val (i, text) = move(steps, kb.store.getLong("steps:at").toInt().coerceIn(0, steps.size - 1), action)
-        if (i >= steps.size) { kb.store.put("steps:name", ""); kb.journal("Finished the guide: $name.") }
+        if (i >= steps.size) finish(kb, name)
         else kb.store.putNum("steps:at", i.toLong())
         return text
     }
+
+    /** The guide being followed and the step they're on, counted from 0. */
+    fun at(kb: KnowledgeBrain): Pair<String, Int>? {
+        val name = kb.store.get("steps:name")?.takeIf { it in guides(kb.ctx) } ?: return null
+        return name to kb.store.getLong("steps:at").toInt().coerceIn(0, load(kb.ctx, name).size - 1)
+    }
+
+    fun go(kb: KnowledgeBrain, name: String, i: Int) { kb.store.put("steps:name", name); kb.store.putNum("steps:at", i.toLong()) }
+
+    fun finish(kb: KnowledgeBrain, name: String) { kb.store.put("steps:name", ""); kb.journal("Finished the guide: $name.") }
 
     /** For chat context while a guide is going. */
     fun current(kb: KnowledgeBrain): String? {

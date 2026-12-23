@@ -44,7 +44,7 @@ python3 .github/scripts/audit.py | tee "$OUT/audit.txt"
 python3 .github/scripts/tap_through.py "$OUT" "$T" | tee "$OUT/taps.txt"
 # The same key screens for someone who uses large text.
 adb shell settings put system font_scale 1.3
-grep -E "^(today|talk|life|body|mind|learn|goals|people|rhythm|actions|widget|training|log-sets|growth|backup|lists)\|" .github/scripts/screens.txt | while IFS='|' read -r NAME CLS EXTRA _; do
+grep -E "^(today|talk|life|body|mind|learn|goals|people|rhythm|actions|widget|training|log-sets|growth|backup|lists|steps)\|" .github/scripts/screens.txt | while IFS='|' read -r NAME CLS EXTRA _; do
   adb shell am force-stop $PKG </dev/null
   adb shell "am start -W -n $PKG/$CLS $EXTRA" </dev/null >/dev/null; sleep 4
   shot "$T-big-$NAME"

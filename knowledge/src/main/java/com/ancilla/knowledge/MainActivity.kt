@@ -46,6 +46,7 @@ class MainActivity : SeedActivity() {
     private val kb get() = brain as KnowledgeBrain
     private lateinit var found: LinearLayout
     private lateinit var shelf: LinearLayout
+    private lateinit var follow: LinearLayout
     private lateinit var status: TextView
 
     private val pick = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -81,6 +82,7 @@ class MainActivity : SeedActivity() {
             navRow(S.drawable.i_library, "Add starter guides", "Rocks, calisthenics, sleep, business, silversmithing, verses", hue) {
                 pickMany("Starter guides", "Written for you and stored on the phone.", Packs.packs(this@MainActivity), "Add to library") { names -> add("Adding…") { names.map { Packs.addPack(this@MainActivity, kb, it) } } }
             }
+            follow = box()
             navRow(S.drawable.i_learn, "Learn from it", "Cards, learning paths and projects", hue) { startActivity(android.content.Intent(this@MainActivity, LearnActivity::class.java)) }
         }
         status = col.box().label("", 14f, Look.p(this).muted).apply { visibility = android.view.View.GONE; setPadding(dp(4), dp(10), dp(4), 0) }
@@ -90,6 +92,8 @@ class MainActivity : SeedActivity() {
     override fun onRefreshed() {
         lifecycleScope.launch {
             val (n, docs) = withContext(Dispatchers.IO) { kb.docCount() to kb.recentDocs(30) }
+            follow.removeAllViews()
+            follow.navRow(S.drawable.i_project, "Step-by-step guides", Steps.at(kb)?.let { (g, i) -> "$g, step ${i + 1}" } ?: "Follow one at the bench, a step at a time", hue) { StepsActivity.choose(this@MainActivity, kb) }
             shelf.removeAllViews()
             shelf.section(if (n == 0L) "On the shelf" else "On the shelf, $n")
             shelf.card(top = 0) {

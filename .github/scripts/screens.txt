@@ -8,6 +8,7 @@ mind|com.ancilla.mind.MainActivity||3
 learn|com.ancilla.knowledge.LearnActivity||2
 review|com.ancilla.knowledge.LearnActivity|--es show review|0
 library|com.ancilla.knowledge.MainActivity||0
+steps|com.ancilla.knowledge.StepsActivity|--es guide "Cutting a cabochon"|0
 memory|com.ancilla.memory.MainActivity||1
 web|com.ancilla.memory.WebActivity||0
 goals|com.ancilla.core.GuideActivity||0

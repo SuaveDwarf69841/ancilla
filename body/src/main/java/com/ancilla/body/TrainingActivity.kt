@@ -22,12 +22,14 @@ import com.ancilla.seed.feel
 import com.ancilla.seed.iconButton
 import com.ancilla.seed.label
 import com.ancilla.seed.lp
+import com.ancilla.seed.makeBtn
 import com.ancilla.seed.navRow
 import com.ancilla.seed.page
 import com.ancilla.seed.sheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 import com.ancilla.seed.R as S
 
 /** Today's bodyweight session: what to do, a quick way to log it, and where you are on each ladder. */
@@ -69,6 +71,12 @@ class TrainingActivity : ComponentActivity() {
                 else -> "Rest 1 to 2 minutes between sets, and stop a set when your form goes."
             }, 14.5f, pal.muted).setPadding(0, dp(4), 0, 0)
         }
+        if (s == null) list.card(top = 12) {
+            val (name, moves) = Mobility.forDay(LocalDate.now())
+            label("Ten minutes of mobility", 13.5f, hue, Look.semibold(context))
+            label(name, 20f, face = Look.medium(context)).setPadding(0, dp(2), 0, dp(4))
+            for (m in moves) label(cap(m), 15.5f).setPadding(0, dp(7), 0, dp(7))
+        }
         for (move in Program.LADDERS.keys) movement(move, s?.items?.firstOrNull { it.move == move })
     }
 
@@ -82,7 +90,9 @@ class TrainingActivity : ComponentActivity() {
             label(cap(rung.name), 20f, face = Look.medium(context)).setPadding(0, dp(2), 0, 0)
             if (item != null) label("${item.sets} sets of ${item.lo} to ${item.hi}${if (rung.timed) " seconds" else ""}", 14.5f, pal.muted)
             addView(Track(context, hue, (level + 1f) / ladder.size).apply { contentDescription = "Step ${level + 1} of ${ladder.size}" }, lp(-1, dp(18), top = dp(8)))
-            label("Step ${level + 1} of ${ladder.size}" + (ladder.getOrNull(level + 1)?.let { ". Next: ${it.name}" } ?: ". The top of the ladder"), 13.5f, pal.muted)
+            // On an easier day the movement above is a step down, so say which step this one is.
+            val easier = if (rung != ladder[level]) " (${ladder[level].name})" else ""
+            label("Step ${level + 1} of ${ladder.size}$easier" + (ladder.getOrNull(level + 1)?.let { ". Next: ${it.name}" } ?: ". The top of the ladder"), 13.5f, pal.muted)
             item?.done?.let { label("Done today: $it", 14.5f, face = Look.medium(context)).setPadding(0, dp(8), 0, 0) }
             val change = Triple("Change level", Btn.TONAL) { pickLevel(move) }
             if (item == null) btnRow(change)
@@ -140,7 +150,7 @@ class TrainingActivity : ComponentActivity() {
         addView(LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(clock, lp(0, -2, 1f))
-            btn("Skip", Btn.QUIET, wide = false) { onEnd() }
+            addView(makeBtn(context, "Skip", Btn.QUIET, null) { onEnd() }, lp(-2, -2))
         }, lp(-1, -2))
         addView(track, lp(-1, dp(18)))
         // Counting is tied to this clock being on screen, so skipping or closing the sheet ends it.

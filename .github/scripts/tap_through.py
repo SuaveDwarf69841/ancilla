@@ -179,6 +179,30 @@ def welcome():
     show("com.ancilla.body.TrainingActivity"); need("Today's session")
 
 
+def steps():
+    """A guide keeps its place when you leave it, swipes both ways, and ends."""
+    show("com.ancilla.knowledge.MainActivity")
+    tap("Step-by-step guides", 1, wait=2); shot("steps-pick"); tap("Soldering a bezel", wait=2)
+    n = int(next(t for x in nodes() for t in says(x) if t.startswith("Step 1 of ")).split()[-1])
+    tap("Next"); need(f"Step 2 of {n}")
+    adb("shell", "input", "swipe", "900", "1100", "200", "1100", "120"); time.sleep(1); need(f"Step 3 of {n}"); shot("steps")
+    adb("shell", "input", "swipe", "200", "1100", "900", "1100", "120"); time.sleep(1); need(f"Step 2 of {n}")
+    show("com.ancilla.knowledge.MainActivity")
+    tap("Step-by-step guides", 1, wait=2); need(f"Carry on at step 2 of {n}"); tap("Soldering a bezel", wait=2); need(f"Step 2 of {n}")
+    for _ in range(n - 2): tap("Next", wait=0.5)
+    tap("Finish"); need(f"All {n} steps done"); shot("steps-done"); tap("Close"); need("Library")
+
+
+def rest_day():
+    """Training after a very short night."""
+    demo = lambda h: (adb("shell", "am", "start", "-W", "-n", f"{PKG}/.DemoActivity", "--ef", "slept", h), time.sleep(3))
+    try:
+        demo("4.0"); show("com.ancilla.body.TrainingActivity"); need("Rest today"); need("Ten minutes of mobility"); shot("rest-day")
+    finally:
+        demo("7.2")
+    show("com.ancilla.body.TrainingActivity"); need("Today's session")
+
+
 def widget():
     """Ticks the next step off from the home screen widget, and checks Leaf agrees."""
     show(".WidgetPreviewActivity".replace(".", PKG + ".", 1))
@@ -235,7 +259,7 @@ def lock():
 
 
 adb("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "1")
-for flow in (sets, habits, today, talk, focus, person, bench, web, lists, week, rest, welcome, widget, tabs, lock):
+for flow in (sets, habits, today, talk, focus, person, bench, web, lists, week, rest, welcome, steps, rest_day, widget, tabs, lock):
     try:
         flow(); print(f"TAPS {flow.__name__}: ok", flush=True)
     except Exception as e:

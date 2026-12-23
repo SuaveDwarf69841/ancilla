@@ -13,5 +13,9 @@
             android:exported="false"
             android:label="Leaf · Learn"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".StepsActivity"
+            android:exported="false"
+            android:label="Leaf · Guide" />
     </application>
 </manifest>
