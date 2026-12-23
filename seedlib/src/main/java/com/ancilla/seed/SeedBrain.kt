@@ -45,6 +45,11 @@ abstract class SeedBrain(val ctx: Context) {
 
     /** Return null if a proposed skill is acceptable, otherwise the reason it is not. */
     open fun validateSkill(type: String, spec: JSONObject): String? = "$displayName does not grow skills yet"
+    /**
+     * Whether a well-formed skill would be of any use to this person right now: null if so,
+     * otherwise why not. Unlike [validateSkill] the answer can change, so it may be proposed again.
+     */
+    open fun worthGrowing(type: String, spec: JSONObject): String? = null
     open fun builtinSkills(): List<SkillDef> = emptyList()
 
     /** One or two plain sentences about what this seed currently knows. Core reads this. */
@@ -82,25 +87,40 @@ abstract class SeedBrain(val ctx: Context) {
         tidyPlaybookOnce()
     }
 
+    /** The lines this part shipped with, in this version or an earlier one. */
+    fun starters(): Set<String> {
+        val a = try { org.json.JSONArray(store.get("starterSeen") ?: "[]") } catch (e: Exception) { org.json.JSONArray() }
+        return (0 until a.length()).map { a.getString(it) }.toSet() + starterPlaybook()
+    }
+
+    /** Skills saved under looser rules: switch off the learned ones today's rules wouldn't let in. */
+    fun retireUnfit() {
+        val unfit = skills.list().filter { !it.builtin && it.type != "playbook" }
+            .filter { try { validateSkill(it.type, it.spec) != null } catch (e: Exception) { false } }
+        if (unfit.isEmpty()) return
+        for (s in unfit) skills.retire(s.id)
+        journal("Stopped using skills that were too general to help: ${unfit.joinToString { it.id.substringAfter(':') }}.")
+    }
+
     /**
-     * One-time clean-up of lines the overnight review added before the stricter checks:
-     * list numbers, near-duplicates, and lines about storing data rather than guiding.
-     * The old version stays in the skill's history.
+     * Clean-up of lines the overnight review added before the stricter checks: list numbers,
+     * near-duplicates, and lines that are vague, off this part's job or about storing data.
+     * Runs once per set of rules. The old version stays in the skill's history.
      */
     private fun tidyPlaybookOnce() {
-        if (store.get("playbookTidy") == "1") return
+        if (store.get("playbookTidy") == "2") return
         val id = Playbook.id(seedId)
         val cur = skills.get(id)
         if (cur != null) {
             val arr = cur.spec.optJSONArray("lines") ?: org.json.JSONArray()
             val lines = (0 until arr.length()).map { arr.optString(it) }
-            val tidy = Playbook.tidy(lines)
+            val tidy = Lessons.sweep(seedId, lines, starters())
             if (tidy != lines) {
-                skills.update(id, JSONObject(cur.spec.toString()).put("lines", org.json.JSONArray(tidy)), "tidy: numbering, duplicates, non-guidance lines")
-                journal("Tidied the playbook: ${lines.size} lines → ${tidy.size} (removed numbering, repeats and lines that weren't guidance).")
+                skills.update(id, JSONObject(cur.spec.toString()).put("lines", org.json.JSONArray(tidy)), "tidy: numbering, repeats, vague or off-topic lines")
+                journal("Tidied the playbook: ${lines.size} lines → ${tidy.size} (removed numbering, repeats and lines too vague or off this part's job).")
             }
         }
-        store.put("playbookTidy", "1")
+        store.put("playbookTidy", "2")
     }
 
     fun g(key: String): Double = genome[key]
@@ -152,7 +172,7 @@ object Proposals {
             when (e.optString("op")) {
                 "add" -> "add playbook line \"${e.optString("line")}\""
                 "change" -> "change playbook line ${e.optInt("index") + 1} to \"${e.optString("line")}\""
-                "remove" -> "remove playbook line ${e.optInt("index") + 1}"
+                "remove" -> "remove playbook line ${e.optInt("index") + 1}" + e.optString("was").let { if (it.isBlank()) "" else " \"$it\"" }
                 else -> "playbook edit"
             }
         }

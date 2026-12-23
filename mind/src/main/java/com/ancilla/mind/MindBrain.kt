@@ -15,6 +15,7 @@ import com.ancilla.seed.SeedRuntime
 import com.ancilla.seed.Seeds
 import com.ancilla.seed.SkillDef
 import com.ancilla.seed.Text
+import com.ancilla.seed.Topics
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -378,27 +379,25 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
 
         // 3. Curiosities you keep writing about → Knowledge watches them.
         val since = System.currentTimeMillis() - 14L * 86_400_000L
-        val recentNotes = db.readableDatabase.rawQuery("SELECT text FROM notes WHERE ts > ?", arrayOf(since.toString())).use { c ->
-            val o = ArrayList<String>()
-            while (c.moveToNext()) o.add(c.getString(0))
+        val recentNotes = db.readableDatabase.rawQuery("SELECT date, text FROM notes WHERE ts > ?", arrayOf(since.toString())).use { c ->
+            val o = ArrayList<Pair<String, String>>()
+            while (c.moveToNext()) o.add(c.getString(0) to c.getString(1))
             o
         }
-        val counts = HashMap<String, Int>()
-        for (n in recentNotes) for (t in Text.terms(n).distinct()) counts[t] = (counts[t] ?: 0) + 1
-        for ((term, c) in counts.entries.filter { it.value >= 3 && Text.watchable(it.key) }.sortedByDescending { it.value }.take(2)) {
+        for (t in Topics.pick(recentNotes).take(2)) {
             proposeOnce(
-                "watch:$term",
-                Proposals.skill(Seeds.KNOWLEDGE, SkillDef("watch:$term", "watch", JSONObject().put("topic", term)),
-                    "You've written about '$term' in $c notes lately."),
+                "watch:${t.word}",
+                Proposals.skill(Seeds.KNOWLEDGE, SkillDef("watch:${t.word}", "watch", JSONObject().put("topic", t.word)),
+                    "You wrote about '${t.word}' on ${t.days} different days in the last two weeks."),
                 out
             )
         }
 
         // 4. Things you asked to remember → Memory guards those words forever.
-        for (n in recentNotes) {
+        for ((_, n) in recentNotes) {
             val low = n.trim().lowercase()
             if (!(low.startsWith("remember") || low.contains("important"))) continue
-            for (term in Text.terms(n).filter { it != "remember" && it != "important" }.take(2)) {
+            for (term in Text.terms(n).filter { Text.watchable(it) }.take(2)) {
                 proposeOnce(
                     "guard:$term",
                     Proposals.skill(Seeds.MEMORY, SkillDef("guard:$term", "guard", JSONObject().put("word", term)),

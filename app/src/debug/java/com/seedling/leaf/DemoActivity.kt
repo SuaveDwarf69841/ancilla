@@ -92,9 +92,13 @@ class DemoActivity : Activity() {
             put("args", JSONObject().put("hour", 6).put("minute", 30).put("label", "Early market").toString())
             put("summary", "set alarm hour: 6, minute: 30, label: Early market"); put("status", "waiting")
         })
-        c.journal("Applied to Body: windDownMin → 60")
-        c.journal("Kept windDownMin → 60 for Body: fitness 0.71 → 0.80")
-        c.journal("Rolled back spreadDecay → 0.6 for Memory: fitness 0.62 → 0.55")
+        c.journal("Applied Body → Body: windDownMin → 60 — On short nights you've been falling asleep late. (on trial for 3 days)")
+        c.journal("Kept Body: windDownMin → 60 — score 0.71 → 0.80, from your feedback")
+        c.journal("Kept Knowledge: new skill watch:garnet — score 0.50 → 0.50")
+        c.journal("Rolled back Memory: spreadDecay → 0.6 — score fell 0.62 → 0.55")
+        c.journal("Declined Mind → Knowledge: new skill watch:bench (council voted 2 of 5)")
+        c.store.put("trial:${Seeds.CORE}", JSONObject().put("desc", "add playbook line \"Lead with the answer.\"").put("start", System.currentTimeMillis()).toString())
+        for (good in listOf(true, true, false)) com.ancilla.seed.Feedback.record(this, Seeds.BODY, "nudge", "demo", good)
         for ((k, n) in listOf("rest" to 40, "focus" to 26, "fieldcraft" to 12, "craft" to 55, "trade" to 8)) repeat(n) { Stats.award(this, k, 1.2, listOf("a steady session", "a checked result", "a finished step")[it % 3]) }
     }
 

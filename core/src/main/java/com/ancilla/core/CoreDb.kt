@@ -54,6 +54,11 @@ class CoreDb(ctx: Context) : SecureDb(ctx, "core.db", 2) {
         }
     }
 
+    /** The question a chat reply answered, for a thumbs up or down on that reply. */
+    fun askedBefore(replyId: Long): String? =
+        readableDatabase.rawQuery("SELECT text FROM chat WHERE id < ? AND role = 'user' ORDER BY id DESC LIMIT 1", arrayOf(replyId.toString()))
+            .use { c -> if (c.moveToFirst()) c.getString(0) else null }
+
     // ---- goal ladder
 
     data class Goal(val id: Long, val parent: Long?, val level: String, val title: String, val status: String)
