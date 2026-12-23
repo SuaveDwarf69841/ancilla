@@ -161,6 +161,9 @@ class DemoActivity : Activity() {
             db.writableDatabase.insert("insights", null, ContentValues().apply { put("ts", System.currentTimeMillis() - DAY); put("rule", "demo"); put("text", t) })
         }
         val now = System.currentTimeMillis()
+        for ((back, min) in listOf(1 to 50, 2 to 25, 4 to 90, 5 to 25, 9 to 50, 11 to 25)) db.writableDatabase.insert("focus", null, ContentValues().apply {
+            put("id", now - back * DAY); put("start", now - back * DAY); put("minutes", min); put("topic", "faceting angles"); put("done", 1); put("actual", min)
+        })
         db.writableDatabase.insert("focus", null, ContentValues().apply { put("id", now - 1); put("start", now - 60_000); put("minutes", 25); put("topic", "faceting angles"); put("done", 1); put("actual", 25) })
     }
 

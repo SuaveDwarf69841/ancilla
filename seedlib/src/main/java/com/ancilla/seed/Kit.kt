@@ -432,7 +432,15 @@ fun Activity.sheet(title: String, sub: String = "", build: LinearLayout.(Dialog)
             setDecorFitsSystemWindows(false)
             attributes = attributes.apply { fitInsetsTypes = 0 }
             setLayout(MATCH, MATCH); frame.layoutParams = FrameLayout.LayoutParams(MATCH, MATCH)
-            @Suppress("DEPRECATION") run { statusBarColor = Color.TRANSPARENT; navigationBarColor = Color.TRANSPARENT }
+            // Without this flag a dialog that fills the screen gets a black bar along the top and the bottom.
+            addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+            @Suppress("DEPRECATION") run {
+                statusBarColor = Color.TRANSPARENT; navigationBarColor = Color.TRANSPARENT
+                isStatusBarContrastEnforced = false; isNavigationBarContrastEnforced = false
+            }
+            // Dark marks for the gesture bar on a light sheet; the clock above stays light over the dimmed page.
+            val lightNav = android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            decorView.windowInsetsController?.setSystemBarsAppearance(if (Look.dark(this@sheet)) 0 else lightNav, lightNav or android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS)
             frame.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             frame.setOnClickListener { d.cancel() } // The space above the sheet is part of the window now.
             frame.setOnApplyWindowInsetsListener { _, i ->

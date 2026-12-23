@@ -159,6 +159,11 @@ def goal():
     show("com.ancilla.core.MainActivity"); need("Find two classes nearby", 8); shot("goal-today")
 
 
+def focus_week():
+    show("com.ancilla.mind.MainActivity")
+    tap("See your focus this week", 2, wait=2); need("The last seven days"); shot("week-focus"); back()
+
+
 def person():
     show("com.ancilla.core.GuideActivity", "--es", "section", "people")
     tap("Add someone", 4); tap("Name"); write("Priya"); shot("person-sheet")
@@ -369,6 +374,7 @@ for flow in (
     talk,
     records,
     focus,
+    focus_week,
     person,
     bench,
     lesson,
