@@ -189,6 +189,7 @@ object Tools {
                 val r = Bus.request(core.ctx, t.part, Msg.ACT, JSONObject().put("tool", t.name).put("args", a), 10_000)
                 val msg = r?.optString("message")?.takeIf { it.isNotBlank() } ?: "${Seeds.name(t.part)} didn't answer."
                 if (t.name == "log_sets" && r != null) offerToDailyLog(ctx, core, a)?.let { return "$msg $it" }
+                if (t.name == "log_find" && r != null) offerToRockGem(ctx, core, a)?.let { return "$msg $it" }
                 msg
             }
         }
@@ -208,6 +209,26 @@ object Tools {
             .put("details", JSONObject().put("kind", "bodyweight").put("text", "Bodyweight session (${a.optString("move")} ${a.optString("reps")})"))
         val id = queue(ctx, t, args)
         return "I've also asked to add today's session to Daily Log (request #$id); approve it on the home screen if you want it there."
+    }
+
+    /**
+     * After a find is logged, offer to add it to Rock & Gem Guide's collection too, if that app offers a
+     * find action. Rock & Gem Guide can reach the internet, so nothing goes there without your approval,
+     * and only the find itself is sent (what, where you called it, your note). At most three offers a day.
+     */
+    private fun offerToRockGem(ctx: Context, core: CoreBrain, a: JSONObject): String? {
+        val action = Connect.actionLike(ctx, Mascot.ROCK_GEM, "find") ?: return null
+        val what = a.optString("what").trim().takeIf { it.isNotBlank() } ?: return null
+        val key = "rg:offered:${java.time.LocalDate.now()}"
+        val n = core.store.getLong(key)
+        if (n >= 3) return null
+        core.store.putNum(key, n + 1)
+        val t = ALL.first { it.name == "app_write" }
+        val details = JSONObject().put("name", what.take(80)).put("date", java.time.LocalDate.now().toString())
+        a.optString("where").trim().takeIf { it.isNotBlank() }?.let { details.put("where", it.take(80)) }
+        a.optString("note").trim().takeIf { it.isNotBlank() }?.let { details.put("note", it.take(200)) }
+        val id = queue(ctx, t, JSONObject().put("app", "Rock & Gem Guide").put("action", action).put("details", details))
+        return "I've also asked to add it to your Rock & Gem Guide collection (request #$id); approve it on the home screen if you want it there."
     }
 
     fun remind(ctx: Context, minutes: Long, text: String) = Reminders.add(ctx, minutes, text)

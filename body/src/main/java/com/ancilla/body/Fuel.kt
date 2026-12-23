@@ -32,8 +32,8 @@ object Fuel {
         val usual = c.proteinUsual
         val lowProtein = c.protein != null && usual != null && usual >= 40 && c.protein < usual * 0.45
         val parts = ArrayList<String>()
-        if (lowWater) parts.add("water is at ${fmt(c.water!!)} glass${if (c.water == 1.0) "" else "es"} (about ${Math.round(pace)} by now keeps you on track)")
-        if (lowProtein) parts.add("protein is ${c.protein!!.toInt()} g so far, against about ${usual!!.toInt()} g on your usual training days")
+        if (lowWater) parts.add("water is at ${fmt(c.water)} glass${if (c.water == 1.0) "" else "es"} (about ${Math.round(pace)} by now keeps you on track)")
+        if (lowProtein) parts.add("protein is ${c.protein.toInt()} g so far, against about ${usual.toInt()} g on your usual training days")
         if (parts.isEmpty()) return null
         val tip = when {
             lowWater && lowProtein -> "A glass of water and a protein-rich snack would help recovery."
