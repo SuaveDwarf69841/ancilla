@@ -79,7 +79,7 @@ class MemoryWeb(ctx: Context, private val nodes: List<MemoryBrain.Hit>, private 
     }
 
     /** Groups of linked memories, each named by the word its members share. */
-    private val topics = Topics.of(nodes.map { Text.terms(it.text) }, pairs)
+    private val topics = Topics.of(nodes.map { Text.terms(subject(it.text)) }, pairs)
 
     private val hues = nodes.map { Look.part(ctx, source(it.kind)) }
 
@@ -156,6 +156,11 @@ class MemoryWeb(ctx: Context, private val nodes: List<MemoryBrain.Hit>, private 
     }
 
     companion object {
+        private const val ADDED = "Added to library: "
+
+        /** A library entry is about its title. The opening lines that follow are often the same from guide to guide. */
+        private fun subject(text: String) = if (text.startsWith(ADDED)) text.removePrefix(ADDED).substringBefore(". ") else text
+
         /** The part of Leaf a memory came from, which gives it its colour. */
         private fun source(kind: String) = when (kind) {
             "body", "bodyweight", "fuel" -> Seeds.BODY
