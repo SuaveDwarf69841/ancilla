@@ -123,7 +123,7 @@ def step():
     tap("Start with this today", wait=3); small = "Set up for: sort the rough into cut and keep"
     need(small, 2); shot("step-today")
     if find("Done: Sort the rough into cut and keep"): raise AssertionError("the big step is still on for today beside its smaller one")
-    tap(f"Done: {small}", wait=3)
+    tap(f"Done: {small}", 1, wait=3)  # it can sit half behind the tab bar
     if find(small): raise AssertionError("a finished step is still listed")
     show(GUIDE); tap("Sort the rough into cut and keep", 3); tap("Another day"); shot("step-day"); tap("In a week", wait=3)
     show(GUIDE); need("Done lately", 8); tap(small, 3); tap("Put it back", wait=3)
@@ -270,6 +270,20 @@ def skills():
     need("Trade"); need("At 30: cash-flow forecast in the business sidekick"); shot("skills")
 
 
+def weeks():
+    """Filling in a day you forgot, then clearing it, and the mood calendar."""
+    from datetime import date, timedelta
+    day = date.fromisoformat(adb("shell", "date", "+%F").strip()) - timedelta(days=2)
+    said = f"{day:%A} {day.day} {day:%B}"
+    show("com.ancilla.mind.MainActivity")
+    tap("Tidy the bench, 1 of 1 day this week. See its weeks", 6, wait=2); shot("habit-weeks")
+    tap(f"{said}, not done", wait=2); need(f"{said}, done"); shot("habit-filled"); back()
+    need("2 of 1 day this week")
+    tap("Tidy the bench, 2 of 1 day this week. See its weeks", wait=2); tap(f"{said}, done", wait=2); need(f"{said}, not done"); back()
+    need("1 of 1 day this week")
+    show("com.ancilla.mind.MainActivity"); tap("See the last eight weeks", 3, wait=2); need("How you've been"); shot("mood-weeks")
+
+
 def widget():
     """Ticks the next step off from the home screen widget, and checks Leaf agrees."""
     show(".WidgetPreviewActivity".replace(".", PKG + ".", 1))
@@ -347,6 +361,7 @@ for flow in (
     steps,
     rest_day,
     skills,
+    weeks,
     widget,
     tabs,
     lock,
