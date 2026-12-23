@@ -108,6 +108,7 @@ class VoiceActivity : ComponentActivity() {
     }
 
     private fun begin() {
+        if (Talk.locked(this)) return
         if (!Talk.hasMic(this)) { askMic.launch(Manifest.permission.RECORD_AUDIO); return }
         val handsFree = Talk.wanted(this) && Talk.ready(this)
         if (handsFree && Build.VERSION.SDK_INT >= 33 && !askedNotify && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {

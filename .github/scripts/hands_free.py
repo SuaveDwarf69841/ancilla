@@ -47,7 +47,7 @@ def tap(label):
 
 
 def do(what, words=None):
-    cmd = f"am broadcast -n {PKG}/.RehearsalReceiver --es do {what}" + (f" --es words '{words}'" if words else "")
+    cmd = f"am broadcast --include-stopped-packages -n {PKG}/.RehearsalReceiver --es do {what}" + (f" --es words '{words}'" if words else "")
     adb("shell", cmd)
 
 
@@ -81,6 +81,13 @@ def off():
     raise AssertionError(f"still listening: {service()[1][:1500]}")
 
 
+def shade():
+    for _ in range(4):
+        adb("shell", "cmd", "statusbar", "expand-notifications"); time.sleep(2)
+        if "Hands-free is on" in on_screen(): return
+    raise AssertionError(f"the notification isn't in the shade: {on_screen()[:30]}")
+
+
 def without_buds():
     """No Buds here, so hands-free must not start, and Leaf must say why."""
     adb("shell", "am", "force-stop", PKG); adb("shell", "am", "start", "-W", "-n", VOICE); time.sleep(4); shot("one-question")
@@ -100,7 +107,7 @@ def screen_off():
     adb("shell", "input", "keyevent", "HOME"); adb("shell", "input", "keyevent", "SLEEP"); time.sleep(3)
     do("say", "Leaf, how many sets are left?"); heard("said: Two sets to go", 30); on()
     adb("shell", "input", "keyevent", "WAKEUP"); adb("shell", "wm", "dismiss-keyguard"); time.sleep(2)
-    adb("shell", "cmd", "statusbar", "expand-notifications"); time.sleep(2); shot("notification"); need("Hands-free is on")
+    shade(); shot("notification")
     adb("shell", "cmd", "statusbar", "collapse"); time.sleep(1)
 
 
@@ -112,7 +119,7 @@ def stop_by_voice():
 
 def stop_from_notification():
     tap("Listen"); need("Microphone on"); on()
-    adb("shell", "input", "keyevent", "HOME"); adb("shell", "cmd", "statusbar", "expand-notifications"); time.sleep(2)
+    adb("shell", "input", "keyevent", "HOME"); time.sleep(2); shade()
     if "Stop" not in on_screen(): tap("Expand")
     tap("Stop"); adb("shell", "cmd", "statusbar", "collapse"); off()
 
@@ -129,6 +136,25 @@ def turning_the_phone():
     tap("Close"); off()
 
 
+def app_lock():
+    """With Leaf locked nothing starts listening until the PIN is given. A conversation already going carries on."""
+    PIN = "2468"
+    adb("shell", "locksettings", "set-pin", PIN)
+    try:
+        do("lock"); adb("shell", "am", "force-stop", PKG); adb("logcat", "-c"); do("on")
+        adb("shell", "am", "start", "-W", "-n", VOICE); time.sleep(4); need("Unlock Leaf"); off()
+        adb("shell", "input", "text", PIN); adb("shell", "input", "keyevent", "ENTER"); time.sleep(3)
+        need("Tap the microphone when you're ready."); need("Microphone off"); off(); shot("unlocked")
+        tap("Listen"); need("Microphone on"); on()
+        adb("shell", "input", "keyevent", "HOME"); adb("shell", "input", "keyevent", "SLEEP"); time.sleep(65)
+        do("say", "Leaf, how many sets are left?"); heard("said: Two sets to go", 30); on()
+        do("say", "Leaf, stop"); off()
+        adb("shell", "input", "keyevent", "WAKEUP"); adb("shell", "am", "start", "-n", VOICE); time.sleep(5); off()
+    finally:
+        do("unlock"); adb("shell", "locksettings", "clear", "--old", PIN)
+        adb("shell", "input", "keyevent", "WAKEUP"); adb("shell", "wm", "dismiss-keyguard"); time.sleep(2)
+
+
 def probe():
     """Not a check of Leaf: what this emulator's own speech services answer."""
     do("off"); adb("shell", "am", "start", "-W", "-n", VOICE, "-a", "com.ancilla.core.LOOK"); do("probe"); heard("probe done", 60)
@@ -136,7 +162,7 @@ def probe():
         if "probe" in l: print("PROBE", l.split("probe", 1)[1].strip(), flush=True)
 
 
-for flow in (without_buds, conversation, screen_off, stop_by_voice, stop_from_notification, turning_the_phone, probe):
+for flow in (without_buds, conversation, screen_off, stop_by_voice, stop_from_notification, turning_the_phone, app_lock, probe):
     try: flow(); print(f"TAPS hands_free.{flow.__name__}: ok", flush=True)
     except Exception as e:
         shot(f"failed-{flow.__name__}"); print(f"TAPS hands_free.{flow.__name__}: FAILED, {e}", flush=True)

@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import com.ancilla.seed.Ai
+import com.ancilla.seed.AppLock
 import com.ancilla.seed.Policy
 import com.ancilla.seed.Seeds
 import com.ancilla.seed.SeedStore
@@ -98,11 +99,20 @@ object Talk {
         else -> null
     }
 
+    /** Behind the app lock nothing new starts listening. A conversation you started before that carries on, so the screen can go off. */
+    fun locked(ctx: Context): Boolean {
+        if (!AppLock.locked(ctx)) return false
+        Voice.stop()
+        problem("Tap the microphone when you're ready.")
+        return true
+    }
+
     fun hasMic(ctx: Context) = ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     /** Start listening because you asked for it. [handsFree] keeps going until told to stop; it needs your Buds. */
     fun start(context: Context, handsFree: Boolean) {
         val ctx = context.applicationContext
+        if (locked(ctx)) return
         Voice.stop()
         val before = job
         state.value = Now(Phase.STARTING, handsFree)

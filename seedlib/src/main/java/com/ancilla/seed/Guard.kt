@@ -78,6 +78,10 @@ object Policy {
         if (!on) { val app = ctx.applicationContext; Thread { try { Later.check(app) } catch (e: Exception) { } }.start() }
     }
 
+    /** Keep Leaf's notifications off the lock screen until the phone is unlocked. */
+    fun hideWhenLocked(ctx: Context): Boolean = s(ctx).get("lockscreen:hide") == "1"
+    fun setHideWhenLocked(ctx: Context, on: Boolean) = s(ctx).put("lockscreen:hide", if (on) "1" else "0")
+
     // Quiet hours and the shared daily nudge budget.
     fun quietStart(ctx: Context): Int = s(ctx).getLong("quietStart", 22).toInt()
     fun quietEnd(ctx: Context): Int = s(ctx).getLong("quietEnd", 7).toInt()
@@ -179,9 +183,13 @@ object Nudge {
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Leaf", NotificationManager.IMPORTANCE_DEFAULT))
         nm.createNotificationChannel(NotificationChannel(URGENT_CHANNEL, "Leaf reminders and timers", NotificationManager.IMPORTANCE_HIGH))
         val id = noteId ?: (System.currentTimeMillis() % 1_000_000).toInt()
-        val b = Notification.Builder(app, if (urgent) URGENT_CHANNEL else CHANNEL)
+        fun plain() = Notification.Builder(app, if (urgent) URGENT_CHANNEL else CHANNEL)
             .setSmallIcon(R.drawable.ic_leaf_small)
             .setColor(Look.part(part, dark = false))
+        val b = plain()
+            // On a phone set to hide sensitive notifications, the lock screen shows this instead of the words.
+            .setPublicVersion(plain().setContentTitle("Leaf").setContentText(if (kind == "reminder") "A reminder is due" else "Something for you").build())
+            .setVisibility(if (Policy.hideWhenLocked(app)) Notification.VISIBILITY_SECRET else Notification.VISIBILITY_PRIVATE)
             .setContentTitle(if (part == Seeds.CORE) "Leaf" else "Leaf · ${Seeds.name(part)}")
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))

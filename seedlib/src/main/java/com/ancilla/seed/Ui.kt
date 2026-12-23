@@ -13,6 +13,7 @@ import android.util.AttributeSet
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
@@ -258,6 +259,7 @@ fun LinearLayout.input(hint: String, lines: Int = 1): EditText {
     val pal = Look.p(context)
     return EditText(context).apply {
         this.hint = hint
+        imeOptions = imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING // the keyboard shouldn't learn from what you tell Leaf
         textSize = 15f
         typeface = Look.regular(context)
         setTextColor(pal.ink)

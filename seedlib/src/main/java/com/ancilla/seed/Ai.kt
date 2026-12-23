@@ -12,6 +12,7 @@ import com.google.ai.edge.litertlm.EmbeddingEngineConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.InputData
+import com.google.ai.edge.litertlm.LogSeverity
 import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.SamplerConfig
 import kotlinx.coroutines.runBlocking
@@ -156,6 +157,7 @@ object Ai {
         if (engine != null) { try { engine?.close() } catch (e: Throwable) { }; engine = null; loadedKind = null }
         val f = file(ctx, kind)
         if (!f.exists()) return null
+        quietLog()
         val cache = ctx.applicationContext.cacheDir.absolutePath
         // Try the graphics chip with picture support first, then without pictures, then the CPU.
         val attempts = listOf(
@@ -185,6 +187,9 @@ object Ai {
         }
         null
     }
+
+    /** The engine writes to the phone's log as it works. Only real errors belong there, never what you asked. */
+    private fun quietLog() { try { Engine.setNativeMinLogSeverity(LogSeverity.ERROR) } catch (e: Throwable) { } }
 
     fun canThink(ctx: Context): Boolean = has(ctx, CHAT) || has(ctx, TRAINED)
     fun canSee(): Boolean = backendUsed.contains("vision")
@@ -265,6 +270,7 @@ object Ai {
         embedder?.let { return it }
         val f = file(ctx, EMBED)
         if (!f.exists()) return null
+        quietLog()
         for ((label, backend) in listOf("GPU" to Backend.GPU(), "CPU" to Backend.CPU())) {
             try {
                 val e = EmbeddingEngine(EmbeddingEngineConfig(
