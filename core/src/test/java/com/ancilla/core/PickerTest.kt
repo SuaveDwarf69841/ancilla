@@ -50,6 +50,17 @@ class PickerTest {
         assertEquals("starting with \"had\" doesn't make it a question", 2.0, args("log_water {\"glasses\": 2}", "had two glasses of water").getDouble("glasses"), 0.0)
     }
 
+    @Test fun `names come from their words, not the examples`() {
+        val on = Picker.Around(projects = listOf("Opal pendant", "Garnet ring"))
+        val said = "spent an hour on the opal pendant, soldered the bail"
+        assertEquals("Opal pendant", args("log_bench {\"project\": \"toy boat\", \"minutes\": 60}", said, on).getString("project"))
+        assertEquals("opal pendant", args("log_bench {\"project\": \"opal pendant\", \"minutes\": 60}", said, on).getString("project"))
+        assertFalse("so Leaf asks which", args("log_bench {\"project\": \"toy boat\", \"minutes\": 60}", "an hour at the bench", on).has("project"))
+        assertEquals("open a market stall", args("add_goal {\"title\": \"open a stall\", \"level\": \"year\"}", "new goal for this year: open a market stall").getString("title"))
+        assertEquals("save five thousand dollars", args("add_goal {\"title\": \"save five thousand dollars\"}", "new goal for this year: save five thousand dollars").getString("title"))
+        assertEquals("post the parcel", args("set_reminder {\"at\": \"15:00\", \"label\": \"post the parcel\"}", "don't let me forget to post the parcel at 3").getString("text"))
+    }
+
     @Test fun `a note keeps what they said`() {
         assertEquals("ring size is R", args("remember {\"text\": \"ring size is R\"}", "remember my ring size is R").getString("text").removePrefix("my "))
         assertEquals("the gate code is 4471", args("remember {\"text\": \"gate code\"}", "remember that the gate code is 4471").getString("text"))

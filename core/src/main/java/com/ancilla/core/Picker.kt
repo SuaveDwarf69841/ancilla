@@ -1,6 +1,7 @@
 package com.ancilla.core
 
 import android.content.Context
+import com.ancilla.seed.About
 import com.ancilla.seed.Ai
 import com.ancilla.seed.Bus
 import com.ancilla.seed.Msg
@@ -110,11 +111,17 @@ Examples:
             "remember" -> a.put("text", keep(a.optString("text"), t))
             "set_timer" -> { a.remove("minutes"); a.remove("seconds"); seconds?.let { a.put("seconds", it) } }
             "start_focus" -> if (seconds != null) a.put("minutes", (seconds + 59) / 60) else a.remove("minutes")
-            "log_workout", "log_bench" -> if (seconds != null) a.put("minutes", (seconds + 59) / 60) else a.remove("minutes")
+            "add_goal" -> a.put("title", whole(a.optString("title"), t))
+            // A project they didn't name would start a new one, so it's one of theirs or Leaf asks.
+            "log_bench" -> {
+                if (seconds != null) a.put("minutes", (seconds + 59) / 60) else a.remove("minutes")
+                if (a.optString("project").isBlank() || !theirs(a.optString("project"), t)) around.projects.filter { About.names(t, it) }.let { l -> if (l.size == 1) a.put("project", l[0]) else a.remove("project") }
+            }
+            "log_workout" -> if (seconds != null) a.put("minutes", (seconds + 59) / 60) else a.remove("minutes")
             "log_water" -> { a.remove("glasses"); (Moment.glasses(t) ?: Moment.numbers(t).singleOrNull())?.let { a.put("glasses", it) } }
             "log_mood" -> { val n = Moment.numbers(t).filter { it in 1.0..5.0 }; if (n.size == 1) a.put("score", n[0].toInt()) }
             "log_sets" -> { val n = Moment.numbers(t); if (Regex("\\d+").findAll(a.optString("reps")).any { it.value.toDouble() !in n }) a.remove("reps") }
-            "set_reminder" -> { a.put("said", t); if (seconds != null && re("\\bin\\b|\\bfrom now\\b").containsMatchIn(t)) { a.put("minutes", maxOf(1, (seconds + 59) / 60)); a.remove("at") } else { a.remove("minutes"); a.put("at", Moment.check(a.optString("at"), t)) } }
+            "set_reminder" -> { a.put("said", t); if (a.optString("text").isBlank()) a.put("text", a.optString("label")); a.remove("label"); if (seconds != null && re("\\bin\\b|\\bfrom now\\b").containsMatchIn(t)) { a.put("minutes", maxOf(1, (seconds + 59) / 60)); a.remove("at") } else { a.remove("minutes"); a.put("at", Moment.check(a.optString("at"), t)) } }
             "set_alarm" -> { a.put("said", t); a.put("at", Moment.check(a.optString("at"), t)) }
             // "Got the job!" is news, not shopping: only something that's on a list can be ticked off it.
             "list_tick" -> if (!re("\\b(lists?|tick)\\b").containsMatchIn(t) || around.lists.isNotEmpty()) {
@@ -131,6 +138,16 @@ Examples:
             "plan_trip" -> a.put("said", t)
         }
         return JSONObject().put("name", name).put("args", a)
+    }
+
+    /** "Open a stall" when they said "open a market stall": the words the model dropped from the middle go back in. */
+    private fun whole(text: String, said: String): String {
+        val terms = Text.terms(text).ifEmpty { return text }
+        val at = re("(?<![\\p{L}\\p{N}])${Regex.escape(terms.first())}(?![\\p{L}\\p{N}])").findAll(said).lastOrNull()?.range?.first ?: return text
+        val end = re("(?<![\\p{L}\\p{N}])${Regex.escape(terms.last())}(?![\\p{L}\\p{N}])").find(said, at)?.range?.last ?: return text
+        val theirs = said.substring(at, end + 1)
+        val all = Text.terms(theirs)
+        return if (theirs.none { it in ".!?;" } && all.containsAll(terms) && all.size in terms.size + 1..terms.size + 3) theirs else text
     }
 
     private val STEP = re("\\b(steps?|tick|mark)\\b")
