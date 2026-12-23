@@ -1,0 +1,36 @@
+name: Add Leaf's link
+
+# Adds Leaf's link to this app and keeps it current. The same file works in Nightwise, Daily Log,
+# Rock & Gem Guide and Workshop: it works out which app it's in. It only adds Leaf's own pieces, saves them as
+# one commit you can undo, and then starts this app's usual build. If the link doesn't fit, nothing is changed.
+on:
+  push:
+    paths: [".github/workflows/leaf-link.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  link:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Add the link
+        run: |
+          git clone -q --depth 1 --branch one-app https://github.com/suavedwarf69841/ancilla "$RUNNER_TEMP/leaf"
+          python3 "$RUNNER_TEMP/leaf/seedling-kit/add_door.py" auto .
+      - name: Save it and start this app's build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add -A
+          if git diff --cached --quiet; then echo "Nothing to save."; exit 0; fi
+          git config user.name "Leaf's link"
+          git config user.email "actions@users.noreply.github.com"
+          git commit -qm "Add Leaf's link"
+          git push
+          for F in $(grep -lE "assembleDebug|assembleRelease|bundleRelease|make-android\.sh" .github/workflows/*.yml); do
+            grep -q workflow_dispatch "$F" && gh workflow run "$(basename "$F")" --ref "$GITHUB_REF_NAME"
+          done

@@ -5,7 +5,7 @@
 
 None of your apps' own code is in here: each stand-in has only the few records its adapter reads. The result
 is one Gradle project that builds all four, plus a stranger that claims Rock & Gem Guide's address."""
-import pathlib, re, subprocess, sys, textwrap
+import json, pathlib, re, subprocess, sys, textwrap
 
 ROOT, CERT = pathlib.Path(sys.argv[1]).resolve(), sys.argv[2].lower().replace(":", "")
 KIT = pathlib.Path(__file__).resolve().parent.parent
@@ -100,7 +100,7 @@ function save(){localStorage.setItem('dailyLog.v1',JSON.stringify(S))}
 function render(){document.getElementById('out').textContent=JSON.stringify(S,null,1)}
 function habPct(){return 50}
 {""").replace("\n</script>", "ens(iso(now)).weight=78.5;save();render();\n</script>", 1))
-put("dailylog/.github/workflows/android.yml", "jobs:\n  build:\n    steps:\n      - run: npx cap add android\n      - run: npx cap sync android\n")
+put("dailylog/package.json", '{\n  "name": "daily-log",\n  "version": "1.0.0"\n}\n')
 add_door.run("dailylog", ROOT / "dailylog")
 put("dailylog/android/app/src/main/AndroidManifest.xml", manifest("Daily Log"))
 put("dailylog/android/app/src/main/res/values/strings.xml", "<resources><string name=\"app_name\">Daily Log</string></resources>\n")
@@ -138,9 +138,9 @@ public class BridgeActivity extends Activity {
     }
 }
 """)
-# the step add_door.py put in the workflow, run just as GitHub would
-step = re.search(r"- name: Add the Seedling door for Leaf\n        run: \|\n((?:          .*\n)+)", (ROOT / "dailylog/.github/workflows/android.yml").read_text())[1]
-subprocess.run(["bash", "-euo", "pipefail", "-c", textwrap.dedent(step)], cwd=ROOT / "dailylog", check=True, stdout=subprocess.DEVNULL)
+# what Capacitor would run after copying the page in
+hook = json.loads((ROOT / "dailylog/package.json").read_text())["scripts"]["capacitor:sync:after"]
+subprocess.run(hook, shell=True, cwd=ROOT / "dailylog", check=True)
 put("dailylog/android/app/src/main/assets/public/index.html", (ROOT / "dailylog/www/index.html").read_text())
 
 # ---- Workshop: a page and a script that writes the Android project out

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Adds Leaf's link to one of your apps, whatever version of the app is there.
 
-    python3 add_door.py <nightwise|dailylog|rockgem|workshop> <the app's project folder>
+    python3 add_door.py <nightwise|dailylog|rockgem|workshop|auto> <the app's project folder>
 
 It only adds Leaf's own pieces: new files, and a few marked lines in files the app already has. Running it
 again replaces those pieces with the current ones, and it also replaces the first link kit's. If the app has
 changed so much that a piece no longer fits, it stops with a plain message and writes nothing at all."""
-import pathlib, re, sys
+import json, pathlib, re, sys
 
 KIT = pathlib.Path(__file__).resolve().parent
 PKG = {"nightwise": "com.nightwise.app", "dailylog": "app.dailylog.tracker", "rockgem": "au.rockgem.guide", "workshop": "au.workshop.app"}
@@ -83,9 +83,8 @@ def run(app, root):
         out.update({root / "seedling" / n: t for n, t in java.items()})
         out[root / "seedling/seedling.xml"] = certs
         if app == "dailylog":
-            for n in ("MainActivity.java", "patch_manifest.py"): out[root / "seedling" / n] = (KIT / "dailylog" / n).read_text()
-            y = root / ".github/workflows/android.yml"
-            out[y] = workflow(y.read_text())
+            for n in ("MainActivity.java", "patch_manifest.py", "add.sh"): out[root / "seedling" / n] = (KIT / "dailylog" / n).read_text()
+            out[root / "package.json"] = hook((root / "package.json").read_text())
         else:
             m = root / "make-android.sh"
             out[m] = maker(app, m.read_text())
@@ -99,13 +98,13 @@ def run(app, root):
     return [p.relative_to(root).as_posix() for p in changed]
 
 
-def workflow(y):
-    """Daily Log: put the door into the Android project right after it is made."""
-    if "patch_manifest.py" in y: return y
-    step = ("      - name: Add the Seedling door for Leaf\n        run: |\n          J=android/app/src/main/java/app/dailylog/tracker\n"
-            "          cp seedling/SeedlingProvider.java seedling/SeedlingNative.java seedling/MainActivity.java $J/\n"
-            "          cp seedling/seedling.xml android/app/src/main/res/values/seedling.xml\n          python3 seedling/patch_manifest.py\n")
-    return once(y, "      - run: npx cap sync android\n", step + "      - run: npx cap sync android\n", "android.yml")
+def hook(package):
+    """Daily Log: Capacitor itself puts the door into the Android project, each time it copies the page in."""
+    p = json.loads(package)
+    now, add = p.get("scripts", {}).get("capacitor:sync:after", ""), "bash seedling/add.sh"
+    if add in now: return package
+    p.setdefault("scripts", {})["capacitor:sync:after"] = f"{now} && {add}" if now else add
+    return json.dumps(p, indent=2, ensure_ascii=False) + "\n"
 
 
 def maker(app, sh):
@@ -118,10 +117,21 @@ def maker(app, sh):
     return bridge(manifest(app, sh, "make-android.sh"), "new ", "make-android.sh")
 
 
+def which(root):
+    """Which of the four apps this is, by the package name its project is built with."""
+    files = [*root.rglob("app/build.gradle.kts"), *root.rglob("app/build.gradle"), root / "capacitor.config.json", root / "make-android.sh"]
+    text = "\n".join(f.read_text(encoding="utf-8", errors="replace") for f in files if f.exists())
+    here = [app for app, pkg in PKG.items() if re.search(re.escape(pkg) + r"\b", text)]
+    if len(here) != 1: sys.exit("Nothing was changed. This doesn't look like Nightwise, Daily Log, Rock & Gem Guide or Workshop.")
+    return here[0]
+
+
 if __name__ == "__main__":
-    if len(sys.argv) != 3 or sys.argv[1] not in PKG: sys.exit(__doc__)
+    if len(sys.argv) != 3 or sys.argv[1] not in (*PKG, "auto"): sys.exit(__doc__)
+    folder = pathlib.Path(sys.argv[2]).resolve()
+    name = which(folder) if sys.argv[1] == "auto" else sys.argv[1]
     try:
-        changed = run(sys.argv[1], pathlib.Path(sys.argv[2]).resolve())
+        changed = run(name, folder)
     except Stop as e:
-        sys.exit(f"Nothing was changed. Leaf's link doesn't fit this version of {NAME[sys.argv[1]]}: {e}")
-    print(f"{NAME[sys.argv[1]]}: " + ("already has the current link." if not changed else "Leaf's link added.\n  " + "\n  ".join(changed)))
+        sys.exit(f"Nothing was changed. Leaf's link doesn't fit this version of {NAME[name]}: {e}")
+    print(f"{NAME[name]}: " + ("already has the current link." if not changed else "Leaf's link added.\n  " + "\n  ".join(changed)))
