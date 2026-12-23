@@ -454,11 +454,18 @@ object Business {
             owed, w.optDouble("bas_sales", 0.0), Links.day(Connect.newsAt(ctx, Mascot.WORKSHOP)))
     }
 
+    /** "2 job(s) overdue" as a person would say it: "2 jobs overdue". */
+    internal fun spoken(lines: List<String>): String = lines.joinToString(" ") { l ->
+        l.removePrefix("- Workshop: ").trim().trimEnd('.').replace(Regex("(\\d+) (\\w+)\\(s\\)")) { m ->
+            m.groupValues[1] + " " + m.groupValues[2] + if (m.groupValues[1] == "1") "" else "s"
+        } + "."
+    }
+
     /** One business nudge a day at most, shown in Workshop if you allowed Leaf there. */
     fun daily(ctx: Context) {
         val l = lines(ctx).lines().filter { it.isNotBlank() }
         if (l.isEmpty()) return
-        Nudge.post(ctx, Seeds.CORE, l.joinToString(" ") { it.removePrefix("- Workshop: ").trimEnd() + "." }, kind = "business")
+        Nudge.post(ctx, Seeds.CORE, "From Workshop: " + spoken(l), kind = "business")
     }
 }
 

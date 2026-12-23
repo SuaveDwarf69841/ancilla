@@ -6,6 +6,8 @@ Leaf is a private guide that lives only on your phone (built for a Galaxy S24 Ul
 
 ## What's new
 
+- **One character:** Leaf now speaks with the same voice in chat, briefings, nudges and tutoring: capable, curious, dry, on your side, and honest about what it doesn't know. It is still a guide, not a friend, and says so if asked.
+- **When it matters most:** if you say you might hurt yourself, or describe a medical emergency, Leaf answers at once in fixed words with Lifeline or 000, never left to the AI model.
 - **Faster and lighter:** Leaf opens faster, background checks do less work, Talk shows replies as they're written, and the AI model leaves memory about 30 seconds after you close Leaf.
 - **Today and Talk:** Today opens with the briefing in the morning and with mood and habits at night. Talk has "Keep this" to save a reply to Memory. Times read naturally ("yesterday").
 - **Memory web:** named topics, colours by source, links between memories and a full-screen view.
