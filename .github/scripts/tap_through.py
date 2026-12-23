@@ -120,7 +120,7 @@ def person():
 def bench():
     show("com.ancilla.knowledge.LearnActivity")
     tap("Jasper pendant", 8); tap("30m"); tap("What did you do?"); write("sanded the back"); shot("bench-sheet")
-    tap("Log progress", wait=3); need("30 min at the bench", 2); shot("bench")
+    tap("Log progress", wait=3); need("3 h 55 min at the bench", 2); shot("bench")
 
 
 def tabs():
