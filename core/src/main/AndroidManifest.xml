@@ -136,6 +136,7 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/leaf_widget_info" />
         </receiver>
+        <receiver android:name=".WidgetTap" android:exported="false" />
 
         <!-- Hands camera photos to Leaf without any storage permission. -->
         <provider

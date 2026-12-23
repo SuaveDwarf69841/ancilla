@@ -107,6 +107,9 @@ class MainActivity : SeedActivity() {
         outState.putString(TAB, current)
     }
 
+    /** The widget shows your next step, so bring it up to date when you leave. */
+    override fun onPause() { super.onPause(); LeafWidget.refresh(this) }
+
     override fun buildScreen() {
         title = "Leaf"
         Look.window(this)
