@@ -14,6 +14,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import com.ancilla.seed.Ai
+import com.ancilla.seed.AppLock
 import com.ancilla.seed.Btn
 import com.ancilla.seed.Look
 import com.ancilla.seed.Nudge
@@ -94,6 +95,8 @@ class SettingsActivity : ComponentActivity() {
             Area("reads", S.drawable.i_eye, "What each part may read", "Turn anything off and that part stops reading it straight away.", { "Health, screen time, location and apps" }) { reads() },
             Area("actions", S.drawable.i_shield, "What Leaf may do", "Paying, messaging other people, calling and deleting are locked off for good.", {
                 "${Tools.ALL.count { Tools.level(this, it) == Policy.Level.ASK }} ask first" }) { actions() },
+            Area("privacy", S.drawable.i_lock, "Privacy", "Who can see what Leaf knows on this phone.", {
+                if (AppLock.on(this)) "Leaf is locked when you leave it" else "App lock off" }) { privacy() },
             Area("apps", S.drawable.i_apps, "Your apps", "Leaf reads what the apps you made share with it, and asks you every time before adding anything to one.", {
                 AppsPage.summary(this) }) { with(AppsPage) { show(this@SettingsActivity) { draw() } } },
             Area("backup", S.drawable.i_backup, "Backup", "Everything Leaf knows, encrypted with your password, in one file you keep. Nothing is uploaded.", {
@@ -269,6 +272,42 @@ class SettingsActivity : ComponentActivity() {
             label(t.shown.replaceFirstChar { it.uppercase() }, 16f, face = Look.medium(context))
             segmented(Policy.Level.values().filter { it != Policy.Level.AUTO || t.name !in Tools.ALWAYS_ASKS }.map { it.name to names.getValue(it) }, Tools.level(context, t).name) { Policy.setLevel(context, t.name, Policy.Level.valueOf(it)) }
         }
+    }
+
+    // ---- privacy
+
+    private fun LinearLayout.privacy() {
+        val a = this@SettingsActivity
+        card(top = 12) {
+            toggle("Lock Leaf", "Asks for your fingerprint, face or phone PIN when you open Leaf.", AppLock.on(a)) { on -> lock(on) }
+            fine("While it's on, the home-screen widget and the picture in your recent apps don't show anything private. Coming back within a minute doesn't ask again.")
+        }
+        card(top = 12) {
+            toggle("Keep Leaf off the lock screen", "Notifications wait until you unlock the phone. Reminders still make their sound.", Policy.hideWhenLocked(a)) { Policy.setHideWhenLocked(a, it) }
+        }
+        section("Always on")
+        card(top = 0) {
+            for ((head, text) in listOf(
+                "Encrypted on this phone" to "Everything Leaf remembers is stored with a key only this phone has.",
+                "No internet and no phone backups" to "Leaf can't go online, and Android doesn't copy its data to the cloud or a new phone. Something only leaves Leaf when you save a backup, share it, or approve it for one of your apps.",
+                "Photos aren't kept" to "Leaf's copy of a photo is deleted once it has answered.",
+            )) {
+                label(head, 16f, face = Look.medium(context)).setPadding(0, dp(6), 0, 0)
+                label(text, 14.5f, pal.muted).setPadding(0, 0, 0, dp(6))
+            }
+        }
+    }
+
+    private fun lock(on: Boolean) {
+        if (!on) { AppLock.set(this, false); LeafWidget.refresh(this); draw(); return }
+        if (!AppLock.canUse(this)) { draw(); alert("Set a screen lock on your phone first, such as a PIN or fingerprint. Leaf uses the same one."); return }
+        // Only switched on once it has worked, so you can't lock yourself out.
+        try {
+            AppLock.ask(this, "Lock Leaf") { ok, why ->
+                if (ok) { AppLock.set(this, true); LeafWidget.refresh(this) } else if (why.isNotBlank()) toast(why)
+                draw()
+            }
+        } catch (e: Exception) { draw(); alert("Your phone couldn't ask for your fingerprint, face or PIN, so the lock stays off.") }
     }
 
     // ---- backup
