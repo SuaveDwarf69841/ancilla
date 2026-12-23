@@ -11,3 +11,10 @@ class LookBackTest {
         assertEquals(listOf(LocalDate.of(2025, 12, 23), LocalDate.of(2026, 6, 23), LocalDate.of(2026, 11, 23)), l.map { it.second })
     }
 }
+
+class LookBackShortMonthTest {
+    @org.junit.Test fun noRepeatAtMonthEnd() {
+        val labels = MemoryBrain.lookBack(java.time.LocalDate.of(2027, 3, 30)).map { it.first }
+        org.junit.Assert.assertEquals(listOf("A year ago today", "Six months ago today"), labels) // Feb has no 30th
+    }
+}

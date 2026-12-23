@@ -718,7 +718,7 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
             "A year ago today" to today.minusYears(1),
             "Six months ago today" to today.minusMonths(6),
             "A month ago today" to today.minusMonths(1),
-        )
+        ).filter { it.second.dayOfMonth == today.dayOfMonth } // Mar 29-31 have no "a month ago"; don't show Feb 28's note four days running
 
         const val DAY = 86_400_000L
         /** Kept, but left out of recall. */
