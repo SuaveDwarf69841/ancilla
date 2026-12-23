@@ -64,7 +64,7 @@ object Decisions {
         val facts = Chat.gather(core.ctx, d.asked)
         val out = Chat.compose(core.ctx, "Help them decide: ${d.asked}\nLay out each option with its main trade-offs, what their own data (below) suggests, " +
             "and one question worth asking themselves. Do not choose for them.", facts, 2500)
-            ?: ("Laying out the options needs a thinking model, which you can load in Settings." + if (facts.isBlank()) "" else "\n\nWhat the parts know about it:\n$facts")
+            ?: ("Laying out the options needs a thinking model, which you can load in Settings." + if (facts.isBlank()) "" else "\n\nHere is what your parts know that bears on it.\n\n${Shown.facts(facts)}")
         // Read again: they may have chosen, or deleted it, in the meantime.
         core.db.decision(id)?.let { core.db.saveDecision(it.copy(laidOut = out)) }
     }.also { j -> jobs[id] = j; j.invokeOnCompletion { jobs.remove(id, j) } }
@@ -91,8 +91,9 @@ internal class DecideSheets(private val a: ComponentActivity, private val core: 
         if (made.isNotEmpty()) {
             box.section("Decided")
             box.card(pad = 8, top = 0) {
-                for (d in made) navRow(S.drawable.i_check, d.chose, listOfNotNull(Text.clip(d.asked.replace('\n', ' '), 60),
-                    if (d.askHow(now)) "How did it go?" else Decision.WENT.firstOrNull { it.first == d.went }?.let { "Went: ${it.second.lowercase()}" }).joinToString("\n")) { open(d) }
+                for (d in made) navRow(S.drawable.i_check, d.chose, listOfNotNull(
+                    if (d.askHow(now)) "How did it go?" else Decision.WENT.firstOrNull { it.first == d.went }?.let { "Went: ${it.second.lowercase()}" },
+                    Text.clip(d.asked.replace('\n', ' '), 60)).joinToString("\n")) { open(d) }
             }
         }
     }

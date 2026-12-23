@@ -114,6 +114,7 @@ def records():
         tap("Ask Leaf anything", 3, wait=2); write(q); back(); tap("Send", wait=8)
         text = " ".join(s for n in nodes() for s in says(n) if s)
         if want not in text: shot("records"); raise AssertionError(f"asked '{q}', '{want}' isn't in the reply: {text[-600:]}")
+        if "Records:" in text or "use only what fits" in text: shot("records"); raise AssertionError("the reply shows notes meant for the model")
     shot("records")
 
 
@@ -183,7 +184,9 @@ def decide():
     tap("Think it through", wait=6); need("I've decided", 4); shot("decide-thought")
     show(*at); need("Still deciding", 2); shot("decide-list"); tap("Two markets or one in March", wait=2)
     tap("What you chose, once you know", 4); write("One market"); back(); tap("I've decided", 2, wait=3)
-    show(*at); need("Decided", 2); need("One market", 2); tap("Buy the trim saw", 2, wait=2); need("How did it go?"); tap("Well"); shot("decide-went")
+    show(*at); need("Decided", 2); need("One market", 2); show("com.ancilla.core.MainActivity"); need("You decided: Buy the trim saw", 10)
+    adb("shell", "input", "swipe", "540", "1300", "540", "900", "400"); time.sleep(1); shot("decide-today")  # clear of the tab bar
+    tap("How did it go?", wait=3); need("Buy the trim saw"); tap("Well"); shot("decide-went")
     show("com.ancilla.core.SearchActivity"); write("markets"); time.sleep(3); back(); need("You chose: One market", 2)
 
 

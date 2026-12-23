@@ -295,6 +295,9 @@ class TodayTab(private val a: MainActivity) : Tab {
                 navRow(S.drawable.i_workout, "Train", it.replaceFirstChar { c -> c.uppercase() }, Look.part(a, Seeds.BODY)) { a.openPart("com.ancilla.body.TrainingActivity") }
             }
             navRow(S.drawable.i_focus, "Start a focus block", if (focus > 0) "$focus min focused today" else "25 minutes, notifications quiet if you like", Look.part(a, Seeds.MIND)) { a.openPart("com.ancilla.mind.MainActivity") }
+            a.core.db.decisions().firstOrNull { it.askHow(t) }?.let { d ->
+                navRow(S.drawable.i_decide, "How did it go?", "You decided: ${d.chose}") { a.startActivity(android.content.Intent(a, GuideActivity::class.java).putExtra(SettingsActivity.SECTION, "decide").putExtra(SearchActivity.ID, d.id)) }
+            }
             for (p in people.take(2)) navRow(S.drawable.i_people, "Say hello to ${p.name}", p.note.ifBlank { "It's been ${(t - p.last) / 86_400_000L} days" }) { a.open(GuideActivity::class.java, "people") }
         }
     }
