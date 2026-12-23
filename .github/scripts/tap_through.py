@@ -138,6 +138,18 @@ def web():
     adb("shell", "input", "swipe", "540", "1200", "300", "900", "400"); shot("web-moved")
 
 
+def widget():
+    """Ticks the next step off from the home screen widget, and checks Leaf agrees."""
+    show(".WidgetPreviewActivity".replace(".", PKG + ".", 1))
+    at = next((n["content-desc"] for n in nodes() if n["content-desc"].startswith("Done: ")), None)
+    if not at: raise AssertionError("the widget shows no step")
+    tap(at, wait=2); show(".WidgetPreviewActivity".replace(".", PKG + ".", 1)); shot("widget-after")
+    left = [n["content-desc"] for n in nodes()]
+    if at in left: raise AssertionError(f"'{at}' is still on the widget")
+    show("com.ancilla.core.GuideActivity")
+    if find(at, 2): raise AssertionError(f"'{at}' is still open in Goals")
+
+
 def tabs():
     show("com.ancilla.core.MainActivity")
     for t in ("Talk", "Life", "Leaf", "Today"): tap(t, wait=1)
@@ -145,7 +157,7 @@ def tabs():
 
 
 adb("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "1")
-for flow in (sets, habits, today, talk, focus, person, bench, web, tabs):
+for flow in (sets, habits, today, talk, focus, person, bench, web, tabs, widget):
     try:
         flow(); print(f"TAPS {flow.__name__}: ok", flush=True)
     except Exception as e:
