@@ -53,10 +53,14 @@ object Goals {
         core.store.put(PLANNED, day.toString())
     }
 
+    /** Today's steps as they stand, or as they are about to be if nobody has settled the day yet. */
+    fun day(core: CoreBrain, all: List<Goal> = core.db.ladder()): List<Goal> =
+        StepPlan.on(if (planned(core)) all else StepPlan.after(all, StepPlan.plan(all, today())), today())
+
     /** The one to show where there is only room for one: today's first step, or the next in line. */
     fun current(core: CoreBrain): Goal? {
         val all = core.db.ladder()
-        return StepPlan.on(all, today()).firstOrNull() ?: StepPlan.waiting(all, emptyList()).firstOrNull()
+        return day(core, all).firstOrNull() ?: StepPlan.waiting(all, emptyList()).firstOrNull()
     }
 
     /** Brings one more step into today, when you feel like it. */
@@ -241,7 +245,7 @@ object Goals {
 
     /** One small thing toward a goal, for when scrolling has run long. */
     fun offer(core: CoreBrain): Offer? {
-        val g = StepPlan.on(core.db.ladder(1), today()).firstOrNull { it.minutes <= 20 } ?: return null
+        val g = day(core).firstOrNull { it.minutes <= 20 } ?: return null
         return Offer("goal", if (g.minutes in 1..20) "\"${Text.clip(g.title, 60)}\", about ${g.minutes} minutes" else "ten minutes on \"${Text.clip(g.title, 60)}\"", "com.ancilla.core.GuideActivity")
     }
 

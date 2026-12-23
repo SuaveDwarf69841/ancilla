@@ -7,6 +7,19 @@ Leaf is a private guide that lives only on your phone (built for a Galaxy S24 Ul
 ## What's new
 
 - **Goals become daily steps:** break a goal into a milestone, a few steps for the week and one small step for today. Leaf suggests them when a thinking model is loaded, and you fill them in yourself when it isn't. Each day gets one step, or as many as you usually finish (three at most), lighter when you're low on rest and none from your goals on a field trip. A missed step moves on by itself and never piles up; one that keeps moving on is offered smaller instead. Tap a step to make it smaller, give it a day or let it go, or tell Leaf "done with sorting the rough" or "move the call to Thursday". It adds no notifications of its own.
+- **Faster and lighter:** Leaf opens faster, background checks do less work, Talk shows replies as they're written, and the AI model leaves memory about 30 seconds after you close Leaf.
+- **Today and Talk:** Today opens with the briefing in the morning and with mood and habits at night. Talk has "Keep this" to save a reply to Memory. Times read naturally ("yesterday").
+- **Memory web:** named topics, colours by source, links between memories and a full-screen view.
+- **Lists by chat:** "add flux and solder to the workshop list", "got the milk", "what's on the shopping list?".
+- **Steps target:** a daily target a little above your own normal, which grows as you walk more.
+- **Fact of the day:** one fact from your library in the morning briefing, leaning toward what you're studying.
+- **Back to training:** after a week or more off, the first session back is a rung easier with two sets.
+- **Sleep:** on Sundays, a note on how steady your sleep start was.
+- **Rock & Gem Guide:** after you log a find, Leaf can offer to add it to your collection there (it asks first). This needs the next Rock & Gem Guide update.
+- **Clearer notifications:** a clearer Leaf icon in each part's colour; switches and ticks are easier to hit.
+
+### Earlier
+
 - **Backups restore safely:** restoring a backup in the last version could leave Leaf unable to open. Now Leaf checks the file first, asks before replacing anything, and goes back to your old data if the restored data won't open. Older backups restore too, and "Restore from a backup" is on the first-day card for a new phone.
 - **Better than scrolling:** when you've been scrolling a while, Leaf can offer one small thing instead: a few quiz cards, an open habit, a bit of training or your project's next step. It's off until you switch on "Offer something better" in Mind. Messaging no longer counts as scrolling, and the scroll interrupter now stops at two a day and stays quiet during wind-down.
 - **Memory search:** finds other forms of a word (gem and gems, run and ran), forgives typos, knows everyday synonyms, searches the whole of long memories, and answers "what did I do yesterday, last week or on Tuesday?".
@@ -18,9 +31,6 @@ Leaf is a private guide that lives only on your phone (built for a Galaxy S24 Ul
 - **Overnight work you can rely on:** nights cut short carry on where they stopped, missed ones catch up while charging, late evening jobs run, and reminders and focus timers go off on time and survive a restart.
 - **Better lessons:** watched topics come from your own words on several days, nightly lessons must cite a real fact, and poor saved skills are switched off.
 - **Feel:** touch feedback, smoother tabs and switches, Today follows the shape of your day, and the keyboard no longer covers buttons in pop-up sheets.
-
-### Earlier
-
 - **Habits:** a Habits list in Mind and on Today. Tick a habit done, undo a tick, add or drop one, or just tell Leaf ("add habit: read 20 minutes", "did my stretches"). The evening check-in mentions any still open, and the Sunday review says which days they stick best.
 - **Lighter weeks:** after six steady weeks of training, Leaf gives you a deload week with two sets of each exercise, so your body catches up. The Sunday review now includes your training week.
 - **"When did I last…?":** Leaf answers from your most recent matching memories, with dates.

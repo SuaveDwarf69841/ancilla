@@ -1,6 +1,7 @@
 package com.ancilla.core
 
 import android.view.Gravity
+import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -52,6 +53,7 @@ class TodayTab(private val a: MainActivity) : Tab {
     private val date: TextView
     private val hello: TextView
     private val line: TextView
+    private val ask: View
     private val body: LinearLayout
     private var journalDraft = ""
     override val view: ScrollView
@@ -64,7 +66,8 @@ class TodayTab(private val a: MainActivity) : Tab {
         presence.contentDescription = "Leaf. Tap to talk."
         hello = col.label("", 34f, face = Look.light(a)).apply { gravity = Gravity.CENTER; letterSpacing = -0.025f; setPadding(0, a.dp(2), 0, 0) }
         line = col.label("", 16f, pal.muted).apply { gravity = Gravity.CENTER; setPadding(a.dp(20), a.dp(6), a.dp(20), a.dp(4)) }
-        col.addView(askBar(), lp(-1, a.dp(56), top = a.dp(14), bottom = a.dp(4)))
+        ask = askBar()
+        col.addView(ask, lp(-1, a.dp(56), top = a.dp(14), bottom = a.dp(4)))
         body = col.box()
         view = ScrollView(a).apply { isVerticalScrollBarEnabled = false; addView(col) }
     }
@@ -88,6 +91,8 @@ class TodayTab(private val a: MainActivity) : Tab {
         presence.mood = if (s.paused || !s.started) LeafPresence.Mood.ASLEEP else LeafPresence.Mood.IDLE
         line.text = headline(s, now)
 
+        // Nothing can answer while Leaf is asleep, and without the box the Wake button is in view.
+        ask.visibility = if (s.started) View.VISIBLE else View.GONE
         body.removeAllViews()
         setup(s)
         if (!s.started) return
