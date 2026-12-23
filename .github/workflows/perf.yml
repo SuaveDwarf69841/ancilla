@@ -27,7 +27,12 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v4
-      - name: Build both versions
+      - name: Build this version
+        run: |
+          bash .github/scripts/gradle.sh :app:assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk after.apk
+      - name: Build the earlier version
+        if: matrix.kind == 'app'
         env:
           BASE: ${{ inputs.base }}
         run: |
@@ -36,10 +41,9 @@ jobs:
           git worktree add ../base "$BASE"
           # The older version may not have the measuring screen yet.
           cp -r app/src/debug/. ../base/app/src/debug/
-          bash .github/scripts/gradle.sh :app:assembleDebug
+          rm ../base/app/src/debug/java/com/seedling/leaf/PerfModelActivity.kt
           (cd ../base && bash .github/scripts/gradle.sh :app:assembleDebug)
           cp ../base/app/build/outputs/apk/debug/app-debug.apk before.apk
-          cp app/build/outputs/apk/debug/app-debug.apk after.apk
       - name: Get a small open model
         if: matrix.kind == 'model'
         run: |
@@ -60,4 +64,4 @@ jobs:
           disk-size: 8G
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: python3 .github/scripts/perf.py ${{ matrix.kind == 'model' && '--model model.litertlm' || '' }} before=before.apk after=after.apk
+          script: python3 .github/scripts/perf.py ${{ matrix.kind == 'model' && '--model model.litertlm' || 'before=before.apk' }} after=after.apk

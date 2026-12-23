@@ -22,10 +22,10 @@ def sh(cmd, **k): return adb("shell", cmd, **k)
 def stop(): sh(f"am force-stop {PKG}"); time.sleep(1.5)
 
 
-def perf(what, wait=90, stay=False):
+def perf(what, wait=90, screen="PerfActivity"):
     """Runs one measurement in a fresh process and returns its name=value lines."""
     adb("logcat", "-c")
-    sh(f"am start -n {PKG}/.PerfActivity --es what {what} --ez stay {'true' if stay else 'false'}")
+    sh(f"am start -n {PKG}/.{screen} --es what {what}")
     end = time.time() + wait
     while time.time() < end:
         log = adb("logcat", "-d", "-s", "LeafPerf")
@@ -57,6 +57,20 @@ def idle(seconds):
     return round((b - a) / seconds / 10, 1), round(int(m.group(1)) / seconds, 1) if m else None
 
 
+def measure_model(out):
+    """How long the model takes, and how much memory Leaf holds while it's used and after you leave."""
+    home = f"/data/data/{PKG}"
+    sh(f"mkdir -p {home}/files/models"); adb("push", MODEL, f"{home}/files/models/chat.litertlm", timeout=900)
+    sh(f"chown -R $(stat -c %u:%g {home}) {home}/files; restorecon -RF {home}/files")
+    ask = lambda what: out.update(perf(what, wait=900, screen="PerfModelActivity"))
+    ask("ask"); out["pss_after_reply_mb"] = pss_mb()
+    time.sleep(20); out["pss_on_screen_20s_later_mb"] = pss_mb()
+    sh("input keyevent HOME"); time.sleep(15); out["pss_15s_after_leaving_mb"] = pss_mb()
+    time.sleep(30); out["pss_45s_after_leaving_mb"] = pss_mb()
+    ask("reload"); ask("follow")
+    return out
+
+
 def measure(apk):
     out = {}
     adb("uninstall", PKG)
@@ -68,19 +82,8 @@ def measure(apk):
         time.sleep(1)
     # One ordinary visit first, long enough for anything that is only done once per install.
     stop(); sh(f"am start -W -n {MAIN}"); time.sleep(40); stop()
-    if MODEL:
-        d = f"/data/data/{PKG}/files/models"
-        sh(f"mkdir -p {d}"); adb("push", MODEL, f"{d}/chat.litertlm", timeout=900)
-        sh(f"chown -R $(stat -c %u:%g /data/data/{PKG}/files) {d}; restorecon -R {d}")
-        r = perf("ask", wait=900, stay=True)
-        out.update({k: v for k, v in r.items()})
-        out["model_pss_after_reply_mb"] = pss_mb()
-        time.sleep(20); out["model_pss_on_screen_20s_later_mb"] = pss_mb()
-        sh("input keyevent HOME")
-        for t in (20, 100):
-            time.sleep(t if t == 20 else 80); out[f"model_pss_{t}s_after_leaving_mb"] = pss_mb()
-        stop(); out.update(perf("follow", wait=900))
-        return out
+    if MODEL: return measure_model(out)
+
     def many(what, key, n):
         rs = []
         for _ in range(n): stop(); rs.append(perf(what))

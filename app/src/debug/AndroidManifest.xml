@@ -4,6 +4,7 @@
     <application>
         <activity android:name=".DemoActivity" android:exported="true" />
         <activity android:name=".PerfActivity" android:exported="true" />
+        <activity android:name=".PerfModelActivity" android:exported="true" android:launchMode="standard" />
         <activity android:name=".WidgetPreviewActivity" android:exported="true" />
     </application>
 </manifest>
