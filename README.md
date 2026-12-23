@@ -17,6 +17,7 @@ Leaf is a private guide that lives only on your phone (built for a Galaxy S24 Ul
 - **Your apps:** Settings › Your apps shows what each linked app shares and how to fix a link. Leaf checks it's the real app before every read, and adding anything to another app always waits for your yes. Disconnect an app and Leaf forgets what it copied.
 - **Lists page:** your lists have a page, opened from Life, to add, tick, put back, start and delete lists by hand as well as by chat.
 - **Body's week:** tap Steps, Resting heart, Exercise or Water to see the last seven days against your usual. Logging sets has a 1 or 2 minute rest countdown.
+- **Hands-free with your Buds:** tap the microphone and turn on Hands-free with your Buds in, then just talk. "Leaf, stop" ends it, and "next", "back" and "repeat" move through a guide. It needs Android's offline speech pack; Leaf offers a button to get it if it's missing.
 - **Guides at the bench:** step-by-step guides for cutting and setting a cabochon and soldering a bezel get their own page. Or say "walk me through soldering a bezel", then "next", "back" or "repeat" with your hands busy. The morning briefing mentions the guide that fits your project's next step.
 - **Skill tree:** what you're learning, drawn as a real tree.
 - **Mobility on rest days:** a short routine instead of "rest day", rotating through three.
