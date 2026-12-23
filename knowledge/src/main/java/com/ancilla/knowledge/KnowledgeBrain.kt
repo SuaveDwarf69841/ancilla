@@ -375,6 +375,7 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
                 val week = 7L * 86_400_000L; val now = System.currentTimeMillis()
                 val thisWeek = Courses.readSince(this, now - week)
                 Courses.weekLine(thisWeek, Courses.readSince(this, now - 2 * week) - thisWeek)?.let { out.add(it) }
+                Tutor.topicLine(tutor.topicsSince(System.currentTimeMillis() - 7L * 86_400_000L))?.let { out.add(it) }
                 Trips.monthLine(this)?.let { out.add(it) }
                 val a = Projects.active(this)
                 val bench = Workshop.weekLines(this)

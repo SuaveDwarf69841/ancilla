@@ -183,6 +183,11 @@ class Tutor(private val kb: KnowledgeBrain) {
 
     fun reviewedToday(): Int = reviewedSince(startOfToday())
 
+    /** Reviews since [ts] by topic: topic to (reviews, remembered). Grade 1 is "again"; anything above counts as remembered. */
+    fun topicsSince(ts: Long): Map<String, Pair<Int, Int>> = db.readableDatabase.rawQuery(
+        "SELECT c.topic, COUNT(*), SUM(CASE WHEN r.grade > 1 THEN 1 ELSE 0 END) FROM reviews r JOIN cards c ON c.id = r.card WHERE r.ts >= ? AND c.topic != '' GROUP BY c.topic",
+        arrayOf(ts.toString())).use { c -> val out = HashMap<String, Pair<Int, Int>>(); while (c.moveToNext()) out[c.getString(0)] = c.getInt(1) to c.getInt(2); out }
+
     fun reviewedSince(ts: Long): Int = db.readableDatabase.rawQuery("SELECT COUNT(*) FROM reviews WHERE ts >= ?",
         arrayOf(ts.toString())).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
 
@@ -198,6 +203,18 @@ class Tutor(private val kb: KnowledgeBrain) {
     }
 
     companion object {
+        /** Sunday: "Most practised: rocks (24 reviews, 88% remembered). Hardest: first aid, 60% remembered." Topics need 5 reviews. */
+        fun topicLine(t: Map<String, Pair<Int, Int>>): String? {
+            val big = t.filter { it.value.first >= 5 }
+            if (big.isEmpty()) return null
+            val pct = { p: Pair<Int, Int> -> Math.round(100.0 * p.second / p.first) }
+            val most = big.maxByOrNull { it.value.first }!!
+            var line = "Most practised: ${most.key} (${most.value.first} reviews, ${pct(most.value)}% remembered)."
+            val hard = big.minByOrNull { pct(it.value) }!!
+            if (hard.key != most.key && pct(hard.value) <= pct(most.value) - 10) line += " Hardest: ${hard.key}, ${pct(hard.value)}% remembered."
+            return line
+        }
+
         /** Evening: "Tomorrow: 14 review cards (about 5 min)." Says nothing when none are coming. */
         fun tomorrowLine(n: Int, minutes: Int): String? =
             if (n <= 0) null else "Tomorrow: $n review card${if (n == 1) "" else "s"} (about $minutes min)."
