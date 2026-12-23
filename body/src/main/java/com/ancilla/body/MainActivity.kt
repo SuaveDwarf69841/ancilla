@@ -74,6 +74,12 @@ class MainActivity : SeedActivity() {
 
     override fun buildDomain(col: LinearLayout) {
         facts = col.box()
+        // Holds the numbers' place, so the page doesn't jump when they arrive.
+        facts.card(top = 14) {
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(Ring(context, hue).apply { small = "Readiness" }, lp(dp(176), dp(176)))
+            label("Gathering your numbers", 14.5f, Look.p(context).muted).gravity = Gravity.CENTER
+        }
         training = col.box()
         col.section("Log something")
         col.card(top = 0) {
