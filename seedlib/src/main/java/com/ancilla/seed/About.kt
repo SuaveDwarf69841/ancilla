@@ -39,7 +39,7 @@ object About {
     private fun re(words: String) = Regex("\\b($words)\\b", RegexOption.IGNORE_CASE)
 
     private val WORDS = listOf(
-        SLEEP to re("nightwise|sleep\\w*|slept|asleep|bed|bedtime|naps?|napped|insomnia|wind(ing)? down|rested|tired|exhausted|woke|wake up"),
+        SLEEP to re("nightwise|caffeine|coffee|sleep\\w*|slept|asleep|bed|bedtime|naps?|napped|insomnia|wind(ing)? down|rested|tired|exhausted|woke|wake up"),
         TRAINING to re("train(ed|ing)?|workouts?|work(ed|ing)? out|exercis\\w*|gym|push-?ups?|pull-?ups?|chin-?ups?|squats?|planks?|reps|runs?|running|ran|rowing|muscles?|deload|readiness|recover\\w*|sore|fitness|session"),
         BODY to re("steps|walk(s|ed|ing)?|heart( rate)?|pulse|bpm|weigh(t|s|ed)?|kilos?|kgs?|my health"),
         WATER to re("water|hydrat\\w*|drank"),

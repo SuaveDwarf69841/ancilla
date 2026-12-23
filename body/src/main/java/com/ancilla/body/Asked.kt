@@ -20,6 +20,7 @@ internal object Asked {
         if (About.SLEEP in about) out.addAll(sleep((0..6).map { today.minusDays(it.toLong()).let { d -> d to b.day(d.toString())["sleep_h"] } }, b.sleepNeed(), today))
         else if (day) b.day(today.toString())["sleep_h"].let { out.add("Sleep last night: ${it?.let { h -> Metrics.fmt("sleep_h", h) } ?: "not recorded"}.") }
         if (About.SLEEP in about) out.add("Bedtime tonight: ${bedtime(b, today)}.")
+        if (About.SLEEP in about) WindDown.caffeineLine(b)?.let { out.add("For tonight's sleep: ${it.replaceFirstChar(Char::lowercase)}") }
         if (About.TRAINING in about || day) {
             b.coach.readiness()?.let { out.add("Readiness today: ${it.score} out of 100, because of ${it.why}. What fits: ${it.plan}") }
                 ?: out.add("Readiness today: not known, because last night's sleep and heart rate aren't recorded.")

@@ -129,6 +129,7 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
                 day(today.toString())["sleep_h"]?.let { out.add("Slept ${Metrics.fmt("sleep_h", it)}.") }
                 coach.readiness()?.let { out.add("Readiness ${it.score}/100 (${it.why}). ${it.plan}") }
                 out.add(Program.today(this) ?: Mobility.line())
+                WindDown.caffeineLine(this)?.let { out.add(it) }
             }
             "evening" -> {
                 Steps.eveningLine(day(today.toString())["steps"], Steps.target(this))?.let { out.add(it) }
