@@ -23,6 +23,7 @@ limits|com.ancilla.core.SettingsActivity|--es section limits|0
 rhythm|com.ancilla.core.SettingsActivity|--es section rhythm|0
 reads|com.ancilla.core.SettingsActivity|--es section reads|0
 actions|com.ancilla.core.SettingsActivity|--es section actions|0
+privacy|com.ancilla.core.SettingsActivity|--es section privacy|1
 apps|com.ancilla.core.SettingsActivity|--es section apps|0
 backup|com.ancilla.core.SettingsActivity|--es section backup|0
 seen|com.ancilla.core.SettingsActivity|--es section seen|0

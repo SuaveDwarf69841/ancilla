@@ -1,5 +1,6 @@
 package com.ancilla.core
 
+import android.graphics.Rect
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -48,8 +49,12 @@ class ListsActivity : ComponentActivity() {
         names = col.box()
         col.card(top = 14) {
             // The field stays put while the list below it changes, so you can add one thing after another.
-            field = addField("Add an item") { t -> Lists.addOne(store, list, t); field.setText(""); draw() }
-            items = box()
+            field = addField("Add an item") { t -> Lists.addOne(store, list, t); field.setText(""); draw(); showNewest() }
+            // As wide as the card's margin, so the whole of each round tick can be tapped.
+            items = box().apply {
+                (layoutParams as LinearLayout.LayoutParams).marginStart -= dp(12)
+                setPadding(dp(12), 0, 0, 0); clipToPadding = false
+            }
         }
         foot = col.box()
     }
@@ -67,7 +72,7 @@ class ListsActivity : ComponentActivity() {
 
         val es = Lists.entries(store, list)
         items.removeAllViews()
-        for (e in es.filter { !it.ticked }) items.tickRow(e.item) { Lists.tickItem(store, list, e.item); draw() }
+        for (e in es.filter { !it.ticked }.reversed()) items.tickRow(e.item) { Lists.tickItem(store, list, e.item); draw() }
         if (es.none { !it.ticked }) items.label(if (es.isEmpty()) "Nothing here yet." else "All done.", 14.5f, pal.muted).setPadding(0, dp(12), 0, 0)
 
         foot.removeAllViews()
@@ -82,6 +87,9 @@ class ListsActivity : ComponentActivity() {
             confirm("Delete the $list list?", "Everything on it goes too. This can't be undone.", "Delete", danger = true) { Lists.remove(store, list); list = Lists.names(store).firstOrNull() ?: Lists.DEFAULT; draw() }
         }
     }
+
+    /** Scrolls so that what you just added is above the keyboard. The newest item comes first. */
+    private fun showNewest() = items.post { items.requestRectangleOnScreen(Rect(0, 0, items.width, items.dp(110).coerceAtMost(items.height))) }
 
     /** Something already ticked. Tap to put it back. */
     private fun LinearLayout.doneRow(item: String) {
