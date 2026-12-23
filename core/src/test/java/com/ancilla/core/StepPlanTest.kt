@@ -115,6 +115,7 @@ class StepPlanTest {
     }
 
     @Test fun `days in words, both ways`() {
+        assertEquals("sort the rough", StepPlan.soft("Sort the rough")); assertEquals("ATO form", StepPlan.soft("ATO form"))
         assertEquals("Today", StepPlan.dayWord(today, today)); assertEquals("Friday", StepPlan.dayWord(today.plusDays(2), today))
         assertEquals("20 January", StepPlan.dayWord(today.plusDays(7), today)); assertEquals("tomorrow", StepPlan.dayPhrase(today.plusDays(1), today))
         assertEquals(today.plusDays(1) to true, StepPlan.dayFrom("on Thursday", today)); assertEquals(today.plusDays(7) to true, StepPlan.dayFrom("wednesday", today))
@@ -152,7 +153,7 @@ class StepPlanTest {
 
     @Test fun `the briefing leads with the step and what it's for`() {
         val all = ladder.with(3) { it.copy(day = today) }
-        assertEquals(listOf("Today's step: \"Sort the rough into cut and keep\", about 10 min, toward \"Finish three practice cabochons\"."),
+        assertEquals(listOf("Today's step is \"Sort the rough into cut and keep\", about 10 minutes, toward \"Finish three practice cabochons\"."),
             Goals.lines(all, "morning", today, today, DayKind(rest = 80)))
         assertTrue(Goals.lines(all, "morning", today, today, DayKind(rest = 20))[0].endsWith("Ten minutes of it is plenty on a day like this."))
         assertEquals("a morning drafted the night before sees tomorrow", 1, Goals.lines(all, "morning", today.plusDays(1), today, DayKind()).size)

@@ -79,14 +79,23 @@ object Goals {
     fun addToday(core: CoreBrain, title: String) = core.db.addGoal(null, "day", title, today())
 
     fun finish(core: CoreBrain, g: Goal) {
-        core.db.setGoalStatus(g.id, "done")
+        core.db.setGoalStatus(g.id, "done"); clearDraft(core, g)
         if (StepPlan.isStep(g)) return
+        val n = core.db.stepsDone(g.id)
         core.journal("Reached: ${g.title}")
         Bus.send(core.ctx, Seeds.MEMORY, Msg.STORE, JSONObject().put("kind", "goal").put("importance", 0.7)
-            .put("text", "Reached ${if (g.parent == null) "a goal" else "a milestone"}: ${g.title}, after ${steps(core.db.stepsDone(g.id))}."))
+            .put("text", "Reached ${if (g.parent == null) "a goal" else "a milestone"}: ${g.title}" + (if (n > 0) ", after ${steps(n)}." else ".")))
     }
 
-    fun letGo(core: CoreBrain, g: Goal) = core.db.setGoalStatus(g.id, "dropped")
+    fun letGo(core: CoreBrain, g: Goal) { core.db.setGoalStatus(g.id, "dropped"); clearDraft(core, g) }
+
+    /** Something to do again and again is a habit, not a step: Mind keeps it from here. Returns what Mind said. */
+    suspend fun makeHabit(core: CoreBrain, g: Goal, perWeek: Int): String {
+        val said = Bus.request(core.ctx, Seeds.MIND, Msg.ACT, JSONObject().put("tool", "add_habit").put("args", JSONObject().put("name", StepPlan.soft(g.title)).put("per_week", perWeek)))
+            ?.optString("message").orEmpty().ifBlank { return "Mind didn't answer, so the step stays as it is." }
+        if (said.startsWith("Tracking") || said.startsWith("You're already")) letGo(core, g)
+        return said
+    }
 
     fun putBack(core: CoreBrain, g: Goal) {
         core.db.setGoalStatus(g.id, "open")
@@ -183,10 +192,10 @@ object Goals {
         val on = StepPlan.on(then, date)
         val tree = StepPlan.Tree(all.filter { it.status == "open" })
         fun said(g: Goal) = "\"${Text.clip(g.title, 90)}\""
-        fun full(g: Goal) = said(g) + (StepPlan.size(g.minutes).takeIf { it.isNotEmpty() }?.let { ", $it" } ?: "") + (toward(all, g)?.let { ", toward ${said(it)}" } ?: "")
+        fun full(g: Goal) = said(g) + (if (g.minutes > 0) ", about ${g.minutes} minutes" else "") + (toward(all, g)?.let { ", toward ${said(it)}" } ?: "")
         when (kind) {
             "morning" -> {
-                on.firstOrNull()?.let { out.add("Today's step: ${full(it)}." + if (day.low) " Ten minutes of it is plenty on a day like this." else "") }
+                on.firstOrNull()?.let { out.add("Today's step is ${full(it)}." + if (day.low) " Ten minutes of it is plenty on a day like this." else "") }
                 if (on.size > 1) out.add("Also today: ${on.drop(1).joinToString("; ") { said(it) }}.")
                 if (on.isNotEmpty()) StepPlan.usualTime(history, today)?.let { out.add("You usually finish steps around ${StepPlan.clock(it)}.") }
                 val stuck = StepPlan.stuck(then).firstOrNull()

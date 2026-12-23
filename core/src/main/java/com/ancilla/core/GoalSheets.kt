@@ -18,6 +18,7 @@ import com.ancilla.seed.flow
 import com.ancilla.seed.input
 import com.ancilla.seed.label
 import com.ancilla.seed.navRow
+import com.ancilla.seed.segmented
 import com.ancilla.seed.sheet
 import kotlinx.coroutines.launch
 import com.ancilla.seed.R as S
@@ -29,10 +30,10 @@ import com.ancilla.seed.R as S
 internal class GoalSheets(private val a: ComponentActivity, private val core: CoreBrain, private val changed: () -> Unit) {
     private val today get() = Goals.today()
 
-    /** "Toward Cut my first stone. Thursday, about 20 min." Today's own list leaves the day out. */
+    /** "Cut my first stone. Thursday, about 20 min": what a step is for, when and how big. Today's own list leaves the day out. */
     fun about(all: List<Goal>, g: Goal, day: Boolean = true): String {
         val whenAndSize = listOfNotNull(g.day?.takeIf { day }?.let { StepPlan.dayWord(maxOf(it, today), today) }, StepPlan.size(g.minutes).ifEmpty { null }).joinToString(", ").replaceFirstChar { it.uppercase() }
-        return listOfNotNull(Goals.toward(all, g)?.let { "Toward ${it.title.replaceFirstChar { c -> c.lowercase() }}" }, whenAndSize.ifEmpty { null }).joinToString(". ")
+        return listOfNotNull(Goals.toward(all, g)?.title, whenAndSize.ifEmpty { null }).joinToString(". ")
     }
 
     fun step(g: Goal) {
@@ -44,13 +45,24 @@ internal class GoalSheets(private val a: ComponentActivity, private val core: Co
             if (g.day != today) row(S.drawable.i_today, "Do it today", "") { Goals.move(core, g, today); changed() }
             row(S.drawable.i_clock, "Another day", "") { day(g) }
             row(S.drawable.i_check, "It's done", "") { Goals.finish(core, g); changed() }
+            row(S.drawable.i_growth, "Make it a habit", "For something you'll do again and again") { habit(g) }
             row(S.drawable.i_note, "Change the words", "") { rename(g) }
             row(S.drawable.i_close, "Let it go", "Plans change") { letGo(g) }
         }
     }
 
+    private fun habit(g: Goal) = a.sheet("Make it a habit", "\"${g.title}\" moves to your habits, with a tick for each day.") { d ->
+        label("Days a week", 14.5f, face = Look.semibold(context)).setPadding(0, context.dp(8), 0, 0)
+        var days = "3"
+        segmented((1..7).map { "$it" to "$it" }, days) { days = it }
+        btn("Start", Btn.PRIMARY) {
+            d.dismiss()
+            a.lifecycleScope.launch { val said = Goals.makeHabit(core, g, days.toInt()); android.widget.Toast.makeText(a, said, android.widget.Toast.LENGTH_LONG).show(); changed() }
+        }
+    }
+
     /** A milestone, or a goal under another. */
-    fun milestone(g: Goal) = a.sheet(g.title, "A milestone${Goals.toward(core.db.ladder(1), g)?.let { " toward ${it.title.replaceFirstChar { c -> c.lowercase() }}" } ?: ""}") { d ->
+    fun milestone(g: Goal) = a.sheet(g.title, listOfNotNull("A milestone", Goals.toward(core.db.ladder(1), g)?.let { "for \"${it.title}\"" }).joinToString(" ")) { d ->
         fun row(icon: Int, title: String, sub: String, go: () -> Unit) = navRow(icon, title, sub, arrow = false) { d.dismiss(); go() }
         row(S.drawable.i_goals, "Break it down", "Small steps for this week and today") { breakDown(g) }
         row(S.drawable.i_check, "I've reached it", "") { Goals.finish(core, g); changed() }
@@ -78,7 +90,7 @@ internal class GoalSheets(private val a: ComponentActivity, private val core: Co
     fun smaller(g: Goal) = a.sheet("The first ten minutes", "What would get \"${g.title}\" started?") { d ->
         val e = input("Clear a space for it", lines = 2)
         fun use(s: String) { feel(); e.setText(s); e.setSelection(e.text.length) }
-        val low = g.title.replaceFirstChar { it.lowercase() }
+        val low = StepPlan.soft(g.title)
         val ideas: Flow = flow(chip(context, "Just set up for it") { use("Set up for: $low") }, chip(context, "Ten minutes, then stop") { use("Ten minutes of: $low") })
         btn("Start with this today", Btn.PRIMARY) {
             val t = e.text.toString().trim()

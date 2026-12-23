@@ -276,7 +276,7 @@ class TodayTab(private val a: MainActivity) : Tab {
                 else -> "Nothing set for today."
             }
             if (word.isNotEmpty()) label(word, 14.5f, pal.muted).setPadding(0, if (on.isEmpty()) 0 else a.dp(6), 0, 0)
-            if (on.isEmpty() && more.isNotEmpty()) btn(if (did > 0) "One more" else "Pick one anyway", Btn.TONAL) { Goals.oneMore(a.core); a.refresh() }
+            if (on.isEmpty() && more.isNotEmpty()) btn(when { did > 0 -> "One more"; word.startsWith("Nothing") -> "Pick a step"; else -> "Pick one anyway" }, Btn.TONAL) { Goals.oneMore(a.core); a.refresh() }
             if (stuck != null) tickRow(stuck.title, "Keeps moving on. Make it smaller?", onTap = { sheets.step(stuck) }) { Goals.finish(a.core, stuck); a.refresh() }
             addField("Add a step for today") { Goals.addToday(a.core, it); a.hideKeyboard(); a.refresh() }
         }

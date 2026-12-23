@@ -120,17 +120,18 @@ class GuideActivity : ComponentActivity() {
             if (n > 0) label("$n step${if (n == 1) "" else "s"} done so far", 14f, pal.muted).setPadding(0, dp(2), 0, 0)
             val kids = tree.children(g)
             if (kids.isNotEmpty()) box().apply { setPadding(0, dp(6), 0, 0); for (c in kids) steps(c, 0) }
-            val busy = Goals.thinking(g)
-            val stepless = tree.next(g) == null
+            // Steps go under the milestone they're for: the first one still open.
+            val marks = kids.filter { !StepPlan.isStep(it) }
+            val asked = (listOf(g) + marks).firstOrNull { Goals.draft(core, it) != null }
             when {
-                busy -> label("Leaf is working out some steps. You can carry on; they'll be here when you're back.", 14.5f, pal.muted).setPadding(0, dp(10), 0, dp(4))
-                Goals.draft(core, g) != null -> {
+                (listOf(g) + marks).any { Goals.thinking(it) } -> label("Leaf is working out some steps. You can carry on; they'll be here when you're back.", 14.5f, pal.muted).setPadding(0, dp(10), 0, dp(4))
+                asked != null -> {
                     label("Leaf has some steps to suggest.", 14.5f, pal.muted).setPadding(0, dp(10), 0, 0)
-                    btnRow(Triple("No thanks", Btn.TONAL) { Goals.clearDraft(core, g); refresh() }, Triple("Look at them", Btn.PRIMARY) { sheets.steps(g, Goals.draft(core, g)) })
+                    btnRow(Triple("No thanks", Btn.TONAL) { Goals.clearDraft(core, asked); refresh() }, Triple("Look at them", Btn.PRIMARY) { sheets.steps(asked, Goals.draft(core, asked)) })
                 }
-                stepless -> {
+                tree.next(g) == null -> {
                     label(if (kids.isEmpty()) "No steps yet. What could you do in ten minutes?" else "No next step yet. What could you do in ten minutes?", 14.5f, pal.muted).setPadding(0, dp(10), 0, 0)
-                    btn("Break it down", Btn.PRIMARY) { sheets.breakDown(g) }
+                    btn("Break it down", Btn.PRIMARY) { sheets.breakDown(marks.firstOrNull() ?: g) }
                 }
             }
             addField("Add a step") { Goals.addStep(core, g, it); hideKeyboard(); refresh() }

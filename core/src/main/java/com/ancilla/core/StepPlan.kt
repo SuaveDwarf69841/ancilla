@@ -188,6 +188,9 @@ object StepPlan {
 
     fun size(minutes: Int): String = if (minutes <= 0) "" else "about $minutes min"
 
+    /** A title inside a sentence: "Sort the rough" becomes "sort the rough", but "ATO form" stays as it is. */
+    fun soft(title: String): String = if (title.length > 1 && title[1].isUpperCase()) title else title.replaceFirstChar { it.lowercase() }
+
     data class Choice(val day: LocalDate, val label: String, val why: String = "")
 
     /** Days worth offering when a step needs another one, without repeating any. */

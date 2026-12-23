@@ -121,16 +121,17 @@ def step():
     tap("Sort the rough into cut and keep", 8); shot("step-sheet")
     tap("Make it smaller"); tap("Just set up for it"); shot("step-smaller")
     tap("Start with this today", wait=3); small = "Set up for: sort the rough into cut and keep"
-    need(small); shot("step-today")
+    need(small, 2); shot("step-today")
     if find("Done: Sort the rough into cut and keep"): raise AssertionError("the big step is still on for today beside its smaller one")
     tap(f"Done: {small}", wait=3)
     if find(small): raise AssertionError("a finished step is still listed")
     show(GUIDE); tap("Sort the rough into cut and keep", 3); tap("Another day"); shot("step-day"); tap("In a week", wait=3)
-    show(GUIDE); need("Done lately", 8); tap(small, 3); tap("Put it back", wait=3); need(f"Done: {small}", 3)
+    show(GUIDE); need("Done lately", 8); tap(small, 3); tap("Put it back", wait=3)
+    show(GUIDE); need(f"Done: {small}", 3)
 
 
 def goal():
-    """A new goal broken down by hand (the test phone has no thinking model), then finished."""
+    """A new goal broken down by hand (the test phone has no thinking model), and its small step on Today."""
     show(GUIDE)
     field = None
     for _ in range(8):
@@ -142,7 +143,8 @@ def goal():
     write("Learn to weld"); back(); tap("Break it down", 2, wait=3); shot("goal-sheet")
     tap("The first thing to do"); write("Book a beginner class"); back()
     tap("One small thing to begin", 2); write("Find two classes nearby"); shot("goal-typing"); back()
-    tap("Use these steps", 3, wait=3); need("Done: Find two classes nearby", 8); need("Done: Book a beginner class", 2); shot("goal-steps")
+    tap("Use these steps", 3, wait=3)
+    show(GUIDE); need("Done: Find two classes nearby", 8); need("Done: Book a beginner class", 2); shot("goal-steps")
     show("com.ancilla.core.MainActivity"); need("Find two classes nearby", 8); shot("goal-today")
 
 
