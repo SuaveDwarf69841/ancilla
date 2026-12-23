@@ -14,6 +14,7 @@ goals|com.ancilla.core.GuideActivity||0
 people|com.ancilla.core.GuideActivity|--es section people|0
 decide|com.ancilla.core.GuideActivity|--es section decide|0
 skills|com.ancilla.core.StatsActivity||1
+lists|com.ancilla.core.ListsActivity||0
 growth|com.ancilla.core.GrowthActivity||1
 settings|com.ancilla.core.SettingsActivity||0
 models|com.ancilla.core.SettingsActivity|--es section models|0
