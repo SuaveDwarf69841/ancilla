@@ -23,7 +23,7 @@ internal object Asked {
         if (About.TRAINING in about || day) {
             b.coach.readiness()?.let { out.add("Readiness today: ${it.score} out of 100, because of ${it.why}. What fits: ${it.plan}") }
                 ?: out.add("Readiness today: not known, because last night's sleep and heart rate aren't recorded.")
-            out.add("Training plan today: ${Program.today(b) ?: "rest day."}")
+            out.add("Training plan today: ${Program.today(b) ?: Mobility.line(today)}")
         }
         if (About.TRAINING in about) {
             out.add("Training minutes logged in the last 7 days: ${b.recentWorkoutMinutes(7)}.")

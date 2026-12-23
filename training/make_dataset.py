@@ -28,9 +28,9 @@ NAMES = {n for n, _, _ in ACTIONS}
 assert len(ACTIONS) > 20, "Tools.kt has changed shape; fix ACTIONS above"
 # What the connected apps take, as Connect.canWrite() lists it for the phone.
 APPS = "Daily Log: log_water (add water (ml or glasses)), add_note (add a note), log_workout (log a bodyweight exercise (exercise, reps like 12,11,10))"
-def picker_system(quiz=False, apps=False):
+def picker_system(quiz=False, apps=False, guide=False):
     # Writing into an app is only offered when the message names it.
-    shown = [(n, ex, what + ". Only these: " + APPS if n == "app_write" else what) for n, ex, what in ACTIONS if (quiz or n != "grade_card") and (apps or n != "app_write")]
+    shown = [(n, ex, what + ". Only these: " + APPS if n == "app_write" else what) for n, ex, what in ACTIONS if (quiz or n != "grade_card") and (guide or n != "guide_step") and (apps or n != "app_write")]
     return text_of(PICKER, "HEAD") + "\n" + "\n".join(f"{n} {ex} - {what}" for n, ex, what in shown) + "\n\n" + text_of(PICKER, "TAIL")
 
 MODES = {
@@ -78,14 +78,15 @@ def example(tag, system, user, answer):
 
 CALL = re.compile(r"<tool>(.*?)</tool>", re.S)
 QUESTION = re.compile(r"^(what|how|why|when|where|who|which|is|are|am|do|does|did|should|would)\b", re.I)
-def add(said, answer, facts=None, mode="guide", history="", style=None, tag="", quiz=None, steps=None):
+def add(said, answer, facts=None, mode="guide", history="", style=None, tag="", quiz=None, steps=None, guide=None):
     m = CALL.search(answer)
     if m:  # An action: the phone asks for it on its own, and words the result itself.
         call = json.loads(m.group(1))
         assert call["name"] in NAMES, call["name"]
         around = f'A study question is waiting: "{quiz[0]}" The right answer: "{quiz[1]}" If this message answers it, or gives up on it, choose grade_card with right, close or wrong.\n' if quiz else ""
+        if guide: around = f"They're following a guide, now at {guide} If they've done it, or ask for another step, choose guide_step.\n" + around
         if steps: around = "Their steps: " + "; ".join(steps) + "\n" + around
-        example(tag, picker_system(quiz is not None, "daily log" in said.lower()), around + '"' + said.replace('"', "'") + '" ->', call["name"] + " " + json.dumps(call["args"], ensure_ascii=False))
+        example(tag, picker_system(quiz is not None, "daily log" in said.lower(), guide is not None), around + '"' + said.replace('"', "'") + '" ->', call["name"] + " " + json.dumps(call["args"], ensure_ascii=False))
         return
     if not QUESTION.search(said) and mode == "guide" and not history:  # Not an action, which is just as worth learning.
         example("none", picker_system(), '"' + said.replace('"', "'") + '" ->', "none")
@@ -539,6 +540,15 @@ for said, lst, item in [("got the milk", "shopping", "milk"), ("bought the sandp
     add(said, tool("list_tick", list=lst, item=item) + "\nTicked off.", tag="tool")
 for said, lst in [("what's on the shopping list?", "shopping"), ("read me the workshop list", "workshop")]:
     add(said, tool("list_show", list=lst) + "\nHere it is.", tag="tool")
+
+# ---------------------------------------------------------------- 14d. step-by-step guides
+for said in ["walk me through cutting a cabochon", "talk me through a cab step by step", "guide me through cutting a cabochon"]:
+    add(said, tool("guide_start", topic="cutting a cabochon") + "\nHere's the first step.", tag="tool")
+guide = "Cutting a cabochon, step 4 of 12: Grind to the line on the coarse wheel."
+# Plain "next", "back" and "repeat" never reach the model; these do.
+for said, act in [("that's ground to the line", "next"), ("ok the wheel work is finished, what do I do now", "next"), ("I missed that, what am I grinding to", "repeat")]:
+    add(said, tool("guide_step", action=act), guide=guide, tag="tool")
+add("which wheel is this step on?", "The coarse one. Grind to the line, keep it wet and stay just outside the mark.", facts="The step-by-step guide they're following is at: " + guide, tag="records")
 
 # ---------------------------------------------------------------- 15. habits
 for said, name, n in [("I want to stretch every day", "stretch", 7), ("help me read 20 minutes, five days a week", "read 20 minutes", 5), ("track no phone in bed for me", "no phone in bed", 7)]:

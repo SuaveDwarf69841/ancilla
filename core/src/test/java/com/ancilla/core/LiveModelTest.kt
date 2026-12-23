@@ -50,12 +50,13 @@ class LiveModelTest {
     private fun around(o: JSONObject?): Picker.Around {
         fun pair(k: String) = o?.optJSONArray(k)?.strings()?.let { it[0] to it[1] }
         val lists = o?.optJSONObject("lists")?.let { l -> l.keys().asSequence().associateWith { l.getJSONArray(it).strings() } } ?: emptyMap()
-        return Picker.Around(o?.optJSONArray("habits")?.strings() ?: emptyList(), o?.optJSONArray("projects")?.strings() ?: emptyList(), lists, pair("quiz"), pair("before"), o?.optJSONArray("steps")?.strings() ?: emptyList())
+        return Picker.Around(o?.optJSONArray("habits")?.strings() ?: emptyList(), o?.optJSONArray("projects")?.strings() ?: emptyList(), lists, pair("quiz"), pair("before"), o?.optJSONArray("steps")?.strings() ?: emptyList(), o?.optString("guide")?.ifBlank { null })
     }
 
     private fun choose(said: String, around: Picker.Around): Pair<String, JSONObject?> {
+        if (around.guide != null) Picker.guideWord(said)?.let { return "(plain rule)" to JSONObject().put("name", "guide_step").put("args", JSONObject().put("action", it)) }
         if (!Picker.worthAsking(said, around.quiz != null)) return "(not asked)" to null
-        val raw = ask(Picker.system(Tools.offered(Tools.ALL.filter { it.name != "grade_card" || around.quiz != null }, if (Links.named(said, "Daily Log")) APPS else "")), Picker.prompt(said, around), 0.0, 0)
+        val raw = ask(Picker.system(Tools.offered(Picker.tools(Tools.ALL, around), if (Links.named(said, "Daily Log")) APPS else "")), Picker.prompt(said, around), 0.0, 0)
         return raw to Picker.parse(raw)?.let { Picker.vet(it, said, around) }
     }
 

@@ -46,7 +46,7 @@ Examples:
      *  What the choice may depend on: names they already use, what's still open on their lists and among
      *  their steps, a question waiting for an answer, and the last exchange. */
     data class Around(val habits: List<String> = emptyList(), val projects: List<String> = emptyList(), val lists: Map<String, List<String>> = emptyMap(), val quiz: Pair<String, String>? = null, val before: Pair<String, String>? = null,
-        val steps: List<String> = emptyList())
+        val steps: List<String> = emptyList(), val guide: String? = null)
 
     fun prompt(said: String, around: Around): String = buildString {
         if (around.habits.isNotEmpty()) append("Their habits: ").append(around.habits.joinToString("; ")).append("\n")
@@ -54,6 +54,7 @@ Examples:
         if (around.projects.isNotEmpty()) append("Their workshop projects: ").append(around.projects.joinToString("; ")).append("\n")
         if (around.lists.isNotEmpty()) append("Their lists: ").append(around.lists.entries.joinToString("; ") { (n, items) -> "$n: ${items.takeLast(12).joinToString(", ")}" }).append("\n")
         around.before?.let { (they, leaf) -> append("Just before, they said \"").append(Text.clip(they, 160)).append("\" and Leaf answered \"").append(Text.clip(leaf, 160)).append("\"\n") }
+        around.guide?.let { append("They're following a guide, now at ").append(Text.clip(it, 200)).append(" If they've done it, or ask for another step, choose guide_step.\n") }
         around.quiz?.let { (q, a) -> append("A study question is waiting: \"").append(q).append("\" The right answer: \"").append(Text.clip(a, 300))
             .append("\" If this message answers it, or gives up on it, choose grade_card with right, close or wrong.\n") }
         append("\"").append(said.trim().replace('"', '\'')).append("\" ->")
@@ -95,6 +96,7 @@ Examples:
         val asks = QUESTION.containsMatchIn(t)
         when {
             name == "grade_card" && around.quiz == null -> return null
+            name == "guide_step" && around.guide == null -> return null
             name in RECORDS && asks -> return null
             name in DID && NOT_DONE.containsMatchIn(t) -> return null
             name in STARTS && (WONDERING.containsMatchIn(t) || (asks && t.endsWith("?"))) -> return null
@@ -144,6 +146,7 @@ Examples:
                     if (a.optString("to") in setOf("", "$today") && !MOVE.containsMatchIn(t)) return null
                 }
             }
+            "guide_step" -> a.put("action", guideWord(t) ?: a.optString("action", "next"))
             "plan_trip" -> a.put("said", t)
         }
         return JSONObject().put("name", name).put("args", a)
@@ -226,7 +229,20 @@ Examples:
         return if (faithful) text else own
     }
 
-    private val ORDER = re("\\b(remind|reminder|timer|alarm|wake me|time me|quiz|test me|log|track(ing)?|remember|don'?t forget|note|add|start|stop|plan (a|my|the)? ?(trip|visit)|flash ?card|card|record|save|put|make|set|teach me|move me|focus|lists?)\\b")
+    private const val SO = "^\\s*(ok(ay)?|right|yep|yes|cool|great|alright|leaf|and|now)?[,. ]*"
+    private val NEXT = re(SO + "((i'?m |that'?s |all )?(done|finished)( (that|it|this one|with that))?|next( (one|step|bit))?|what'?s next|what now|go on|keep going|carry on|continue|then what)([,. ]+(what'?s )?(next|now)( step| one)?)?( please)?[.!?\\s]*$")
+    private val BACK = re(SO + "(go )?(back|previous)( (one|a|1|to the last))?( step)?( please)?[.!?\\s]*$")
+    private val AGAIN = re(SO + "((say|read|tell me) )?(that |it |the step )?(repeat|again|one more time|what was that|what did you say)( (that|it|please|the step))*[.!?\\s]*$")
+
+    /** A step called for in so many words, while their hands are busy: no model needed, so it comes at once. */
+    fun guideWord(said: String): String? = said.replace('’', '\'').let { t ->
+        when { AGAIN.containsMatchIn(t) -> "repeat"; BACK.containsMatchIn(t) -> "back"; NEXT.containsMatchIn(t) -> "next"; else -> null }
+    }
+
+    /** What the model may choose from now: marking an answer or moving a step only when there's one waiting. */
+    fun tools(all: List<Tools.Tool>, around: Around) = all.filter { (it.name != "grade_card" || around.quiz != null) && (it.name != "guide_step" || around.guide != null) }
+
+    private val ORDER = re("\\b((walk|talk|guide) me|remind|reminder|timer|alarm|wake me|time me|quiz|test me|log|track(ing)?|remember|don'?t forget|note|add|start|stop|plan (a|my|the)? ?(trip|visit)|flash ?card|card|record|save|put|make|set|teach me|move me|focus|lists?)\\b")
     private val ASKING = re("^\\s*(so |and |but |ok(ay)?,? |hey,? |leaf,? |(just |please )?tell me[,:]? )*((did|do|am|was|were) (i|we|you|it|they|that|the)|(what|how|why|when|where|who|whose|which|is|are|does|should|would))\\b")
 
     /** Plain questions skip the choosing step, so they're answered sooner. */
@@ -238,8 +254,12 @@ Examples:
 
     /** The tool call this message asks for, checked, or null. Needs the thinking model. */
     suspend fun choose(ctx: Context, said: String, around: Around): JSONObject? {
+        val step = Tools.ALL.first { it.name == "guide_step" }
+        if (around.guide != null && around.quiz == null && Tools.level(ctx, step) == Level.AUTO) guideWord(said)?.let {
+            return JSONObject().put("name", step.name).put("args", JSONObject().put("action", it))
+        }
         if (!worthAsking(said, around.quiz != null)) return null
-        val tools = Tools.offered(Tools.ALL.filter { Tools.level(ctx, it) != Level.NEVER && (it.name != "grade_card" || around.quiz != null) }, Connect.canWrite(ctx, said))
+        val tools = Tools.offered(tools(Tools.ALL.filter { Tools.level(ctx, it) != Level.NEVER }, around), Connect.canWrite(ctx, said))
         val reply = Ai.generate(ctx, system(tools), prompt(Text.clip(said, 600), around), temperature = 0.0) ?: return null
         return parse(reply)?.let { vet(it, said, around) }
     }
@@ -251,7 +271,8 @@ Examples:
         val know = Bus.request(core.ctx, Seeds.KNOWLEDGE, Msg.STATUS, timeoutMs = 6_000)?.optJSONObject("detail")
         return Around(list(mind, "habits"), list(know, "projects"),
             Lists.names(core.store).associateWith { n -> Lists.entries(core.store, n).filter { !it.ticked }.map { it.item } }.filterValues { it.isNotEmpty() },
-            know?.optJSONObject("quiz")?.let { it.optString("front") to it.optString("back") }, before, Goals.stepNames(core))
+            know?.optJSONObject("quiz")?.let { it.optString("front") to it.optString("back") }, before, Goals.stepNames(core),
+            know?.optString("guide")?.ifBlank { null })
     }
 
     /**

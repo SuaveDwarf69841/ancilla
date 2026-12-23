@@ -50,6 +50,16 @@ class PickerTest {
         assertEquals("starting with \"had\" doesn't make it a question", 2.0, args("log_water {\"glasses\": 2}", "had two glasses of water").getDouble("glasses"), 0.0)
     }
 
+    @Test fun `a guide moves on at a word`() {
+        for (s in listOf("next", "Next.", "ok, next step", "done, what's next", "I'm done", "finished that", "what's next?", "keep going")) assertEquals(s, "next", Picker.guideWord(s))
+        for (s in listOf("back", "go back one", "previous step")) assertEquals(s, "back", Picker.guideWord(s))
+        for (s in listOf("repeat", "say that again", "repeat that please", "what was that?", "again")) assertEquals(s, "repeat", Picker.guideWord(s))
+        for (s in listOf("what's next week look like", "my back hurts", "how fine is that wheel?", "I'm done with today", "remind me again tomorrow", "next Friday is the market")) assertNull(s, Picker.guideWord(s))
+        assertNull(vet("guide_step {\"action\": \"next\"}", "next"))
+        assertTrue(Picker.tools(Tools.ALL, Picker.Around()).none { it.name == "guide_step" || it.name == "grade_card" })
+        assertTrue(Picker.worthAsking("how about you walk me through cutting a cabochon", false))
+    }
+
     @Test fun `a question isn't an instruction`() {
         assertFalse(Picker.worthAsking("just tell me: what is the hardness of quartz on the Mohs scale?", false))
         assertTrue(Picker.worthAsking("remind me what to buy at 5", false))

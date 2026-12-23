@@ -57,6 +57,8 @@ object Tools {
         Tool("quiz_me", Seeds.KNOWLEDGE, Level.AUTO, """{"topic": "rocks"}""", "ask them a study question; topic may be empty", "quiz you on a card that's due"),
         Tool("grade_card", Seeds.KNOWLEDGE, Level.AUTO, """{"result": "right"}""", "mark their answer to the waiting question: right, close or wrong", "mark your quiz answers"),
         Tool("start_path", Seeds.KNOWLEDGE, Level.AUTO, """{"topic": "faceting"}""", "plan learning something step by step", "plan a step-by-step learning path"),
+        Tool("guide_start", Seeds.KNOWLEDGE, Level.AUTO, """{"topic": "cutting a cabochon"}""", "walk or talk them through doing a task now, one step at a time", "walk you through a task step by step"),
+        Tool("guide_step", Seeds.KNOWLEDGE, Level.AUTO, """{"action": "next"}""", "move through the guide they're following: next, back or repeat", "move through a step-by-step guide"),
         Tool("plan_trip", Seeds.KNOWLEDGE, Level.AUTO, """{"place": "Kalgoorlie", "date": "saturday"}""", "plan a rock or gem trip", "plan a rock and gem field trip; Leaf sends the kit list the day before"),
         Tool("log_bench", Seeds.KNOWLEDGE, Level.AUTO, """{"project": "toy boat", "minutes": 60, "done": "sanded the hull", "next": "varnish"}""", "workshop time on a project", "log workshop time on a hobby project: what you did and the next step"),
         Tool("log_find", Seeds.KNOWLEDGE, Level.AUTO, """{"what": "garnet", "where": "the creek", "note": ""}""", "a rock or gem they found", "log a rock, mineral or gem you found"),

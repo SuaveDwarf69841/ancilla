@@ -68,7 +68,9 @@ object Chat {
         val now = LocalDateTime.now()
         // What's overdue goes first: a small model leans on what it reads first, and so should the day.
         val late = if (About.DAY in about || About.PROJECTS in about) Connect.overdueJobs(ctx) else 0
-        val own = Moment.mentioned(question, now.toLocalDate()) + listOfNotNull(overdue(late)) + records + coreLines(ctx, core, question, about, now)
+        // Mid-guide, "how fine is that wheel?" is about the step they're on.
+        val guide = kn?.optString("guide")?.takeIf { g -> g.isNotBlank() && recent(core).any { it.first != "user" && ON_STEP.containsMatchIn(it.second) } }?.let { "The step-by-step guide they're following is at: $it" }
+        val own = Moment.mentioned(question, now.toLocalDate()) + listOfNotNull(guide, overdue(late)) + records + coreLines(ctx, core, question, about, now)
         val library = kn?.optJSONArray("results")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { it.optString("title") to it.optString("text") } } ?: emptyList()
         return facts(own, People.mentioned(ctx, question), memories(mem, question, now), library)
     }
@@ -98,6 +100,7 @@ object Chat {
 
     private fun at(ts: Long): LocalDateTime = Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()).toLocalDateTime()
 
+    private val ON_STEP = Regex("\\bStep \\d+ of \\d+: ")
     private const val LATE = "Overdue, so it comes first"
     fun overdue(jobs: Int): String? = if (jobs > 0) "$LATE: $jobs workshop job${if (jobs == 1) "" else "s"}." else null
 
