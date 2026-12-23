@@ -4,7 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
-import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.LinearLayout
 import androidx.activity.ComponentActivity
@@ -43,6 +43,7 @@ class SearchActivity : ComponentActivity() {
     private lateinit var near: LinearLayout
     private lateinit var far: LinearLayout
     private var looking: Job? = null
+    private var fresh = false
 
     private class Row(val name: String, val sub: String, val cls: String, val section: String? = null, val id: Long = 0)
 
@@ -57,10 +58,16 @@ class SearchActivity : ComponentActivity() {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
         })
-        if (savedInstanceState == null) {
-            field.requestFocus()
-            @Suppress("DEPRECATION") window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        }
+        fresh = savedInstanceState == null
+        if (fresh) field.requestFocus()
+    }
+
+    /** The keyboard comes up by itself the first time only. Asking any earlier than this is ignored, and the first letter typed can land out of place. */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus || !fresh) return
+        fresh = false
+        field.post { getSystemService(InputMethodManager::class.java).showSoftInput(field, 0) }
     }
 
     // Something opened from here may have been changed or deleted.
@@ -108,7 +115,8 @@ class SearchActivity : ComponentActivity() {
         far.removeAllViews()
         fun talk(m: JSONObject) = Find.talk(m.optString("kind"), m.optString("text").trim())
         fun age(m: JSONObject) = Text.ago(m.optLong("created")).replaceFirstChar { it.uppercase() }
-        val (talks, notes) = memories.partition { talk(it) != null }
+        // The library has its own results below, so the note that something was added to it would only repeat them.
+        val (talks, notes) = memories.filterNot { it.optString("text").startsWith("Added to library:") }.partition { talk(it) != null }
         if (notes.isNotEmpty()) {
             far.section("Memories")
             far.card(pad = 8, top = 0) {
@@ -136,7 +144,7 @@ class SearchActivity : ComponentActivity() {
                 }
             }
         }
-        if (!found && memories.isEmpty() && passages.isEmpty()) {
+        if (!found && notes.isEmpty() && talks.isEmpty() && passages.isEmpty()) {
             far.card(top = 14) {
                 label("Nothing on \"${Text.clip(q, 40)}\"", 17f, face = Look.medium(context))
                 label("Try fewer words, or ask Leaf about it in Talk.", 14.5f, Look.p(context).muted).setPadding(0, dp(4), 0, 0)

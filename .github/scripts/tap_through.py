@@ -289,7 +289,9 @@ def skills():
 
 def search():
     show("com.ancilla.core.MainActivity", "--es", "tab", "life")
-    tap("Find anything", wait=2); write("flux"); time.sleep(3); need("flux"); need("Workshop, ticked off"); shot("find-list")
+    tap("Find anything", wait=3)
+    if "mInputShown=true" not in adb("shell", "dumpsys", "input_method"): raise AssertionError("the keyboard didn't open with the search box")
+    write("flux"); time.sleep(3); need("flux"); need("Workshop, ticked off"); shot("find-list")
     show("com.ancilla.core.SearchActivity"); write("jasper"); time.sleep(3)
     back(); need("Memories", 3); need("In the library", 5); shot("find")
     tap("Polishing jasper: cerium oxide on felt worked better than tin oxide")  # the last memory, so just above the library
