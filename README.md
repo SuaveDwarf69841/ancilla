@@ -52,7 +52,7 @@ Leaf is a private guide that lives only on your phone (built for a Galaxy S24 Ul
 
 Leaf speaks only through Galaxy Buds (never the phone speaker or a watch). Say "Leaf, stop" while it speaks to stop it.
 
-Hands-free (`Talk.kt`, `Conversation.kt`): Leaf listens, answers and listens again until you say "Leaf, stop", tap Stop, take the Buds out or stay quiet for a while (2 minutes unless you change it). It only starts when you start it. The screen and a notification show it's on, and it carries on with the screen off. After 30 seconds without an exchange it only answers what starts with "Leaf". "Leaf, wait" cuts an answer short.
+Hands-free (`Talk.kt`, `Conversation.kt`): Leaf listens, answers and listens again until you say "Leaf, stop", tap Stop, put the Buds away or stay quiet for a while (2 minutes unless you change it). It only starts when you start it. The screen and a notification show it's on, and it carries on with the screen off. After 30 seconds without an exchange it only answers what starts with "Leaf". "Leaf, wait" cuts an answer short.
 
 Speech becomes text with Android's on-device recogniser only (`PhoneEars.kt`), and Leaf only uses voices that need no network. If the phone lacks either, Leaf says so. There is no online fallback.
 
