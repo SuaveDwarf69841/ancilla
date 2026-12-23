@@ -68,6 +68,20 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
             thisWeek <= lastWeek * 0.85 -> ", down from $lastWeek."
             else -> ", about the same as last week."
         }
+        /** "Mood this week: 3.6 out of 5 over 5 days, up from 3.1." Needs 3 logged days. */
+        fun moodWeekLine(thisWeek: List<Double>, lastWeek: List<Double>): String? {
+            if (thisWeek.size < 3) return null
+            val now = thisWeek.average()
+            val f = { d: Double -> String.format(java.util.Locale.ROOT, "%.1f", d) }
+            val head = "Mood this week: ${f(now)} out of 5 over ${thisWeek.size} days"
+            if (lastWeek.size < 3) return "$head."
+            val was = lastWeek.average()
+            return head + when {
+                now - was >= 0.3 -> ", up from ${f(was)}."
+                was - now >= 0.3 -> ", down from ${f(was)}."
+                else -> ", about the same as last week."
+            }
+        }
         const val MIN_PAIRS = 7 // locked: never claim a pattern from less than a week of data
         val BODY_METRICS = setOf("sleep_h", "steps", "hr_avg", "rhr", "kcal", "protein_g", "exercise_min")
         private val KEY = Regex("^[a-z_]{2,30}$")
@@ -315,6 +329,8 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
                 var prev = 0
                 for (i in 7..13) prev += Focus.minutesOn(ctx, today.minusDays(i.toLong()))
                 out.add(focusWeekLine(f, prev))
+                moodWeekLine((0..6).mapNotNull { metric("mood", today.minusDays(it.toLong())) },
+                    (7..13).mapNotNull { metric("mood", today.minusDays(it.toLong())) })?.let { out.add(it) }
                 recentInsights(1).firstOrNull()?.let { out.add("Pattern: ${it.second}") }
                 out.addAll(Routines.weekLines(this))
                 Breaks.weekLine(this)?.let { out.add(it) }
