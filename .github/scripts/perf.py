@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Measures how fast Leaf opens and how much work it does in the background, for one or more debug builds.
 
-Usage: perf.py [--model file.litertlm] before=old.apk after=new.apk
+Usage: perf.py [--model file.litertlm] [--first-wake] before=old.apk after=new.apk
+--first-wake only times waking a fresh install, taking the builds in turn so that a slow moment hits both.
 Prints one table. The numbers come from an emulator, so compare builds with each other, not with a phone.
 """
 import os, re, statistics, subprocess, sys, time
@@ -10,6 +11,7 @@ PKG = "com.seedling.leaf"
 MAIN = f"{PKG}/com.ancilla.core.MainActivity"
 args = sys.argv[1:]
 MODEL = args.pop(args.index("--model") + 1) if "--model" in args else None
+FIRST_WAKE = "--first-wake" in args
 BUILDS = [a.split("=", 1) for a in args if "=" in a]
 
 
@@ -97,6 +99,34 @@ def measure_model(out):
     return out
 
 
+def first_wake(apk, tag):
+    """Milliseconds from starting the process until a fresh install's parts are awake, and until each has had its first turn."""
+    adb("uninstall", PKG); adb("install", "-g", apk); time.sleep(8); adb("logcat", "-c")
+    sh(f"am broadcast --include-stopped-packages -n {PKG}/.BackgroundCheckReceiver --es do wake --ez turns true --es tag {tag}")
+    for _ in range(90):
+        log = adb("logcat", "-d", "-v", "epoch")
+        if "LeafCheck: all turns" in log: break
+        time.sleep(1)
+    began = re.search(rf"^\s*([\d.]+).*Start proc \d+:{re.escape(PKG)}/", log, re.M)
+    if not began: return {}
+    at = {}
+    for t, what in re.findall(r"^\s*([\d.]+).*(LeafCheck: (?:woke|turn|all|end).*|keying operation)", log, re.M):
+        ms = round((float(t) - float(began.group(1))) * 1000)
+        if what.startswith("keying"): at["unlocks"] = at.get("unlocks", 0) + 1
+        else: at["awake" if " end " in what else what[11:]] = ms
+        if " end " in what: at["unlocks before awake"] = at.get("unlocks", 0)
+    return at
+
+
+def first_wakes(rounds=8):
+    runs = {name: [] for name, _ in BUILDS}
+    for i in range(rounds):
+        for name, apk in BUILDS if i % 2 else BUILDS[::-1]:
+            runs[name].append(first_wake(apk, f"{name}{i}")); print(name, i, runs[name][-1], flush=True)
+    for k in dict.fromkeys(k for rs in runs.values() for r in rs for k in r):
+        print(f"first wake | {k} | " + " | ".join(f"{name} {round(statistics.median([r[k] for r in rs if k in r] or [-1]))}" for name, rs in runs.items()))
+
+
 def measure(apk):
     out = {}
     adb("uninstall", PKG)
@@ -132,6 +162,7 @@ def measure(apk):
 
 adb("root"); time.sleep(3); adb("wait-for-device")
 sh("wm size 1080x2340"); sh("wm density 450"); sh("settings put global window_animation_scale 0"); sh("settings put global transition_animation_scale 0")
+if FIRST_WAKE: first_wakes(); sys.exit()
 res = {name: measure(apk) for name, apk in BUILDS}
 keys = list(dict.fromkeys(k for r in res.values() for k in r))
 print("\nPERF-BEGIN")

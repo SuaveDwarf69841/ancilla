@@ -47,6 +47,9 @@ object Tools {
         Tool("habit_done", Seeds.MIND, Level.AUTO, """{"name": "stretch"}""", "they did one of their habits today", "check in a habit"),
         Tool("drop_habit", Seeds.MIND, Level.AUTO, """{"name": "stretch"}""", "stop tracking a habit"),
         Tool("add_todo", Seeds.CORE, Level.AUTO, """{"text": "polish the ring"}""", "a step for today", "add a step for today to your goals"),
+        Tool("list_add", Seeds.CORE, Level.AUTO, """{"list": "shopping", "items": "milk, eggs"}""", "put things on one of their lists", "add items to one of your lists"),
+        Tool("list_tick", Seeds.CORE, Level.AUTO, """{"list": "shopping", "item": "milk"}""", "they got or finished something on one of their lists", "tick an item off one of your lists"),
+        Tool("list_show", Seeds.CORE, Level.AUTO, """{"list": "shopping"}""", "read out one of their lists", "read out one of your lists"),
         Tool("add_goal", Seeds.CORE, Level.ASK, """{"title": "open a stall", "level": "year"}""", "a new goal; level is life, year, month or week", "add a new goal"),
         Tool("add_card", Seeds.KNOWLEDGE, Level.AUTO, """{"front": "question", "back": "answer"}""", "a new study card they dictate", "add a card for you to learn"),
         Tool("quiz_me", Seeds.KNOWLEDGE, Level.AUTO, """{"topic": "rocks"}""", "ask them a study question; topic may be empty", "quiz you on a card that's due"),
@@ -137,6 +140,7 @@ object Tools {
         "log_water" -> if (!a.has("glasses")) "How many glasses was it?" else null
         "add_todo" -> if (a.optString("text").isBlank()) "What should I add?" else null
         "add_goal" -> if (a.optString("title").isBlank()) "What's the goal?" else null
+        "list_tick" -> if (a.optString("item").isBlank()) "What should I tick off?" else null
         else -> null
     }
 
@@ -205,6 +209,9 @@ object Tools {
                 remind(ctx, ChronoUnit.MINUTES.between(now, at.plusSeconds(59)).coerceAtLeast(1), a.optString("text"))
                 "I'll remind you ${Moment.at(at, now.toLocalDate())}: ${a.optString("text").trimEnd('.')}."
             }
+            "list_add" -> Lists.addItems(core.store, a.optString("list"), a.optString("items"))
+            "list_tick" -> Lists.tickItem(core.store, a.optString("list"), a.optString("item"))
+            "list_show" -> Lists.show(core.store, a.optString("list"))
             "add_todo" -> {
                 core.db.addGoal(null, "day", a.optString("text"))
                 "Added to today's steps: ${a.optString("text").trimEnd('.')}."

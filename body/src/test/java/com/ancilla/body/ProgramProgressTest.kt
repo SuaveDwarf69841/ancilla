@@ -24,3 +24,15 @@ class ProgramProgressTest {
         assertTrue(Program.progressLines(mapOf("core" to listOf(today to 2)), today).isEmpty())
     }
 }
+
+class ProgramReturnTest {
+    private val today = LocalDate.of(2026, 12, 27)
+
+    @Test fun firstSessionBackAfterAWeekOff() {
+        val days = listOf(today.minusDays(20), today.minusDays(18), today.minusDays(10))
+        assertEquals(10, Program.daysOff(days, today))
+        assertEquals(0, Program.daysOff(days + today, today)) // already trained today
+        assertEquals(0, Program.daysOff(listOf(today.minusDays(3), today.minusDays(5), today.minusDays(7)), today))
+        assertEquals(0, Program.daysOff(listOf(today.minusDays(30)), today)) // too little history to call it a return
+    }
+}

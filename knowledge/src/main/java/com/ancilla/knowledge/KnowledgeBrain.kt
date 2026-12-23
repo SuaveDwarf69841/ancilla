@@ -331,6 +331,7 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
                 Projects.active(this).firstOrNull { it.next.isNotBlank() }?.let { out.add("Next on ${it.name}: ${it.next}") }
                 Paths.current(this)?.let { (topic, step) -> out.add("Learning $topic, next step: $step") }
                 Trips.briefLine(this)?.let { out.add(it) }
+                if (store.get("fact:on") != "0") try { DailyFact.briefLine(this)?.let { out.add(it) } } catch (e: Exception) { journal("Daily fact problem: ${e.message}") }
             }
             "evening" -> {
                 val n = tutor.reviewedToday()

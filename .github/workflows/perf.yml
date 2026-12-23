@@ -8,6 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       base: { description: "Commit or branch to compare with", default: "" }
+      first_wake: { description: "Only time waking a fresh install", type: boolean, default: false }
 
 permissions:
   contents: read
@@ -20,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kind: [app, model]
+        kind: ${{ fromJSON(inputs.first_wake && '["app"]' || '["app", "model"]') }}
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -64,7 +65,7 @@ jobs:
           disk-size: 8G
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: python3 .github/scripts/perf.py ${{ matrix.kind == 'model' && '--model model.litertlm' || 'before=before.apk' }} after=after.apk
+          script: python3 .github/scripts/perf.py ${{ matrix.kind == 'model' && '--model model.litertlm' || 'before=before.apk' }} ${{ inputs.first_wake && '--first-wake' || '' }} after=after.apk
       - name: Print the pictures of a reply into the log
         if: always() && matrix.kind == 'model'
         run: |

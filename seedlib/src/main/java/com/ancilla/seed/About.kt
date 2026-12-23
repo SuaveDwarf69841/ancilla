@@ -26,6 +26,7 @@ object About {
     const val PROJECTS = "projects"
     const val TRIPS = "trips"
     const val REMINDERS = "reminders"
+    const val LISTS = "lists"
     /** The day as a whole: "what should I do first?", "how did today go?" */
     const val DAY = "day"
 
@@ -33,7 +34,7 @@ object About {
     val OF_BODY = setOf(SLEEP, TRAINING, BODY, WATER, FOOD)
     val OF_MIND = setOf(MOOD, HABITS, SCREEN, FOCUS)
     val OF_KNOWLEDGE = setOf(STUDY, PROJECTS, TRIPS)
-    val ALL = OF_BODY + OF_MIND + OF_KNOWLEDGE + setOf(BUSINESS, GOALS, REMINDERS, DAY)
+    val ALL = OF_BODY + OF_MIND + OF_KNOWLEDGE + setOf(BUSINESS, GOALS, REMINDERS, LISTS, DAY)
 
     private fun re(words: String) = Regex("\\b($words)\\b", RegexOption.IGNORE_CASE)
 
@@ -52,6 +53,7 @@ object About {
         STUDY to re("study(ing)?|studied|learn(t|ed|ing)?|cards?|flash ?cards?|quiz(zes)?|revis(e|ion)|lessons?|learning path"),
         PROJECTS to re("projects?|bench|workshop|unfinished"),
         TRIPS to re("trips?|fossick\\w*|prospect(ing)?|detecting|finds?|field ?work"),
+        LISTS to re("lists?|shopping|groceries|buy|got (the|some)|need (to get|more)"),
         REMINDERS to re("reminders?|remind(ed)?|timers?|alarms?"),
     )
 

@@ -86,6 +86,7 @@ object Chat {
             }) + ".")
             if (About.REMINDERS in about) out.add("Timers and alarms live in the Clock app. Leaf can start them but can't see which are set.")
         }
+        if (About.LISTS in about) out.addAll(Lists.facts(core.store).lines().filter { it.isNotBlank() }.map { it.removePrefix("- ") }.ifEmpty { listOf("Their lists: all empty.") })
         val shop = Connect.data(ctx, Mascot.WORKSHOP)
         if (About.BUSINESS in about) out.addAll(Business.asked(shop))
         else if (day || About.PROJECTS in about) shop.optInt("jobs_overdue", 0).takeIf { it > 0 }?.let { out.add("Workshop jobs overdue: $it.") }
