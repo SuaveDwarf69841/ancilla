@@ -147,8 +147,26 @@ class MainActivity : SeedActivity() {
                 Focus.setUseDnd(this@MainActivity, on)
                 if (on && !Dnd.canUse(this@MainActivity)) { toast("Allow Leaf in the list that opens."); startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }
             }
+            btn("See your focus this week", Btn.QUIET) { showFocus() }
         }
     }
+
+    private fun showFocus() {
+        lifecycleScope.launch {
+            val today = LocalDate.now()
+            val (week, before) = withContext(Dispatchers.IO) {
+                (6L downTo 0L).map { today.minusDays(it).let { d -> d to Focus.minutesOn(this@MainActivity, d) } } to (13L downTo 7L).sumOf { Focus.minutesOn(this@MainActivity, today.minusDays(it)) }
+            }
+            val total = week.sumOf { it.second }
+            sheet("Focus", "The last seven days") {
+                label(hm(total), 26f, face = Look.light(context)).apply { letterSpacing = -0.02f; setPadding(0, dp(4), 0, 0) }
+                label(if (total == 0) "Nothing yet this week. One short block is a fine start." else if (before > 0) "The seven days before had ${hm(before)}." else "Only blocks you finish or end yourself count.", 14.5f, Look.p(context).muted)
+                if (total > 0) addView(Bars(context, hue, week.map { it.second.takeIf { m -> m > 0 }?.toDouble() }, week.map { it.first.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()) }) { hm(it.toInt()) }, lp(-1, dp(180), top = dp(14)))
+            }
+        }
+    }
+
+    private fun hm(m: Int) = if (m < 60) "${m}m" else "${m / 60}h" + if (m % 60 == 0) "" else " ${m % 60}m"
 
     private fun running(end: Long, start: Long, on: String) {
         focusing = true
@@ -225,7 +243,7 @@ class MainActivity : SeedActivity() {
         lifecycleScope.launch {
             val today = LocalDate.now()
             val moods = withContext(Dispatchers.IO) { (0L..55L).map { today.minusDays(it) }.mapNotNull { d -> mind.metric("mood", d)?.let { d to it.toInt().coerceIn(1, 5) } }.toMap() }
-            sheet("How you've been", "Darker is better. Pale days have nothing logged.") {
+            sheet("How you've been", "The stronger the colour, the better the day. Faint days have nothing logged.") {
                 dayGrid(today, 8, hue, { d -> moods[d]?.let { (it - 1) / 4f } }, { d -> d.format(DAY) + ", " + (moods[d]?.let { MOODS[it - 1].lowercase() } ?: "nothing logged") })
             }
         }

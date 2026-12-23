@@ -21,9 +21,11 @@ import android.text.style.BulletSpan
 import android.text.style.StyleSpan
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
@@ -102,6 +104,22 @@ fun View.feel(done: Boolean = false) {
         Build.VERSION.SDK_INT >= 30 -> HapticFeedbackConstants.CONFIRM
         else -> HapticFeedbackConstants.VIRTUAL_KEY
     })
+}
+
+/** Pulling this down drags [sheet] with it, and far or fast enough closes it. */
+@Suppress("ClickableViewAccessibility") // Back and a tap outside close the sheet too.
+private fun View.dragToClose(sheet: View, close: () -> Unit) {
+    var from = 0f; var at = 0L
+    setOnTouchListener { _, e ->
+        val pulled = (e.rawY - from).coerceAtLeast(0f)
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { from = e.rawY; at = e.eventTime; parent.requestDisallowInterceptTouchEvent(true) }
+            MotionEvent.ACTION_MOVE -> sheet.translationY = pulled
+            MotionEvent.ACTION_UP -> if (pulled > context.dp(110) || pulled > context.dp(40) && e.eventTime - at < 250) close() else sheet.animate().translationY(0f).setDuration(160).start()
+            MotionEvent.ACTION_CANCEL -> sheet.animate().translationY(0f).setDuration(160).start()
+        }
+        true
+    }
 }
 
 /** Tells screen readers that a plain view acts as a button. */
@@ -378,9 +396,11 @@ fun Activity.sheet(title: String, sub: String = "", build: LinearLayout.(Dialog)
     val d = Dialog(this, android.R.style.Theme_Material_Light_Dialog)
     d.requestWindowFeature(Window.FEATURE_NO_TITLE)
     val r = dp(28).toFloat()
-    val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(12), dp(20), dp(28)) }
-    body.addView(View(this).apply { background = Look.rounded(pal.line, dp(2).toFloat()) },
-        lp(dp(36), dp(4), bottom = dp(16)).apply { gravity = Gravity.CENTER_HORIZONTAL })
+    val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), 0, dp(20), dp(28)) }
+    val handle = FrameLayout(this).apply {
+        addView(View(context).apply { background = Look.rounded(pal.line, dp(2).toFloat()) }, FrameLayout.LayoutParams(dp(36), dp(4), Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(12) })
+    }
+    body.addView(handle, lp(MATCH, dp(32)))
     body.label(title, 22f, face = Look.medium(this)).letterSpacing = -0.01f
     if (sub.isNotEmpty()) body.label(sub, 14.5f, pal.muted).setPadding(0, dp(4), 0, dp(8))
     body.build(d)
@@ -396,7 +416,9 @@ fun Activity.sheet(title: String, sub: String = "", build: LinearLayout.(Dialog)
             scroll.smoothScrollTo(0, minOf(end, field.coerceAtLeast(0)))
         }
     }
-    d.setContentView(FrameLayout(this).apply { addView(scroll, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM)) }, ViewGroup.LayoutParams(MATCH, WRAP))
+    handle.dragToClose(scroll) { d.dismiss() }
+    val frame = FrameLayout(this).apply { addView(scroll, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM)) }
+    d.setContentView(frame, ViewGroup.LayoutParams(MATCH, WRAP))
     d.window?.apply {
         setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         setGravity(Gravity.BOTTOM); setLayout(MATCH, WRAP)
@@ -404,6 +426,30 @@ fun Activity.sheet(title: String, sub: String = "", build: LinearLayout.(Dialog)
         setWindowAnimations(android.R.style.Animation_InputMethod)
         @Suppress("DEPRECATION") setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         @Suppress("DEPRECATION") navigationBarColor = pal.surface
+        if (Build.VERSION.SDK_INT >= 30) {
+            // The sheet reaches the bottom edge of the screen, and its words stay clear of the gesture bar and the keyboard.
+            // The window has to fill the screen: Android tells a shorter one nothing about the keyboard.
+            setDecorFitsSystemWindows(false)
+            attributes = attributes.apply { fitInsetsTypes = 0 }
+            setLayout(MATCH, MATCH); frame.layoutParams = FrameLayout.LayoutParams(MATCH, MATCH)
+            // Without this flag a dialog that fills the screen gets a black bar along the top and the bottom.
+            addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+            @Suppress("DEPRECATION") run {
+                statusBarColor = Color.TRANSPARENT; navigationBarColor = Color.TRANSPARENT
+                isStatusBarContrastEnforced = false; isNavigationBarContrastEnforced = false
+            }
+            // Dark marks for the gesture bar on a light sheet; the clock above stays light over the dimmed page.
+            val lightNav = android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            decorView.windowInsetsController?.setSystemBarsAppearance(if (Look.dark(this@sheet)) 0 else lightNav, lightNav or android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS)
+            frame.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            frame.setOnClickListener { d.cancel() } // The space above the sheet is part of the window now.
+            frame.setOnApplyWindowInsetsListener { _, i ->
+                val keyboard = i.getInsets(WindowInsets.Type.ime()).bottom
+                frame.setPadding(0, i.getInsets(WindowInsets.Type.statusBars()).top, 0, keyboard)
+                body.setPadding(dp(20), 0, dp(20), dp(28) + if (keyboard > 0) 0 else i.getInsets(WindowInsets.Type.navigationBars()).bottom)
+                i
+            }
+        }
     }
     d.setCanceledOnTouchOutside(true)
     if (!isFinishing) d.show()

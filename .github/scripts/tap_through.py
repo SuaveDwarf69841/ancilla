@@ -159,12 +159,18 @@ def goal():
     show("com.ancilla.core.MainActivity"); need("Find two classes nearby", 8); shot("goal-today")
 
 
+def focus_week():
+    show("com.ancilla.mind.MainActivity")
+    tap("See your focus this week", 2, wait=2); need("The last seven days"); shot("week-focus"); back()
+
+
 def person():
     show("com.ancilla.core.GuideActivity", "--es", "section", "people")
     tap("Add someone", 4); tap("Name"); write("Priya"); shot("person-sheet")
     b = next((n["bounds"] for n in nodes() if "Add" in says(n)), "[0,0][0,0]")
     _, top, _, bottom = map(int, re.findall(r"\d+", b))
     if bottom - top < 120: raise AssertionError(f"the keyboard hides the Add button: {b}")
+    tap("Add", wait=3); need("Priya", 4)  # a button behind the keyboard can still look fine in the numbers above
 
 
 def bench():
@@ -293,6 +299,13 @@ def weeks():
     tap("Tidy the bench, 2 of 1 day this week. See its weeks", wait=2); tap(f"{said}, done", wait=2); need(f"{said}, not done"); back()
     need("1 of 1 day this week")
     show("com.ancilla.mind.MainActivity"); tap("See the last eight weeks", 3, wait=2); need("How you've been"); shot("mood-weeks")
+    # Pulling the handle a little lets it spring back; pulling it down closes the sheet.
+    top = min(int(re.findall(r"\d+", n["bounds"])[1]) for n in nodes() if n["class"].endswith("ScrollView")) + 40
+    adb("shell", "input", "swipe", "540", str(top), "540", str(top + 90), "600"); time.sleep(1); need(f"{day + timedelta(days=2):%A} {(day + timedelta(days=2)).day} {day + timedelta(days=2):%B}, good")
+    adb("shell", "input", "swipe", "540", str(top), "540", str(top + 700), "300"); time.sleep(1.5)
+    if find("The stronger the colour, the better the day. Faint days have nothing logged."): raise AssertionError("the sheet didn't close when pulled down")
+    tap("See the last eight weeks", 3, wait=2); adb("shell", "input", "tap", "540", "250"); time.sleep(1.5)
+    if find("The stronger the colour, the better the day. Faint days have nothing logged."): raise AssertionError("a tap above the sheet didn't close it")
 
 
 def widget():
@@ -361,6 +374,7 @@ for flow in (
     talk,
     records,
     focus,
+    focus_week,
     person,
     bench,
     lesson,
