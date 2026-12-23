@@ -93,9 +93,18 @@ class DemoActivity : Activity() {
         if (intent.getBooleanExtra("fresh", false)) return
         val year = c.db.addGoal(null, "year", "Cut and set my first faceted stone")
         val month = c.db.addGoal(year, "month", "Finish three practice cabochons")
-        c.db.addGoal(month, "week", "Dop and preform the jasper blank")
-        c.db.addGoal(month, "day", "Sort the rough into cut and keep")
-        c.db.addGoal(null, "day", "Stretch for ten minutes")
+        c.db.addGoal(month, "week", "Dop and preform the jasper blank", minutes = 40)
+        c.db.addGoal(month, "day", "Sort the rough into cut and keep", LocalDate.now(), 10)
+        c.db.addGoal(null, "day", "Stretch for ten minutes", LocalDate.now())
+        c.db.addGoal(year, "month", "Facet one quartz at the club")
+        // One that keeps moving on, and three weeks of steps finished in the late afternoon, never on a Sunday.
+        val market = c.db.addGoal(null, "year", "Sell at three new markets")
+        c.db.placeStep(c.db.addGoal(market, "week", "Photograph every finished piece"), null, 3)
+        for (i in 1L..24L) LocalDate.now().minusDays(i).takeIf { it.dayOfWeek != java.time.DayOfWeek.SUNDAY && i % 2 == 0L }?.let { d ->
+            val at = d.atTime(16, 30 + (i % 25).toInt()).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+            val id = c.db.addGoal(month, "week", listOf("Trim a practice stone", "Set up the polishing wheel", "Mark out two cabochons")[(i / 2 % 3).toInt()])
+            c.db.writableDatabase.execSQL("UPDATE goals SET status = 'done', created = ?, done_at = ? WHERE id = ?", arrayOf<Any>(at - DAY, at, id))
+        }
         c.db.addPerson("Sam", 14, "ask about the new job")
         c.db.addPerson("Riley", 30, "")
         c.db.add("chat", "user", "How did I sleep this week?")

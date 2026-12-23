@@ -214,5 +214,22 @@ fun Program.weekLines(b: BodyBrain): List<String> {
     out.add("Bodyweight sessions this week: $n" + if (n >= 3) " — steady." else if (n == 0) "." else ", aim for three.")
     out.add(summary(b))
     out.addAll(progressLines(LADDERS.keys.associateWith { history(b, it) }, LocalDate.now()))
+    val today = LocalDate.now()
+    fun reps(from: Long, to: Long) = (from..to).sumOf { Logs.total(b, "sets", today.minusDays(it)) }.toInt()
+    volumeLine(reps(0, 6), reps(7, 13))?.let { out.add(it) }
     return out
+}
+
+/** Total reps (and seconds of holds) this week against last week. */
+fun Program.volumeLine(thisWeek: Int, lastWeek: Int): String? {
+    if (thisWeek == 0 && lastWeek == 0) return null
+    if (lastWeek == 0) return "Volume this week: $thisWeek reps."
+    val pct = Math.round((thisWeek - lastWeek) * 100.0 / lastWeek).toInt()
+    return when {
+        pct >= 30 -> "Volume this week: $thisWeek reps, up $pct% on last week. A big jump; watch your joints."
+        pct >= 5 -> "Volume this week: $thisWeek reps, up $pct% on last week."
+        pct <= -30 -> "Volume this week: $thisWeek reps, down ${-pct}% on last week."
+        pct <= -5 -> "Volume this week: $thisWeek reps, down ${-pct}% on last week."
+        else -> "Volume this week: $thisWeek reps, about the same as last week."
+    }
 }
