@@ -81,7 +81,7 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
             }
             Msg.QUERY -> {
                 val ask = Recall.read(p.optString("text"), LocalDateTime.now(), p.optString("before"))
-                val hits = search(ask, p.optInt("k", 6), counts = ask.question)
+                val hits = search(ask, p.optInt("k", 6), dryRun = p.optBoolean("look"), counts = ask.question)
                 JSONObject().put("results", JSONArray(hits.map { it.toJson().put("onlyAsked", Recall.onlyAsked(it.kind, it.text)) })).put("newestFirst", ask.newest)
                     .put("askedAbout", ask.span?.label ?: "")
             }

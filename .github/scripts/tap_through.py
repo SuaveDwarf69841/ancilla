@@ -287,6 +287,15 @@ def skills():
     need("Trade"); need("At 30: cash-flow forecast in the business sidekick"); shot("skills")
 
 
+def search():
+    show("com.ancilla.core.MainActivity", "--es", "tab", "life")
+    tap("Find anything", wait=2); write("flux"); time.sleep(3); need("flux"); need("Workshop, ticked off"); shot("find-list")
+    show("com.ancilla.core.SearchActivity"); write("jasper"); time.sleep(3)
+    back(); need("Memories", 3); need("In the library", 5); shot("find")
+    show("com.ancilla.core.SearchActivity"); write("fingerprint"); time.sleep(3); tap("Privacy", wait=3); need("Lock Leaf")
+    show("com.ancilla.core.SearchActivity"); write("zzzebra"); time.sleep(3); need('Nothing on "zzzebra"'); shot("find-none")
+
+
 def weeks():
     """Filling in a day you forgot, then clearing it, and the mood calendar."""
     from datetime import date, timedelta
@@ -388,6 +397,7 @@ for flow in (
     rest_day,
     skills,
     weeks,
+    search,
     widget,
     tabs,
     lock,

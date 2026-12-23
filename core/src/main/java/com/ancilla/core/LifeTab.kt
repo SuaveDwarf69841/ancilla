@@ -1,16 +1,20 @@
 package com.ancilla.core
 
+import android.view.Gravity
+import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import com.ancilla.seed.Look
 import com.ancilla.seed.SectionColumn
 import com.ancilla.seed.Seeds
 import com.ancilla.seed.Text
+import com.ancilla.seed.asButton
 import com.ancilla.seed.badge
 import com.ancilla.seed.box
 import com.ancilla.seed.card
 import com.ancilla.seed.cardView
 import com.ancilla.seed.dp
+import com.ancilla.seed.iconView
 import com.ancilla.seed.label
 import com.ancilla.seed.lp
 import com.ancilla.seed.navRow
@@ -26,6 +30,14 @@ class LifeTab(private val a: MainActivity) : Tab {
     init {
         val col = SectionColumn(a).apply { setPadding(a.dp(16), a.dp(24), a.dp(16), a.dp(28)) }
         col.label("Life", 34f, face = Look.light(a)).letterSpacing = -0.025f
+        // Looks like the search box it opens, so it's clear what a tap does.
+        col.addView(LinearLayout(a).apply {
+            gravity = Gravity.CENTER_VERTICAL; minimumHeight = a.dp(52); setPadding(a.dp(18), 0, a.dp(14), 0)
+            background = Look.pressable(a, pal.surface, a.dp(28).toFloat())
+            contentDescription = "Find anything"; asButton(); setOnClickListener { a.open(SearchActivity::class.java) }
+            label("Find anything", 16f, pal.muted).apply { layoutParams = lp(0, -2, 1f); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+            addView(a.iconView(S.drawable.i_search, pal.primary), lp(a.dp(24), a.dp(24)))
+        }, lp(-1, -2, top = a.dp(12), bottom = a.dp(6)))
         body = col.box()
         view = ScrollView(a).apply { isVerticalScrollBarEnabled = false; addView(col) }
     }
