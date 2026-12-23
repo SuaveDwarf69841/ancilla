@@ -107,6 +107,12 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
             val name = { d: java.time.DayOfWeek -> d.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH) + "s" }
             return "Over the last two months your mood tends to be best on ${name(hi.key)} and lowest on ${name(lo.key)}."
         }
+        /** "Focused for 95 minutes today, your most this week." Nothing on a day without focus. */
+        fun focusTodayLine(today: Int, lastSix: List<Int>): String? {
+            if (today <= 0) return null
+            val best = lastSix.count { it > 0 } >= 2 && today > (lastSix.maxOrNull() ?: 0)
+            return "Focused for $today minutes today" + if (best) ", your most this week." else "."
+        }
         const val MIN_PAIRS = 7 // locked: never claim a pattern from less than a week of data
         val BODY_METRICS = setOf("sleep_h", "steps", "hr_avg", "rhr", "kcal", "protein_g", "exercise_min")
         private val KEY = Regex("^[a-z_]{2,30}$")
@@ -347,7 +353,7 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
             }
             "evening" -> {
                 val f = Focus.minutesOn(ctx, today)
-                if (f > 0) out.add("Focused for $f minutes today.")
+                focusTodayLine(f, (1..6).map { Focus.minutesOn(ctx, today.minusDays(it.toLong())) })?.let { out.add(it) }
                 Senses.usage(ctx, today)?.let { (screen, social) ->
                     out.add("Screen ${screen.toInt()} min today, ${social.toInt()} of it social.")
                 }
