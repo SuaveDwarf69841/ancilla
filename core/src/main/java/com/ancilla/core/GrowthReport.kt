@@ -35,7 +35,8 @@ object GrowthReport {
         }
         sb.append("\n").append(SelfCheck.summary(core) ?: "Self-check: not run yet (it runs overnight after an update, once a thinking model is loaded).")
         val mem = Bus.request(ctx, Seeds.MEMORY, Msg.STATUS)?.optJSONObject("detail")
-        if (mem != null && mem.has("hitRate")) sb.append("\nMemory finds something for ${(mem.optDouble("hitRate") * 100).toInt()}% of searches.")
+        if (mem != null && mem.optLong("queries") > 0) sb.append("\nMemory finds something for ${(mem.optDouble("hitRate") * 100).toInt()}% of questions.")
+        mem?.optString("missed")?.takeIf { it.isNotBlank() }?.let { sb.append("\nNothing found lately for: $it.") }
         if (Seeds.ALL.all { Feedback.window(ctx, it, since, System.currentTimeMillis()).first < 3 }) {
             sb.append("\nTip: tap Helpful or Not helpful on replies and notifications. Leaf only keeps changes that your votes, or its own measures, show helped.")
         }
