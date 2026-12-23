@@ -72,7 +72,7 @@ object Fuel {
         if (water.size >= 3) {
             val avg = water.average()
             val hit = water.count { it >= target }
-            parts.add("water averaged ${fmt(Math.round(avg * 2) / 2.0)} glasses a day (target met on $hit of ${water.size} days)")
+            parts.add("water averaged ${fmt(Math.round(avg * 2) / 2.0)} glasses a day" + if (target > 0) " (target met on $hit of ${water.size} days)" else "")
         }
         if (proteinTrain.size >= 2 && proteinRest.size >= 2) {
             val t = proteinTrain.average().toInt(); val r = proteinRest.average().toInt()
@@ -89,8 +89,8 @@ object Fuel {
         val trained = Program.trainingDays(b).toSet()
         val water = days.mapNotNull { d -> maxOf(Logs.total(b, "water", d), b.day(d.toString())["dl_water_glasses"] ?: 0.0).takeIf { it > 0 } }
         fun isTraining(d: LocalDate) = d in trained || (b.day(d.toString())["exercise_min"] ?: 0.0) > 0
-        val pT = days.filter { isTraining(it) }.mapNotNull { b.day(it.toString())["protein_g"] }
-        val pR = days.filter { !isTraining(it) }.mapNotNull { b.day(it.toString())["protein_g"] }
+        val pT = days.filter { isTraining(it) }.mapNotNull { b.day(it.toString())["protein_g"] ?.takeIf { it > 0 } }
+        val pR = days.filter { !isTraining(it) }.mapNotNull { b.day(it.toString())["protein_g"] ?.takeIf { it > 0 } }
         return weekLine(water, b.g("waterGlasses"), pT, pR)
     }
 
