@@ -282,6 +282,11 @@ def weeks():
     tap("Tidy the bench, 2 of 1 day this week. See its weeks", wait=2); tap(f"{said}, done", wait=2); need(f"{said}, not done"); back()
     need("1 of 1 day this week")
     show("com.ancilla.mind.MainActivity"); tap("See the last eight weeks", 3, wait=2); need("How you've been"); shot("mood-weeks")
+    # Pulling the handle a little lets it spring back; pulling it down closes the sheet.
+    top = min(int(re.findall(r"\d+", n["bounds"])[1]) for n in nodes() if n["class"].endswith("ScrollView")) + 40
+    adb("shell", "input", "swipe", "540", str(top), "540", str(top + 90), "600"); time.sleep(1); need(f"{day + timedelta(days=2):%A} {(day + timedelta(days=2)).day} {day + timedelta(days=2):%B}, good")
+    adb("shell", "input", "swipe", "540", str(top), "540", str(top + 700), "300"); time.sleep(1.5)
+    if find("The stronger the colour, the better the day. Faint days have nothing logged."): raise AssertionError("the sheet didn't close when pulled down")
 
 
 def widget():

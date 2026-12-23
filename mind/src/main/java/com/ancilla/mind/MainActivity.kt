@@ -225,7 +225,7 @@ class MainActivity : SeedActivity() {
         lifecycleScope.launch {
             val today = LocalDate.now()
             val moods = withContext(Dispatchers.IO) { (0L..55L).map { today.minusDays(it) }.mapNotNull { d -> mind.metric("mood", d)?.let { d to it.toInt().coerceIn(1, 5) } }.toMap() }
-            sheet("How you've been", "Darker is better. Pale days have nothing logged.") {
+            sheet("How you've been", "The stronger the colour, the better the day. Faint days have nothing logged.") {
                 dayGrid(today, 8, hue, { d -> moods[d]?.let { (it - 1) / 4f } }, { d -> d.format(DAY) + ", " + (moods[d]?.let { MOODS[it - 1].lowercase() } ?: "nothing logged") })
             }
         }
