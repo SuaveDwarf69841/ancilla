@@ -44,6 +44,8 @@ object Moment {
 
     private fun re(p: String) = Regex(p, RegexOption.IGNORE_CASE)
     private val HALF_HOUR = re("\\bhalf an? hour\\b|\\bhalf hour\\b")
+    private val QUARTERS = re("\\b(three[- ]quarters?|a? ?quarter) (?:of an|an|of the) hour\\b")
+    private val COUPLE = re("\\ba couple of (?=hour|min|sec|glass|cup)")
     private val HOURS_HALF = re("\\b(an?|one|$NUM) (?:and a half hours?|hours? and a half)\\b")
     private val HOURS = re("\\b(?:(an?)|$NUM) ?(?:hours?|hrs?|h)\\b")
     private val MINS = re("\\b(?:(an?)|$NUM)[ -]?(?:minutes?|mins?|min|m)\\b")
@@ -51,7 +53,8 @@ object Moment {
 
     /** How long, in seconds: "an hour and a half", "90 min", "1h 20". Null if they didn't say. */
     fun seconds(said: String): Int? {
-        val t = said.replace('’', '\'')
+        val t = said.replace('’', '\'').replace(COUPLE, "2 ")
+        QUARTERS.find(t)?.let { return if (it.value.startsWith("t", true)) 2700 else 900 }
         HOURS_HALF.find(t)?.let { m -> return (((value(m.groupValues[1]) ?: 1.0) + 0.5) * 3600).toInt() }
         var total = 0.0
         var any = false
@@ -72,7 +75,8 @@ object Moment {
     private val LITRES = re("\\b(?:(half a|an?)|$NUM) ?(?:l|litres?|liters?)\\b")
 
     /** Water in 250 ml glasses, or null if they didn't say how much. */
-    fun glasses(said: String): Double? {
+    fun glasses(words: String): Double? {
+        val said = words.replace(COUPLE, "2 ")
         GLASSES.find(said)?.let { m -> return if (m.groupValues[1].isNotBlank()) 1.0 else value(m.groupValues[2]) }
         ML.find(said)?.let { return it.groupValues[1].toDouble() / 250 }
         LITRES.find(said)?.let { m -> return when { m.groupValues[1].startsWith("half", true) -> 2.0; m.groupValues[1].isNotBlank() -> 4.0; else -> (value(m.groupValues[2]) ?: return null) * 4 } }

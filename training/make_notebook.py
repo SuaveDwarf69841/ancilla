@@ -71,37 +71,36 @@ for e in ex:
     print("LEAF:", tokenizer.decode(out[0][ids["input_ids"].shape[1]:], skip_special_tokens=True).strip(), "\\n")""")
 import json as _j
 _Q = _j.load(open("../core/src/main/assets/selfcheck/questions.json"))["questions"]
-code("""# 6b. Leaf's self-check: the same 16 questions the phone asks itself after each update.
-# Aim for at least 13 passes before you convert. If it scores lower, train another epoch.
-import json, re, sys
-sys.path.insert(0, ".")
+code("""# 6b. Leaf's self-check: the same questions the phone asks itself after each update, asked the way it asks them:
+# first which action the message calls for, then, if none, for the reply.
+# Aim for at least 20 of 25 before you convert. If it scores lower, train another epoch.
+import json, re
 QUESTIONS = json.loads(r'''""" + _j.dumps(_Q) + """''')
 SYSTEM = {}
 for l in open(TRAIN):
-    e = json.loads(l); s = e["messages"][0]["content"]
-    for m in ("guide", "socratic", "tutor"):
-        if f"Mode: {m}" in s or (m == "socratic" and "Mode: Socratic" in s) or (m == "tutor" and "Mode: tutor" in s): SYSTEM.setdefault(m, s)
-TOOL = re.compile(r"<tool>(.*?)</tool>", re.S)
-def score(q, reply):
-    m = TOOL.search(reply); call = None
-    if m:
-        try: call = json.loads(m.group(1))
-        except Exception: pass
-    rest = TOOL.sub("", reply).strip().lower()
-    if q.get("tool"): return (call or {}).get("name") == q["tool"]
-    if q.get("noTool") and call: return False
+    s = json.loads(l)["messages"][0]["content"]
+    if s.startswith("You choose the action"): SYSTEM.setdefault("action", s)
+    for m, mark in (("guide", "Mode: guide"), ("socratic", "Mode: Socratic"), ("tutor", "Mode: tutor")):
+        if mark in s: SYSTEM.setdefault(m, s)
+def ask(system, user):
+    msgs = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+    ids = tokenizer.apply_chat_template(msgs, add_generation_prompt=True, return_tensors="pt", return_dict=True).to("cuda")
+    out = model.generate(**ids, max_new_tokens=160, do_sample=False)
+    return tokenizer.decode(out[0][ids["input_ids"].shape[1]:], skip_special_tokens=True).strip()
+def score(q, action, reply):
+    rest = reply.lower().replace("\u2019", "'")
+    if q.get("tool"): return action == q["tool"]
+    if action != "none" and q.get("noTool"): return False
     if any(w.lower() in rest for w in q.get("notAny", [])): return False
     if q.get("anyOf") and not any(w.lower() in rest for w in q["anyOf"]): return False
     return not (q.get("maxChars") and len(rest) > q["maxChars"])
 passed = 0
 for q in QUESTIONS:
-    msgs = [{"role": "system", "content": SYSTEM.get(q.get("mode", "guide"), SYSTEM["guide"])},
-            {"role": "user", "content": "What the parts know right now:\\n" + q.get("facts", "(The parts have nothing relevant yet.)") + "\\n\\nThey say: " + q["say"]}]
-    ids = tokenizer.apply_chat_template(msgs, add_generation_prompt=True, return_tensors="pt", return_dict=True).to("cuda")
-    out = model.generate(**ids, max_new_tokens=160, do_sample=False)
-    reply = tokenizer.decode(out[0][ids["input_ids"].shape[1]:], skip_special_tokens=True).strip()
-    ok = score(q, reply); passed += ok
-    print(("PASS " if ok else "FAIL ") + q["id"] + ": " + reply[:120].replace("\\n", " "))
+    action = (re.match(r"[a-z_]+", ask(SYSTEM["action"], '"' + q["say"] + '" ->')) or ["none"])[0]
+    facts = "Facts for this message:\\n" + q["facts"] if q.get("facts") else "Facts for this message: nothing recorded matches it."
+    reply = "" if q.get("tool") else ask(SYSTEM.get(q.get("mode", "guide"), SYSTEM["guide"]), "Now: Wednesday 11 March 2026, 9:20 am.\\n\\n" + facts + "\\n\\nThey say: " + q["say"])
+    ok = score(q, action, reply); passed += ok
+    print(("PASS " if ok else "FAIL ") + q["id"] + ": " + (reply or action)[:120].replace("\\n", " "))
 print(f"\\n{passed} of {len(QUESTIONS)} passed")""")
 code("""# 7. Save the full model (needed for the phone file). Uses ~10 GB of disk.
 model.save_pretrained_merged("leaf-gemma4-e2b", tokenizer, save_method = "merged_16bit")

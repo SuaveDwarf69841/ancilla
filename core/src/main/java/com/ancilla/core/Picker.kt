@@ -39,12 +39,15 @@ Examples:
     fun system(tools: List<Tools.Tool>): String =
         HEAD + "\n" + tools.joinToString("\n") { "${it.name} ${it.example} - ${it.what}" } + "\n\n" + TAIL
 
-    /** What the choice may depend on: names they already use, a question waiting for an answer, and the last exchange. */
-    data class Around(val habits: List<String> = emptyList(), val projects: List<String> = emptyList(), val quiz: Pair<String, String>? = null, val before: Pair<String, String>? = null)
+    /**
+     *  What the choice may depend on: names they already use, what's still open on their lists,
+     *  a question waiting for an answer, and the last exchange. */
+    data class Around(val habits: List<String> = emptyList(), val projects: List<String> = emptyList(), val lists: Map<String, List<String>> = emptyMap(), val quiz: Pair<String, String>? = null, val before: Pair<String, String>? = null)
 
     fun prompt(said: String, around: Around): String = buildString {
         if (around.habits.isNotEmpty()) append("Their habits: ").append(around.habits.joinToString("; ")).append("\n")
         if (around.projects.isNotEmpty()) append("Their workshop projects: ").append(around.projects.joinToString("; ")).append("\n")
+        if (around.lists.isNotEmpty()) append("Their lists: ").append(around.lists.entries.joinToString("; ") { (n, items) -> "$n: ${items.takeLast(12).joinToString(", ")}" }).append("\n")
         around.before?.let { (they, leaf) -> append("Just before, they said \"").append(Text.clip(they, 160)).append("\" and Leaf answered \"").append(Text.clip(leaf, 160)).append("\"\n") }
         around.quiz?.let { (q, a) -> append("A study question is waiting: \"").append(q).append("\" The right answer: \"").append(Text.clip(a, 300))
             .append("\" If this message answers it, or gives up on it, choose grade_card with right, close or wrong.\n") }
@@ -64,26 +67,27 @@ Examples:
     // ------------------------------------------------------------------ checking the choice
 
     private fun re(p: String) = Regex(p, RegexOption.IGNORE_CASE)
-    private val QUESTION = re("^\\s*(so |and |but |ok(ay)?,? |hey,? |leaf,? )*(did|do|does|have|has|had|am|is|are|was|were|how|what|when|where|who|which|why|should|will|would it|is it)\\b")
+    /** "Did I stretch?" is a question; "did my stretches" and "had two glasses" are not. */
+    private val QUESTION = re("^\\s*(so |and |but |ok(ay)?,? |hey,? |leaf,? )*((did|do|have|had|am) (i|we|you|it|they)|(does|has|is|are|was|were|how|what|when|where|who|which|why|should|will|would))\\b")
     private val WONDERING = re("\\b(thinking (about|of)|might|maybe|wondering|not sure|considering|should i|would it|wish i|used to|going to try)\\b")
     private val NOT_DONE = re("\\b(skipped|skip|missed|didn'?t|did not|haven'?t|have not|couldn'?t|can'?t|won'?t|forgot|no time|never|not today|don'?t feel)\\b")
     private val REMEMBER = re("\\b(remember|don'?t forget|do not forget|note( that| down|:)?|write (this|that|it)? ?down|jot|keep in mind|for the record|save (this|that|to memory)|make a note|memori[sz]e)\\b")
     private val MOOD = re("\\b(moods?|out of (5|five)|/ ?5)\\b")
     /** Tools that record something they say happened. */
-    private val RECORDS = setOf("log_water", "log_workout", "log_sets", "log_mood", "log_bench", "log_find", "habit_done", "remember")
+    private val RECORDS = setOf("log_water", "log_workout", "log_sets", "log_mood", "log_bench", "log_find", "habit_done", "list_tick", "remember")
     /** The ones that would be plainly wrong for something they say they didn't do. */
-    private val DID = setOf("log_water", "log_workout", "log_sets", "habit_done")
+    private val DID = setOf("log_water", "log_workout", "log_sets", "habit_done", "list_tick")
     /** Tools that begin something new, which needs more than a passing thought. */
-    private val STARTS = setOf("add_habit", "add_goal", "start_path", "plan_trip", "set_level", "drop_habit")
+    private val STARTS = setOf("add_habit", "add_goal", "start_path", "plan_trip", "set_level", "drop_habit", "list_add")
 
     /** The choice, corrected from their own words, or null if they didn't really ask for it. */
-    fun vet(call: JSONObject, said: String, quiz: Boolean = false): JSONObject? {
+    fun vet(call: JSONObject, said: String, around: Around = Around()): JSONObject? {
         val name = call.optString("name")
         val a = JSONObject((call.optJSONObject("args") ?: JSONObject()).toString())
         val t = said.replace('’', '\'').trim()
         val asks = QUESTION.containsMatchIn(t)
         when {
-            name == "grade_card" && !quiz -> return null
+            name == "grade_card" && around.quiz == null -> return null
             name in RECORDS && asks -> return null
             name in DID && NOT_DONE.containsMatchIn(t) -> return null
             name in STARTS && (WONDERING.containsMatchIn(t) || (asks && t.endsWith("?"))) -> return null
@@ -101,6 +105,11 @@ Examples:
             "log_sets" -> { val n = Moment.numbers(t); if (Regex("\\d+").findAll(a.optString("reps")).any { it.value.toDouble() !in n }) a.remove("reps") }
             "set_reminder" -> { a.put("said", t); if (seconds != null && re("\\bin\\b|\\bfrom now\\b").containsMatchIn(t)) { a.put("minutes", maxOf(1, (seconds + 59) / 60)); a.remove("at") } else a.remove("minutes") }
             "set_alarm" -> a.put("said", t)
+            // "Got the job!" is news, not shopping: only something that's on a list can be ticked off it.
+            "list_tick" -> if (!re("\\b(lists?|tick)\\b").containsMatchIn(t) || around.lists.isNotEmpty()) {
+                val on = around.lists.entries.firstOrNull { (_, items) -> Lists.tick(items.map { Lists.Entry(it, false) }, a.optString("item")).second != null } ?: return null
+                a.put("list", on.key)
+            }
             "plan_trip" -> a.put("said", t)
         }
         return JSONObject().put("name", name).put("args", a)
@@ -118,8 +127,8 @@ Examples:
         return if (faithful) text else own
     }
 
-    private val ORDER = re("\\b(remind|reminder|timer|alarm|wake me|time me|quiz|test me|log|track(ing)?|remember|don'?t forget|note|add|start|stop|plan (a|my|the)? ?(trip|visit)|flash ?card|card|record|save|put|make|set|teach me|move me|focus)\\b")
-    private val ASKING = re("^\\s*(so |and |but |ok(ay)?,? |hey,? |leaf,? )*(what|how|why|when|where|who|whose|which|is|are|am|do|does|did|was|were|should|would)\\b")
+    private val ORDER = re("\\b(remind|reminder|timer|alarm|wake me|time me|quiz|test me|log|track(ing)?|remember|don'?t forget|note|add|start|stop|plan (a|my|the)? ?(trip|visit)|flash ?card|card|record|save|put|make|set|teach me|move me|focus|lists?)\\b")
+    private val ASKING = re("^\\s*(so |and |but |ok(ay)?,? |hey,? |leaf,? )*((did|do|am|was|were) (i|we|you|it|they|that|the)|(what|how|why|when|where|who|whose|which|is|are|does|should|would))\\b")
 
     /** Plain questions skip the choosing step, so they're answered sooner. */
     fun worthAsking(said: String, quiz: Boolean): Boolean {
@@ -133,7 +142,7 @@ Examples:
         if (!worthAsking(said, around.quiz != null)) return null
         val tools = Tools.ALL.filter { Tools.level(ctx, it) != Level.NEVER && (it.name != "grade_card" || around.quiz != null) }
         val reply = Ai.generate(ctx, system(tools), prompt(Text.clip(said, 600), around), temperature = 0.0) ?: return null
-        return parse(reply)?.let { vet(it, said, around.quiz != null) }
+        return parse(reply)?.let { vet(it, said, around) }
     }
 
     /** The names and the waiting question the choice may need. */
@@ -141,7 +150,9 @@ Examples:
         fun list(o: JSONObject?, key: String) = o?.optJSONArray(key)?.let { a -> (0 until a.length()).map { i -> a.optJSONObject(i)?.optString("name") ?: a.optString(i) } } ?: emptyList()
         val mind = Bus.request(core.ctx, Seeds.MIND, Msg.STATUS, timeoutMs = 6_000)?.optJSONObject("detail")
         val know = Bus.request(core.ctx, Seeds.KNOWLEDGE, Msg.STATUS, timeoutMs = 6_000)?.optJSONObject("detail")
-        return Around(list(mind, "habits"), list(know, "projects"), know?.optJSONObject("quiz")?.let { it.optString("front") to it.optString("back") }, before)
+        return Around(list(mind, "habits"), list(know, "projects"),
+            Lists.names(core.store).associateWith { n -> Lists.entries(core.store, n).filter { !it.ticked }.map { it.item } }.filterValues { it.isNotEmpty() },
+            know?.optJSONObject("quiz")?.let { it.optString("front") to it.optString("back") }, before)
     }
 
     /**

@@ -1,10 +1,11 @@
-r=$1; tag=$2; out=$3
-T=$(curl -s "https://auth.docker.io/token?service=registry.docker.io&scope=repository:$r:pull" | python3 -c "import json,sys; print(json.load(sys.stdin)['token'])")
-H="Authorization: Bearer $T"; A="Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.v2+json"
-curl -s -H "$H" -H "$A" https://registry-1.docker.io/v2/$r/manifests/$tag > man-$out.json
-python3 -c "
-import json,sys
-m=json.load(open('man-$out.json')); print(json.dumps(m)[:1500])
-ls=[l for l in m['layers'] if 'mmproj' not in str(l)]
-l=max(ls,key=lambda l:l['size']); open('dig-$out','w').write(l['digest'])"
-[ "$4" = dl ] && curl -sSL --retry 3 -H "$H" https://registry-1.docker.io/v2/$r/blobs/$(cat dig-$out) -o models/$out.gguf && ls -l models/$out.gguf
+#!/usr/bin/env bash
+# Downloads Gemma 4 as a .gguf file for this computer, from Docker's own model library, and checks it arrived whole.
+#   bash get_model.sh e2b        (about 3 GB; or e4b, about 5 GB)
+set -euo pipefail
+tag="${1:?e2b or e4b}-qat"; out="${2:-$1.gguf}"; repo=ai/gemma4
+token=$(curl -fsS "https://auth.docker.io/token?service=registry.docker.io&scope=repository:$repo:pull" | python3 -c "import json,sys; print(json.load(sys.stdin)['token'])")
+get() { curl -fsSL --retry 3 -H "Authorization: Bearer $token" "$@"; }
+digest=$(get -H "Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json" "https://registry-1.docker.io/v2/$repo/manifests/$tag" |
+  python3 -c "import json,sys; print(max((l for l in json.load(sys.stdin)['layers'] if 'mmproj' not in str(l)), key=lambda l: l['size'])['digest'])")
+get "https://registry-1.docker.io/v2/$repo/blobs/$digest" -o "$out"
+echo "${digest#sha256:}  $out" | sha256sum -c -

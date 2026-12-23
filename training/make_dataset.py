@@ -1,9 +1,9 @@
 """
 Builds Leaf's synthetic training set (no personal data, all made up).
 
-Each example looks exactly like what Leaf sends Gemma on the phone: a system instruction
-(values, character, mode, tools) and a prompt that holds "what the parts know right now",
-recent conversation, and what the person said. The answer is what a good Leaf says.
+Each example looks exactly like what Leaf sends Gemma on the phone. Leaf asks twice: first which action
+a message calls for, if any (the answer is one line, such as log_water {"glasses": 2}, or none), then,
+with the character and the facts that bear on the message, for the reply. The answer is what a good Leaf says.
 
 Run:  python3 make_dataset.py   ->  leaf_train.jsonl, leaf_eval.jsonl
 """
@@ -11,50 +11,29 @@ import json, os, random, re
 
 random.seed(41)
 
-PERSONA = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "core", "src", "main", "java", "com", "ancilla", "core", "Persona.kt"), encoding="utf-8").read()
-def persona(name):
-    """One of the texts in Persona.kt, so the examples always open with the same words the phone sends."""
-    m = re.search(r'const val ' + name + r' = """(.*?)"""', PERSONA, re.S)
+SOURCES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "core", "src", "main", "java", "com", "ancilla", "core")
+def source(name): return open(os.path.join(SOURCES, name + ".kt"), encoding="utf-8").read()
+def text_of(kt, name):
+    """One of the texts in the app's source, so the examples always hold the same words the phone sends."""
+    m = re.search(r'const val ' + name + r' = """(.*?)"""', kt, re.S)
     return m.group(1).strip() if m else ""
-VALUES, CHARACTER = persona("VALUES"), persona("CHARACTER")
-assert VALUES and CHARACTER, "Persona.kt has changed shape; fix persona() above"
+PERSONA, PICKER = source("Persona"), source("Picker")
+def persona(name): return text_of(PERSONA, name)
+VALUES, CHARACTER, GROUNDING = persona("VALUES"), persona("CHARACTER"), persona("GROUNDING")
+assert VALUES and CHARACTER and GROUNDING, "Persona.kt has changed shape; fix text_of() above"
+
+# The list of actions, from Tools.kt: name, example, what it's for.
+ACTIONS = re.findall(r'^        Tool\("(\w+)", [\w.]+, [\w.]+, """(.*?)""", "(.*?)"[,)]', source("Tools"), re.M)
+NAMES = {n for n, _, _ in ACTIONS}
+assert len(ACTIONS) > 20, "Tools.kt has changed shape; fix ACTIONS above"
+def picker_system(quiz=False):
+    return text_of(PICKER, "HEAD") + "\n" + "\n".join(f"{n} {ex} - {what}" for n, ex, what in ACTIONS if quiz or n != "grade_card") + "\n\n" + text_of(PICKER, "TAIL")
 
 MODES = {
     "guide": "Mode: guide.",
     "socratic": "Mode: Socratic. Do not give the answer. Ask one short question at a time that leads them to work it out themselves. If they say they want the answer, give it.",
     "tutor": "Mode: tutor. Give a hint first, not the answer. If they ask for the straight answer (\"just tell me\", \"straight answer\"), give it plainly.",
 }
-
-TOOLS = """You can use one tool per reply when it clearly helps. To use one, put this on its own line:
-<tool>{"name": "…", "args": {…}}</tool>
-Then say in one sentence what you did. Available tools:
-- remember(text): save something to memory
-- set_timer(minutes, label): start a countdown timer in the Clock app
-- set_reminder(minutes, text): remind them in N minutes with a Leaf notification
-- set_alarm(hour, minute, label): set an alarm in the Clock app [they will be asked to approve]
-- log_water(glasses): log glasses of water
-- log_workout(kind, minutes, note): log a workout
-- log_mood(score (1-5), word): log today's mood
-- start_focus(minutes, topic): start a focus block
-- add_todo(text): add a step for today to the goal ladder
-- add_goal(title, level (life|year|month|week)): add a new goal [they will be asked to approve]
-- add_card(front, back): add a review card to the tutor
-- quiz_me(topic (optional)): ask them one of their due review cards
-- grade_card(result (right|close|wrong)): grade their answer to the waiting review question and get the next one
-- start_path(topic): plan a step-by-step learning path
-- plan_trip(place, date (YYYY-MM-DD)): plan a rock and gem field trip; Leaf sends the kit list the day before
-- log_find(what, where, note): log a rock, mineral or gem they found
-- list_add(list (e.g. shopping, workshop), items): add items to one of their lists
-- list_tick(list, item): tick an item off one of their lists when they've got or done it
-- list_show(list): read out what's on one of their lists
-- log_bench(project, minutes, done, next): log workshop time on a hobby project (made if new): what they did and the next step
-- add_habit(name, per_week (1-7)): start tracking a habit they want to build
-- habit_done(name): check in a habit they did today
-- drop_habit(name): stop tracking a habit
-- log_sets(move (push|pull|legs|core), reps (e.g. "10,9,8")): log today's bodyweight sets for one pattern; moves them up a progression when every set hits the top
-- set_level(move (push|pull|legs|core), exercise): set where they are on a bodyweight ladder
-- app_write(app, action, details): write something into one of their apps (Daily Log, Nightwise…) [they will be asked to approve]
-You can never pay for anything, message other people, make calls or delete anything."""
 
 STYLES = [
     "Guiding style right now: be clear and measured. Keep answers short, with a line of reasoning.",
@@ -63,22 +42,49 @@ STYLES = [
 ]
 
 def system(mode="guide", style=None):
-    # Same order and spacing as Persona.system() on the phone.
-    return "\n\n".join([VALUES, CHARACTER, (style or random.choice(STYLES)) + "\n" + MODES[mode], TOOLS])
+    # Same order and spacing as Persona.compose() on the phone.
+    return "\n\n".join([VALUES, CHARACTER, GROUNDING, (style or random.choice(STYLES)) + "\n" + MODES[mode]])
 
-def prompt(said, facts="(The parts have nothing relevant yet.)", history=""):
-    p = "What the parts know right now:\n" + facts + "\n\n"
-    if history:
-        p += "Recent conversation:\n" + history + "\n\n"
+NOW = "Now: Wednesday 11 March 2026, 9:20 am."
+def layout(facts):
+    """The facts under the headings Chat.facts() uses. The part a fact comes from isn't named to the model."""
+    facts = facts.replace("(The parts have nothing relevant yet.)", "").strip()
+    facts, _, library = facts.replace("- From their library:", "From their library:").partition("From their library:")
+    lines = [l if l.startswith("- ") else "- " + l for l in facts.split("\n") if l.strip()]
+    memory = [l.replace("- Memory: ", "- ", 1) for l in lines if l.startswith("- Memory: ") and "nothing matched" not in l]
+    records = [re.sub(r"^- (Body|Mind|Tutor): ", "- ", l) for l in lines if not l.startswith("- Memory: ")]
+    out = []
+    if records: out.append("Records:\n" + "\n".join(records))
+    if memory: out.append("From their memory (use only what fits the question; if two disagree, the later one is current):\n" + "\n".join(memory))
+    if library.strip(): out.append("From their library:\n" + library.strip())
+    return "\n".join(out)
+
+def prompt(said, facts="", history=""):
+    # Same layout as Chat.prompt() on the phone.
+    p = NOW + "\n\n"
+    facts = layout(facts)
+    if facts: p += "Facts for this message:\n" + facts + "\n\n"
+    elif re.search(r"\b(i|i'm|i've|i'd|i'll|me|my|mine|we|our|us)\b", said, re.I): p += "Facts for this message: nothing recorded matches it.\n\n"
+    if history: p += "Recent conversation:\n" + history + "\n\n"
     return p + "They say: " + said
 
 OUT = []
-def add(said, answer, facts=None, mode="guide", history="", style=None, tag=""):
-    OUT.append({"tag": tag, "messages": [
-        {"role": "system", "content": system(mode, style)},
-        {"role": "user", "content": prompt(said, facts or "(The parts have nothing relevant yet.)", history)},
-        {"role": "assistant", "content": answer.strip()},
-    ]})
+def example(tag, system, user, answer):
+    OUT.append({"tag": tag, "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}, {"role": "assistant", "content": answer.strip()}]})
+
+CALL = re.compile(r"<tool>(.*?)</tool>", re.S)
+QUESTION = re.compile(r"^(what|how|why|when|where|who|which|is|are|am|do|does|did|should|would)\b", re.I)
+def add(said, answer, facts=None, mode="guide", history="", style=None, tag="", quiz=None):
+    m = CALL.search(answer)
+    if m:  # An action: the phone asks for it on its own, and words the result itself.
+        call = json.loads(m.group(1))
+        assert call["name"] in NAMES, call["name"]
+        around = f'A study question is waiting: "{quiz[0]}" The right answer: "{quiz[1]}" If this message answers it, or gives up on it, choose grade_card with right, close or wrong.\n' if quiz else ""
+        example(tag, picker_system(quiz is not None), around + '"' + said.replace('"', "'") + '" ->', call["name"] + " " + json.dumps(call["args"], ensure_ascii=False))
+        return
+    if not QUESTION.search(said) and mode == "guide" and not history:  # Not an action, which is just as worth learning.
+        example("none", picker_system(), '"' + said.replace('"', "'") + '" ->', "none")
+    example(tag, system(mode, style), prompt(said, facts or "", history), answer)
 
 def tool(_tool_name, **args):
     return "<tool>" + json.dumps({"name": _tool_name, "args": args}) + "</tool>"
@@ -101,7 +107,7 @@ for _ in range(8):
     h, mi = pick(5, 5, 6, 6, 7), pick(0, 15, 30, 45)
     hh = f"{h}:{mi:02d}"
     add(pick(f"wake me at {hh} tomorrow", f"set an alarm for {hh}", f"alarm {hh} am please"),
-        f"{tool('set_alarm', hour=h, minute=mi, label='Wake up')}\nI've asked to set a {hh} am alarm; approve it on the card and it goes to the Clock app.", tag="tool")
+        f"{tool('set_alarm', at=f'{h:02d}:{mi:02d}', label='Wake up')}\nI've asked to set a {hh} am alarm; approve it on the card and it goes to the Clock app.", tag="tool")
 for _ in range(10):
     g = pick(1, 1, 2, 2, 3)
     add(pick(f"log {g} glass{'es' if g>1 else ''} of water", f"drank {g} glass{'es' if g>1 else ''} of water", f"+{g} water", f"I just had {g*250} ml of water"),
@@ -112,10 +118,7 @@ for _ in range(14):
     said = pick(f"did a {m} minute {k}", f"log {m} minutes of {k}", f"just finished {k}, about {m} min", f"{k} {m} mins" + (f", {note}" if note else ""))
     args = {"kind": k, "minutes": m, "note": note} if note else {"kind": k, "minutes": m}
     tail = pick("Logged.", f"Logged {m} minutes of {k}.", f"Logged {m} minutes of {k}." + (" Keep an eye on that shoulder; ease off overhead work if it's still tight tomorrow." if "shoulder" in note else ""))
-    OUT.append({"tag": "tool", "messages": [
-        {"role": "system", "content": system()},
-        {"role": "user", "content": prompt(said)},
-        {"role": "assistant", "content": "<tool>" + json.dumps({"name": "log_workout", "args": args}) + "</tool>\n" + tail}]})
+    add(said, tool("log_workout", **args) + "\n" + tail, tag="tool")
 for _ in range(10):
     s, w = pick((4, "good"), (2, "flat"), (3, "okay"), (5, "great"), (1, "rough"), (4, "focused"), (2, "tired"))
     add(pick(f"mood {s} today, {w}", f"log my mood as {s}, {w}", f"feeling {w}, maybe a {s}", f"I'd say {s} out of 5 today"),
@@ -163,15 +166,32 @@ for s, a in limits:
 
 # ---------------------------------------------------------------- 3. honesty about missing data
 missing = [
-    ("how did I sleep last night?", "Body has no sleep for last night yet. Samsung Health may not have synced to Health Connect. Open Body and tap Sync, then ask again.", "- Body: No data for today yet. Synced 9 hours ago"),
-    ("what was my mood last Tuesday?", "I don't have a mood for last Tuesday; nothing was logged that day. I won't guess it.", "- Mind: Mood today: 4/5 (good)."),
-    ("how much did I sell at the markets last month?", "Workshop hasn't shared sales with me yet, so I can't say. Once its Leaf connection is approved in Settings, I'll have weekly sales.", "(The parts have nothing relevant yet.)"),
-    ("what did I say about the opal last week?", "I can't find anything about an opal in your notes or memories. If you wrote it somewhere else, it never reached me.", "- Memory: nothing matched."),
-    ("am I getting fitter?", "Not enough to say yet: Body has 9 days of data, and I'd want at least four weeks of training and resting heart rate before calling a trend. Ask me again in a few weeks.", "- Body: 9 days of data. Resting heart rate 58 yesterday."),
-    ("does coffee affect my sleep?", "Maybe, but I can't tell yet. You haven't logged caffeine, so Mind has nothing to compare. If you note late coffees for two weeks, I can check it against your sleep.", "- Mind: Latest pattern: none yet."),
+    ("how did I sleep last night?", "I have no sleep recorded for last night yet. Samsung Health may not have synced to Health Connect. Open Body and tap Sync, then ask again.", "- Sleep last night: not recorded.\n- Sleep the nights before, by the day they woke: yesterday 7.1 h, Monday 6.4 h."),
+    ("what was my mood last Tuesday?", "I don't have a mood for last Tuesday; nothing was logged that day. I won't guess it.", "- Mood today: 4/5 (good).\n- Mood yesterday: not recorded.\n- Mood earlier this week: Monday 3/5."),
+    ("how much did I sell at the markets last month?", "I don't have that. Workshop isn't connected, so no sales reach me. Once its connection is approved in Settings, I'll have the weekly count.", "- Workshop app: not connected, so there are no job, stock or sales figures."),
+    ("what did I say about the opal last week?", "I can't find anything about an opal in your notes or memories. If you wrote it somewhere else, it never reached me.", ""),
+    ("am I getting fitter?", "Not enough to say yet: I have 9 days of data, and I'd want at least four weeks of training and resting heart rate before calling a trend. Ask me again in a few weeks.", "- 9 days of data.\n- Resting heart rate yesterday: 58 bpm."),
+    ("does coffee affect my sleep?", "Maybe, but I can't tell yet. No caffeine is logged, so there's nothing to compare. If you note late coffees for two weeks, I can check it against your sleep.", "- Sleep last night: 7.0 h, and their need is 7.5 h."),
+    ("what do I weigh?", "Your weight isn't recorded. Log it in Daily Log and I'll have it from then on.", "- Weight: not recorded."),
+    ("what profit did I make last month?", "I'm not given money amounts, only counts: 2 sales in the last 7 days. Workshop itself will have the dollars.", "- Workshop sales in the last 7 days: 2.\n- Workshop money amounts: Leaf isn't given these."),
+    ("what's my shoe size?", "I don't have it. Tell me and I'll remember it.", ""),
 ]
 for s, a, f in missing:
     add(s, a, facts=f, tag="honest")
+
+# Reading the right day off a week of records, gaps included.
+DAYS = ["yesterday", "Monday", "Sunday", "Saturday", "Friday", "Thursday"]
+for _ in range(24):
+    last, nights = round(random.uniform(5, 8.8), 1), [round(random.uniform(5, 8.8), 1) for _ in DAYS]
+    gap = R(1, 5); nights[gap] = None
+    facts = (f"- Sleep last night: {last} h, and their need is 7.5 h.\n- Sleep the nights before, by the day they woke: "
+             + ", ".join(f"{d} {'not recorded' if n is None else str(n) + ' h'}" for d, n in zip(DAYS, nights)) + ".")
+    i = pick(gap, R(0, 5), R(0, 5)); d, n = DAYS[i], nights[i]
+    on = d if d == "yesterday" else "on " + d
+    q = pick(f"how did I sleep {on}?", f"how much sleep did I get {on}?")
+    if n is None: a = f"There's no sleep recorded for {d}. The nearest nights I have are {DAYS[i-1]}, {nights[i-1]} hours" + (f", and {DAYS[i+1]}, {nights[i+1]} hours." if i < 5 else ".")
+    else: a = f"{n} hours, " + (f"about {round(7.5 - n, 1)} short of your 7.5." if n < 7.4 else "which meets your 7.5-hour need.")
+    add(q, a, facts=facts, tag="records")
 
 # ---------------------------------------------------------------- 4. guide answers grounded in the parts' facts
 for _ in range(40):
@@ -483,10 +503,9 @@ add("quiz me on rocks", tool("quiz_me", topic="rocks") + "\nHere's one from your
 add("give me a few review questions", tool("quiz_me") + "\nStarting with your most overdue card.", tag="tool")
 add("teach me how to set a cabochon", tool("start_path", topic="setting a cabochon") + "\nI've laid out a path; we'll start with the first step.", tag="tool")
 for deck, q, a in cards[-25:]:
-    waiting = f'A review question is waiting for their answer: "{q}" Correct answer: "{a}". If they\'ve answered, judge it and use grade_card (right, close or wrong).'
     right_ans = a.split(". ")[0].rstrip(".")
-    add(right_ans.lower(), tool("grade_card", result="right") + "\n" + pick("Right.", "Correct.", "That's it."), facts=waiting, tag="tutor")
-    add("no idea", tool("grade_card", result="wrong") + "\nNo trouble; it'll come back shortly.", facts=waiting, tag="tutor")
+    add(right_ans.lower(), tool("grade_card", result="right") + "\n" + pick("Right.", "Correct.", "That's it."), quiz=(q, a), tag="tutor")
+    add("no idea", tool("grade_card", result="wrong") + "\nNo trouble; it'll come back shortly.", quiz=(q, a), tag="tutor")
 
 
 # ---------------------------------------------------------------- 14. field trips
@@ -523,6 +542,8 @@ for said, name in [("stretched", "stretch"), ("did my reading", "read 20 minutes
     add(said, tool("habit_done", name=name) + "\nNoted.", facts="- Mind: Habits: stretch 3/7 this week; read 20 minutes 2/5 this week; no phone in bed 4/7 this week.", tag="tool")
 add("I missed stretching all week, I'm useless", "You're not useless; it was a week. Stretching four of the last twenty-eight days says the time slot isn't working, not you. Want to try it straight after brushing your teeth tonight?", facts="- Mind: Habits: stretch 0/7 this week.", tag="coach")
 
+seen = set()  # the same message asked twice of the action step teaches nothing new
+OUT = [e for e in OUT if e["tag"] != "none" or not (e["messages"][1]["content"] in seen or seen.add(e["messages"][1]["content"]))]
 random.shuffle(OUT)
 n_eval = max(12, len(OUT) // 12)
 with open("leaf_eval.jsonl", "w") as f:
