@@ -8,7 +8,7 @@ Core tools. Jeweller's saw and blades (2/0 is a good general size), bench pin, n
 
 Sawing. Install the blade with teeth pointing down toward the handle and under tension (it should ping when plucked). Saw with long, relaxed strokes using the full blade, keeping it upright. Lubricate with wax. Let the blade do the work; forcing it breaks blades.
 
-Soldering. The joint must be clean and fit closely, with no gap of light visible. Flux the joint, place small pieces (pallions) of solder, and heat the whole piece evenly, not the solder. Solder flows toward heat. Use hard solder for the first joins, then medium, then easy, so earlier joins don't reflow. Quench, then pickle to clean. Never put steel tweezers into pickle; they cause a copper coating on the silver.
+Soldering. The joint must be clean and fit closely, with no gap of light visible. Flux the joint, which keeps it clean of oxides so the solder can flow. Place small pieces (pallions) of solder, and heat the whole piece evenly, not the solder. Solder flows toward heat. Use hard solder for the first joins, then medium, then easy, so earlier joins don't reflow. Quench, then pickle to clean. Never put steel tweezers into pickle; they cause a copper coating on the silver.
 
 Finishing. Remove marks with files, then sand through grits (for example 400, 600, 800, 1200), changing direction each grit. Polish with tripoli on one mop, then rouge on another, keeping compounds separate. A tumbler with steel shot work-hardens and brightens pieces like chain.
 

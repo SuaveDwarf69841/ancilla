@@ -61,22 +61,30 @@ object Fsrs {
 
 class Tutor(private val kb: KnowledgeBrain) {
     data class Card(val id: Long, val front: String, val back: String, val topic: String, val due: Long,
-                    val stability: Double, val difficulty: Double, val reps: Int, val lapses: Int, val last: Long)
+                    val stability: Double, val difficulty: Double, val reps: Int, val lapses: Int, val last: Long, val source: String = "")
 
     private val db get() = kb.db
 
-    fun add(front: String, back: String, topic: String = ""): Long {
+    /** [source] says which part of which guide it comes from (see [Source]); empty for cards you wrote yourself. */
+    fun add(front: String, back: String, topic: String = "", source: String = ""): Long {
         val now = System.currentTimeMillis()
         return db.writableDatabase.insert("cards", null, ContentValues().apply {
             put("front", front.take(400)); put("back", back.take(1200)); put("topic", topic.take(60))
-            put("created", now); put("due", now + 12 * 3_600_000L)
+            put("created", now); put("due", now + 12 * 3_600_000L); put("source", source)
         })
     }
 
     private fun read(c: android.database.Cursor) = Card(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getLong(4),
-        c.getDouble(5), c.getDouble(6), c.getInt(7), c.getInt(8), c.getLong(9))
+        c.getDouble(5), c.getDouble(6), c.getInt(7), c.getInt(8), c.getLong(9), c.getString(10))
 
-    private val COLS = "id, front, back, topic, due, stability, difficulty, reps, lapses, last"
+    private val COLS = "id, front, back, topic, due, stability, difficulty, reps, lapses, last, source"
+
+    fun get(id: Long): Card? = db.readableDatabase.rawQuery("SELECT $COLS FROM cards WHERE id = ?", arrayOf(id.toString()))
+        .use { c -> if (c.moveToFirst()) read(c) else null }
+
+    fun setSource(id: Long, source: String) {
+        db.writableDatabase.update("cards", ContentValues().apply { put("source", source) }, "id = ?", arrayOf(id.toString()))
+    }
 
     fun due(limit: Int = 20): List<Card> =
         db.readableDatabase.rawQuery("SELECT $COLS FROM cards WHERE due <= ? ORDER BY due LIMIT ?",
@@ -94,15 +102,25 @@ class Tutor(private val kb: KnowledgeBrain) {
 
     fun count(): Int = db.readableDatabase.rawQuery("SELECT COUNT(*) FROM cards", arrayOf<String>()).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
 
+    companion object {
+        /** As many cards as one sitting asks: a few most days beats a pile once a week. */
+        const val SITTING = 10
+    }
+
     fun minutesFor(n: Int) = max(1, (n * 20 + 59) / 60)
 
-    /** Record a grade, reschedule the card, and return the days until it comes back. */
-    fun grade(card: Card, grade: Int): Long {
+    /**
+     * Record a grade, reschedule the card, and return the days until it comes back. [justRead] is a first
+     * question straight after its lesson: right or not, it's asked again tomorrow, once it has had time to fade.
+     */
+    fun grade(asked: Card, grade: Int, justRead: Boolean = false): Long {
         val now = System.currentTimeMillis()
+        // The card as it is now: after a miss a minute ago, the copy on screen still has its old, longer memory.
+        val card = get(asked.id) ?: return 0L
         val elapsed = if (card.last > 0) (now - card.last) / 86_400_000.0 else 0.0
         val prev = if (card.reps == 0) null else Fsrs.State(card.stability, card.difficulty)
         val st = Fsrs.next(prev, grade, elapsed)
-        val days = if (grade == 1) 0L else Fsrs.interval(st.stability)
+        val days = if (grade == 1) 0L else Fsrs.interval(st.stability).let { if (justRead) 1L else it }
         val due = if (grade == 1) now + 10 * 60_000L else now + days * 86_400_000L
         db.writableDatabase.update("cards", ContentValues().apply {
             put("stability", st.stability); put("difficulty", st.difficulty); put("due", due); put("last", now)
@@ -112,12 +130,27 @@ class Tutor(private val kb: KnowledgeBrain) {
         return days
     }
 
+    /** Every answer ever given, by card, oldest first. */
+    fun answers(): Map<Long, List<Learned.Answer>> = db.readableDatabase.rawQuery("SELECT card, ts, grade FROM reviews ORDER BY ts", arrayOf<String>()).use { c ->
+        val out = HashMap<Long, ArrayList<Learned.Answer>>()
+        while (c.moveToNext()) out.getOrPut(c.getLong(0)) { ArrayList() }.add(Learned.Answer(c.getLong(1), c.getInt(2)))
+        out
+    }
+
+    fun facts(): List<Learned.Fact> = Learned.facts(all(5000), answers())
+
+    /** A sitting's worth of what's due: what was missed first, then the longest waiting. */
+    fun sitting(most: Int): List<Card> {
+        val missed = Learned.tricky(facts()).map { it.card.id }.toSet()
+        return due(500).sortedBy { it.id !in missed }.take(most)
+    }
+
     fun remove(id: Long) {
         // Removing a card you made is your choice, made on screen; Leaf never removes cards on its own.
         db.writableDatabase.delete("cards", "id = ?", arrayOf(id.toString()))
     }
 
-    private fun startOfToday() = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    fun startOfToday() = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
     fun reviewedToday(): Int = reviewedSince(startOfToday())
 
@@ -134,19 +167,29 @@ class Tutor(private val kb: KnowledgeBrain) {
 
     /** One gentle nudge a day when enough cards are waiting. */
     fun nudgeIfDue() {
-        val n = dueCount()
         val today = LocalDate.now().toString()
-        if (n < 5 || kb.store.get("tutorNudged") == today) return
+        if (kb.store.get("tutorNudged") == today) return
+        val n = dueCount()
+        // The next lesson is only mentioned while they're in the swing of it, so an unused guide goes quiet by itself.
+        val recent = System.currentTimeMillis() - 3L * 86_400_000L
+        val lesson = Courses.current(kb)?.takeIf { Courses.readSince(kb, recent) > 0 && Courses.readSince(kb, startOfToday()) == 0 }
+        val text = when {
+            n >= 5 && lesson != null -> "${min(n, SITTING)} cards to go over, then a short lesson: ${lesson.next}. About ${minutesFor(min(n, SITTING)) + lesson.minutes} minutes."
+            n >= 5 -> "$n review cards are ready. About ${minutesFor(min(n, SITTING))} minutes keeps them fresh."
+            lesson != null -> "Next short lesson: ${lesson.next}. About ${lesson.minutes} minute${if (lesson.minutes == 1) "" else "s"}, from ${lesson.guide}."
+            else -> return
+        }
         kb.store.put("tutorNudged", today)
-        Bus.send(kb.ctx, Seeds.CORE, Msg.INSIGHT, JSONObject()
-            .put("text", "$n review cards are ready. About ${minutesFor(n)} minutes keeps them fresh.").put("kind", "tutor"))
+        Bus.send(kb.ctx, Seeds.CORE, Msg.INSIGHT, JSONObject().put("text", text).put("kind", "tutor"))
     }
 
     /** Hint-first: a small nudge toward the answer, never the answer itself. */
     fun hint(card: Card, attempt: String, level: Int): String {
         val system = "You are a patient tutor. Never reveal the answer. Give one short hint (one sentence). " +
             "Hint level $level of 3: level 1 is a gentle pointer, level 3 is nearly the answer without saying it."
+        val from = Courses.behind(kb, card)?.third
         val prompt = "Question: ${card.front}\nCorrect answer (secret): ${card.back}\n" +
+            (if (from != null) "The guide it comes from says (secret): $from\n" else "") +
             (if (attempt.isNotBlank()) "Their attempt: $attempt\n" else "") + "Write the hint."
         val ai = com.ancilla.seed.Ai.generate(kb.ctx, system, prompt, temperature = 0.4)?.trim()
         if (!ai.isNullOrBlank() && !ai.contains(card.back, ignoreCase = true)) return ai
@@ -158,32 +201,41 @@ class Tutor(private val kb: KnowledgeBrain) {
         }
     }
 
-    /** Check a typed attempt. Returns true if it's right (uses the model when loaded, else a close-match test). */
-    fun check(card: Card, attempt: String): Boolean {
-        val a = attempt.trim().lowercase()
-        val b = card.back.trim().lowercase()
-        if (a.isBlank()) return false
-        if (a == b || (b.length > 3 && a.contains(b))) return true
+    /** Check a typed attempt: 2 right, 1 nearly, 0 no. The thinking model is only asked when the words alone don't settle it. */
+    fun check(card: Card, attempt: String): Int {
+        val near = Learned.near(card.back, attempt)
+        if (near == 2 || attempt.isBlank()) return near
         val ai = com.ancilla.seed.Ai.generate(kb.ctx,
             "You grade flashcard answers. Reply with only YES if the attempt means the same as the correct answer, otherwise only NO.",
             "Question: ${card.front}\nCorrect answer: ${card.back}\nAttempt: $attempt", temperature = 0.0)
-        return ai?.trim()?.uppercase()?.startsWith("YES") == true
+        return if (ai?.trim()?.uppercase()?.startsWith("YES") == true) 2 else near
     }
 
-    /** Turn some text (a library passage, a path step) into a few question/answer cards. */
-    fun makeCards(topic: String, text: String, n: Int = 4): Int {
+    /**
+     * Questions about a lesson from one of your own files. The answers are always words cut from the file;
+     * the thinking model, if there is one, may only turn a gap into a plain question about the same sentence.
+     */
+    fun questions(lesson: Lesson, n: Int = 4): List<Ask> {
+        val gaps = Gaps.make(lesson, n).map { it.copy(section = lesson.heads[0]) }
+        if (gaps.isEmpty() || !com.ancilla.seed.Ai.canThink(kb.ctx)) return gaps
         val out = com.ancilla.seed.Ai.generate(kb.ctx,
-            "You write flashcards. Reply with only a JSON array of objects with \"front\" (a question) and \"back\" (a short answer).",
-            "Topic: $topic\nMake $n cards from this:\n${text.take(3000)}", temperature = 0.3) ?: return 0
-        val json = out.substringAfter('[', "").substringBeforeLast(']', "")
-        val arr = try { JSONArray("[$json]") } catch (e: Exception) { return 0 }
-        var added = 0
-        for (i in 0 until min(arr.length(), 8)) {
-            val o = arr.optJSONObject(i) ?: continue
-            if (o.optString("front").isBlank() || o.optString("back").isBlank()) continue
-            add(o.optString("front"), o.optString("back"), topic); added++
-        }
-        return added
+            "You turn sentences into quiz questions. For each numbered line write one short question whose answer is exactly the words in [brackets]. " +
+                "Use only what the sentence says, and don't put the answer in the question. Reply with one question per line, in the same order, numbered.",
+            gaps.withIndex().joinToString("\n") { (i, g) -> "${i + 1}. " + g.front.removePrefix("Fill the gap: ").replace(Gaps.BLANK, "[${g.back}]") }, temperature = 0.2) ?: return gaps
+        val asked = out.lines().mapNotNull { Regex("^\\s*(\\d+)[.)]\\s*(.+)$").find(it) }.associate { it.groupValues[1].toInt() to it.groupValues[2].trim() }
+        return gaps.mapIndexed { i, g -> asked[i + 1]?.takeIf { Gaps.fits(it, g) }?.let { g.copy(front = it) } ?: g }
+    }
+
+    /** Cards for a step of a learning path, only from the lesson in the library that says most about it. Null when nothing does. */
+    fun cardsFor(topic: String, step: String): Int? {
+        val about = "$topic $step"
+        val (c, l) = kb.search(about, 4).map { it.title }.distinct().take(2).mapNotNull { Courses.course(kb, it) }
+            .flatMap { c -> c.lessons.map { c to it } }.maxByOrNull { (_, l) -> Words.share(about, l.title + " " + l.text) ?: 0.0 }
+            ?.takeIf { (_, l) -> (Words.share(about, l.title + " " + l.text) ?: 0.0) >= 0.34 } ?: return null
+        val have = all(5000).map { it.front }.toHashSet()
+        val more = Courses.asks(kb, c, l, think = true).filter { have.add(it.front) }
+        for (a in more) add(a.front, a.back, topic, Source(c.guide, a.section.ifBlank { l.heads[0] }).toString())
+        return more.size
     }
 }
 
@@ -227,15 +279,29 @@ object Paths {
     fun current(kb: KnowledgeBrain): Pair<String, String>? =
         list(kb).firstOrNull { it.done < it.steps.size }?.let { it.topic to it.steps[it.done] }
 
-    /** Teach-back: they explain it, Leaf points at the gaps with a question rather than a lecture. */
+    /**
+     * Teach-back: they explain it, Leaf holds it beside what the library says and points at the biggest gap.
+     * Without anything in the library there is nothing to check against, so Leaf says so instead of guessing.
+     */
     fun teachBack(kb: KnowledgeBrain, topic: String, explanation: String): String {
-        val passages = kb.search(topic, 2).joinToString("\n\n") { it.text }
-        return com.ancilla.seed.Ai.generate(kb.ctx,
-            "They are explaining a topic back to you to test their understanding. First say in one sentence what they got right. " +
-                "Then name the single most important gap or mistake, and ask one question that would lead them to fix it. Under 90 words.",
-            "Topic: $topic\n" + (if (passages.isNotBlank()) "Reference:\n$passages\n" else "") + "Their explanation:\n$explanation",
-            temperature = 0.4)?.trim()
-            ?: "Load a thinking model in Settings for teach-back feedback. Meanwhile: could you explain it to a 12-year-old in three sentences?"
+        val found = Courses.find(kb, topic)
+        val text = (found?.lesson ?: found?.course?.lessons?.maxByOrNull { Words.share(explanation, it.text) ?: 0.0 })?.text
+            ?: kb.search(topic, 2).joinToString("\n\n") { it.text }
+        if (text.isBlank()) return "There's nothing about $topic in your library, so Leaf can't check the facts. Add a guide or a file on it and try again. " +
+            "Meanwhile, a good test: could a 12-year-old follow what you wrote?"
+        val ai = com.ancilla.seed.Ai.generate(kb.ctx,
+            "They are explaining a topic back to you to test their understanding. Judge it only against the reference, never from your own knowledge. " +
+                "First say in one sentence what they got right. Then name the single most important point in the reference that they missed or got wrong, " +
+                "and ask one question that would lead them to it. If something they said isn't in the reference, don't call it right or wrong. Under 90 words.",
+            "Topic: $topic\nReference:\n${text.take(3000)}\nTheir explanation:\n$explanation", temperature = 0.3)?.trim()
+        if (!ai.isNullOrBlank()) return ai
+        val t = Points.compare(text, explanation)
+        val from = found?.course?.guide ?: "your library"
+        return when {
+            t.missed.isEmpty() -> "You covered every point in $from. Nicely done."
+            t.covered.isEmpty() -> "$from puts it differently. Have a look at this and try again:\n\n- ${t.missed.first()}"
+            else -> "You covered ${t.covered.size} of ${t.covered.size + t.missed.size} points in $from. Not mentioned yet:\n\n" + t.missed.take(3).joinToString("\n") { "- $it" }
+        }
     }
 }
 

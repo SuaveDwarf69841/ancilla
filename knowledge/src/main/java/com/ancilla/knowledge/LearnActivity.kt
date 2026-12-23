@@ -44,7 +44,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 import com.ancilla.seed.R as S
 
-/** Learn: review cards one at a time, follow a path, teach something back, move a project along. */
+/** Learn: a few cards and a short lesson at a time, guides and paths, teaching it back, and hobby projects. */
 class LearnActivity : ComponentActivity() {
     private val kb get() = SeedRuntime.brain(this, Seeds.KNOWLEDGE) as KnowledgeBrain
     private val hue get() = Look.part(this, Seeds.KNOWLEDGE)
@@ -54,17 +54,20 @@ class LearnActivity : ComponentActivity() {
     private lateinit var cardBox: LinearLayout
     private lateinit var pathBox: LinearLayout
     private lateinit var projectBox: LinearLayout
-    private var queue = ArrayList<Tutor.Card>()
-    private var done = 0
-    private val leaveReview = object : OnBackPressedCallback(false) { override fun handleOnBackPressed() = endReview() }
+    private lateinit var guideBox: LinearLayout
+    private lateinit var session: Session
+    private val leaveReview = object : OnBackPressedCallback(false) { override fun handleOnBackPressed() = session.end() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val col = page("Learn", null, hue)
         review = col.box().apply { visibility = View.GONE }
         home = col.box()
+        session = Session(this, kb, review, ::ended)
         cardBox = home.box()
 
+        home.section("Guides")
+        guideBox = home.box()
         home.section("Learning paths")
         pathBox = home.box()
         home.section("Projects")
@@ -72,7 +75,7 @@ class LearnActivity : ComponentActivity() {
 
         home.section("Teach it back")
         home.card(top = 0) {
-            label("Explain something in your own words. Leaf tells you what you've got, and asks about the biggest gap.", 14.5f, pal.muted)
+            label("Explain something in your own words. Leaf holds it beside your library and points at the biggest gap.", 14.5f, pal.muted)
             val topic = input("Topic")
             val words = input("Your explanation", 4)
             lateinit var out: TextView
@@ -88,11 +91,23 @@ class LearnActivity : ComponentActivity() {
             out = label("", 15.5f).apply { visibility = View.GONE; setPadding(0, dp(12), 0, 0); setTextIsSelectable(true) }
         }
         onBackPressedDispatcher.addCallback(this, leaveReview)
-        if (intent.getStringExtra("show") == "review" && savedInstanceState == null) startReview(if (intent.hasExtra(Offers.EXTRA)) FEW else 20)
+        if (savedInstanceState != null) return
+        intent.getStringExtra("guide")?.let { openGuide(it) }
+        intent.getStringExtra("topic")?.let { startTopic(it) }
+        when (intent.getStringExtra("show")) {
+            "review" -> startReview(if (intent.hasExtra(Offers.EXTRA)) FEW else 20)
+            "lesson" -> startLesson()
+            "practise" -> startPractice()
+        }
     }
 
-    /** How many cards a scroll break offers: a few, not the whole pile. */
-    companion object { const val FEW = 5 }
+    companion object {
+        /** How many cards a scroll break offers: a few, not the whole pile. */
+        const val FEW = 5
+        /** With more than this waiting, going over them comes before anything new. */
+        const val BACKLOG = 30
+        private const val MOST = 40 // lessons listed at once
+    }
 
     override fun onResume() { super.onResume(); showCards(); showPaths(); showProjects() }
 
@@ -101,17 +116,51 @@ class LearnActivity : ComponentActivity() {
     private fun toast(s: String) = android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_SHORT).show()
     private fun io(then: () -> Unit = {}, block: () -> Unit) { lifecycleScope.launch { withContext(Dispatchers.IO) { block() }; then() } }
 
-    // ---- cards
+    // ---- today's sitting
+
+    private data class Now(val due: Int, val total: Int, val guides: List<Courses.Following>, val learned: Int, val shaky: Int) {
+        val lesson get() = guides.firstOrNull { it.next.isNotEmpty() }
+    }
 
     private fun showCards() {
         lifecycleScope.launch {
-            val (due, total, recall) = withContext(Dispatchers.IO) { Triple(kb.tutor.dueCount(), kb.tutor.count(), kb.tutor.retentionText()) }
+            val n = withContext(Dispatchers.IO) {
+                val f = kb.tutor.facts()
+                Now(kb.tutor.dueCount(), f.size, Courses.following(kb), f.count { it.state == Learned.State.LEARNED }, Learned.tricky(f).size)
+            }
+            val sit = minOf(n.due, Tutor.SITTING)
+            val next = n.lesson.takeIf { n.due <= BACKLOG }
+            val mins = (if (sit > 0) kb.tutor.minutesFor(sit) else 0) + (next?.minutes ?: 0)
             cardBox.removeAllViews()
             cardBox.card(Look.tint(this@LearnActivity, hue), top = 14) {
-                label(when { due > 0 -> "$due card${if (due == 1) "" else "s"} ready"; total > 0 -> "All caught up"; else -> "Start with a deck" }, 30f, face = Look.light(context)).letterSpacing = -0.02f
-                label(if (total == 0) "Study cards come back just before you'd forget them." else "$total cards in all. Recall: $recall.", 14.5f, pal.muted).setPadding(0, dp(2), 0, dp(4))
-                if (due > 0) btn("Review now", Btn.PRIMARY, S.drawable.i_learn) { startReview() }
-                btnRow(Triple("Add a card", Btn.TONAL) { addCard() }, Triple("Starter decks", if (total == 0) Btn.PRIMARY else Btn.TONAL) { addDecks() })
+                label(when {
+                    n.total == 0 && next == null -> "Learn something"
+                    mins > 0 -> "About $mins minute${if (mins == 1) "" else "s"}"
+                    else -> "All caught up"
+                }, 30f, face = Look.light(context)).letterSpacing = -0.02f
+                val cards = "$sit card${if (sit == 1) "" else "s"} to go over"
+                label(when {
+                    sit > 0 && next != null -> "$cards, then a short lesson: ${next.next}."
+                    sit > 0 -> "$cards. What you missed last time comes first."
+                    next != null -> "A short lesson: ${next.next}."
+                    n.total == 0 -> "Pick a guide. Each lesson is a minute or two, then a few questions, and they come back just before you'd forget."
+                    else -> "Your cards come back just before you'd forget them."
+                }, 15f, pal.muted).setPadding(0, dp(2), 0, dp(4))
+                if (mins > 0) btn("Start", Btn.PRIMARY, S.drawable.i_learn) { startToday() }
+                else btn("Learn something new", if (n.total == 0) Btn.PRIMARY else Btn.TONAL, S.drawable.i_library) { pickGuide() }
+                btnRow(Triple("Add a card", Btn.TONAL) { addCard() }, Triple("Starter decks", Btn.TONAL) { addDecks() })
+            }
+            if (n.total > 0) cardBox.card(pad = 8) {
+                navRow(S.drawable.i_skills, "What you've learned", when {
+                    n.learned > 0 -> "${n.learned} fact${if (n.learned == 1) "" else "s"} you still knew after a week or more"
+                    else -> "What you still know after a week shows here"
+                }, hue) { startActivity(android.content.Intent(this@LearnActivity, LearnedActivity::class.java)) }
+                if (n.shaky > 0) navRow(S.drawable.i_focus, "Practise what slipped", "${n.shaky} card${if (n.shaky == 1) "" else "s"} you missed", hue) { startPractice() }
+            }
+            guideBox.removeAllViews()
+            guideBox.card(pad = 8, top = 0) {
+                for (g in n.guides) navRow(S.drawable.i_library, g.guide, "${g.read} of ${g.lessons} lessons" + if (g.next.isEmpty()) ", all read" else ". Next: ${g.next}", hue) { openGuide(g.guide) }
+                navRow(S.drawable.i_plus, "Learn something new", if (n.guides.isEmpty()) "Short lessons from the guides and files in your library" else "", hue, arrow = false) { pickGuide() }
             }
         }
     }
@@ -126,94 +175,79 @@ class LearnActivity : ComponentActivity() {
         }
     }
 
-    private fun addDecks() = pickMany("Starter decks", "Short sets of study cards.", Packs.decks(this), "Add decks") { names ->
+    private fun addDecks() = pickMany("Starter decks", "Only the cards, without the lessons.", Packs.decks(this), "Add decks") { names ->
         lifecycleScope.launch { toast(withContext(Dispatchers.IO) { names.joinToString("\n") { try { Packs.addDeck(this@LearnActivity, kb, it) } catch (e: Exception) { "Failed: ${e.message}" } } }); showCards() }
     }
 
-    // ---- reviewing, one card at a time
-
-    private var total = 0
-
-    private fun startReview(most: Int = 20) {
+    private fun begin(steps: () -> List<Step>) {
         lifecycleScope.launch {
-            queue = ArrayList(withContext(Dispatchers.IO) { kb.tutor.due(most) })
-            total = queue.size; done = 0
-            home.visibility = View.GONE; review.visibility = View.VISIBLE; leaveReview.isEnabled = true
-            next()
+            val l = withContext(Dispatchers.IO) { steps() }
+            home.visibility = View.GONE; leaveReview.isEnabled = true
+            session.start(l)
         }
     }
 
-    private fun endReview() {
-        hideKeyboard()
-        if (done > 0) award((0.2 + done * 0.05).coerceAtMost(1.0), "reviewed $done cards")
-        done = 0; leaveReview.isEnabled = false
-        review.visibility = View.GONE; home.visibility = View.VISIBLE
+    private fun startReview(most: Int) = begin { kb.tutor.sitting(most).map { Step.Recall(it) } }
+    private fun startPractice() = begin { Session.practice(kb.tutor.facts(), kb.tutor.all(5000)) }
+    private fun startTopic(topic: String) = begin {
+        val facts = Learned.topics(kb.tutor.facts()).firstOrNull { it.name == topic }?.facts.orEmpty()
+        // What's shakiest first, then what has gone longest without being asked.
+        facts.sortedWith(compareBy({ it.state.ordinal.let { o -> if (o == Learned.State.SHAKY.ordinal) -1 else o } }, { it.card.due })).take(Tutor.SITTING).map { Step.Recall(it.card) }
+    }
+    private fun startLesson() = begin { listOfNotNull(nextLesson()) }
+    /** What's due, then one lesson, unless the pile of cards is already big enough. */
+    private fun startToday() = begin {
+        kb.tutor.sitting(Tutor.SITTING).map { Step.Recall(it) } + listOfNotNull(if (kb.tutor.dueCount() <= BACKLOG) nextLesson() else null)
+    }
+
+    private fun nextLesson(): Step.Read? {
+        val g = Courses.current(kb) ?: return null
+        val c = Courses.course(kb, g.guide) ?: return null
+        return (c.lessons.firstOrNull { it.title == g.next } ?: Courses.next(kb, c))?.let { Step.Read(c, it) }
+    }
+
+    private fun ended(d: Session.Done) {
+        if (d.answers + d.lessons > 0) award((0.2 + d.answers * 0.05 + d.lessons * 0.3).coerceAtMost(1.0),
+            listOfNotNull(if (d.lessons > 0) "read ${d.lessons} lesson${if (d.lessons == 1) "" else "s"}" else null, if (d.answers > 0) "answered ${d.answers} cards" else null).joinToString(" and "))
+        leaveReview.isEnabled = false
+        home.visibility = View.VISIBLE
         showCards()
     }
 
-    private fun next() {
-        review.removeAllViews()
-        val card = queue.firstOrNull()
-        if (card == null) {
-            review.card(Look.tint(this@LearnActivity, hue), top = 14) {
-                label(if (done > 0) "Done for now" else "Nothing due right now", 30f, face = Look.light(context)).letterSpacing = -0.02f
-                label(if (done > 0) "$done card${if (done == 1) "" else "s"} reviewed. They'll come back when you're about to forget them." else "Your cards come back when you're about to forget them.", 15f, pal.muted)
-                btn("Back to Learn", Btn.PRIMARY) { endReview() }
+    // ---- guides
+
+    private fun pickGuide() {
+        lifecycleScope.launch {
+            val (mine, starters) = withContext(Dispatchers.IO) {
+                val on = Courses.following(kb).map { it.guide }.toSet()
+                val docs = kb.recentDocs(40).distinct()
+                docs.filter { it !in on } to Packs.packs(this@LearnActivity).filter { it !in on && it !in docs }
             }
-            return
+            if (mine.isEmpty() && starters.isEmpty()) return@launch toast("You're learning from every guide you have. Add files in Library for more.")
+            sheet("Learn something new", "Lessons are a guide's own words, a minute or two each.") { d ->
+                for (g in mine) navRow(S.drawable.i_file, g, "In your library", hue) { d.dismiss(); openGuide(g) }
+                for (g in starters) navRow(S.drawable.i_library, g, "Starter guide", hue) { d.dismiss(); openGuide(g) }
+            }
         }
-        review.label("${queue.size} to go" + if (card.topic.isNotBlank()) ", ${card.topic}" else "", 13.5f, pal.muted, Look.medium(this)).setPadding(dp(4), dp(8), 0, 0)
-        review.addView(Track(this, hue, if (total == 0) 0f else 1 - queue.size.toFloat() / maxOf(total, queue.size)), lp(-1, dp(20)))
-        lateinit var answer: TextView
-        lateinit var below: LinearLayout
-        review.card(top = 8, pad = 22) {
-            minimumHeight = dp(240)
-            addView(View(context), lp(1, 0, 1f))
-            label(card.front, 24f, face = Look.medium(context)).apply { gravity = Gravity.CENTER; letterSpacing = -0.01f }
-            answer = label("", 17f, hue).apply { gravity = Gravity.CENTER; visibility = View.GONE; setPadding(0, dp(16), 0, 0); accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
-            addView(View(context), lp(1, 0, 1f))
-        }
-        below = review.box()
-        var level = 0
-        fun reveal() { answer.setTextColor(hue); answer.say(card.back); grades(below, card) }
-        val attempt = below.input("Your answer (optional)")
-        below.btnRow(
-            Triple("Hint", Btn.TONAL) {
-                level = (level + 1).coerceAtMost(3); answer.setTextColor(pal.muted); answer.say("Thinking of a hint…")
-                lifecycleScope.launch { answer.say(withContext(Dispatchers.Default) { kb.tutor.hint(card, attempt.text.toString(), level) }) }
-            },
-            Triple("Check it", Btn.TONAL) {
-                val a = attempt.text.toString()
-                if (a.isBlank()) { toast("Type your answer first, or tap Show answer."); return@Triple }
-                hideKeyboard(); answer.setTextColor(pal.muted); answer.say("Checking…")
-                lifecycleScope.launch {
-                    if (withContext(Dispatchers.Default) { kb.tutor.check(card, a) }) { toast("That's right."); reveal() } else {
-                        level = (level + 1).coerceAtMost(3)
-                        answer.say("Not quite. " + withContext(Dispatchers.Default) { kb.tutor.hint(card, a, level) })
-                    }
-                }
-            },
-        )
-        below.btn("Show answer", Btn.PRIMARY) { hideKeyboard(); reveal() }
-        review.btn("Remove this card", Btn.QUIET) { io({ queue.removeAt(0); next() }) { kb.tutor.remove(card.id) } }
     }
 
-    private fun grades(below: LinearLayout, card: Tutor.Card) {
-        below.removeAllViews()
-        below.label("How well did you know it?", 15f, face = Look.medium(this)).apply { gravity = Gravity.CENTER; setPadding(0, dp(14), 0, 0) }
-        below.btnRow(*listOf(1 to "Again", 2 to "Hard", 3 to "Good", 4 to "Easy").map { (g, name) ->
-            Triple(name, if (g == 3) Btn.PRIMARY else if (g == 1) Btn.DANGER else Btn.TONAL) {
-                lifecycleScope.launch {
-                    val days = withContext(Dispatchers.IO) { kb.tutor.grade(card, g) }
-                    done++
-                    queue.removeAt(0)
-                    if (g == 1) queue.add(card.copy(reps = card.reps + 1, last = System.currentTimeMillis()))
-                    toast(if (g == 1) "It'll come back in a few minutes." else "Next in $days day${if (days == 1L) "" else "s"}.")
-                    next()
-                }
-                Unit
+    /** A guide's lessons: what's been read, what's next, and any of them to read again. */
+    private fun openGuide(guide: String) {
+        lifecycleScope.launch {
+            val (c, read, on) = withContext(Dispatchers.IO) { Triple(Courses.course(kb, guide), Courses.read(kb, guide), Courses.following(kb).any { it.guide == guide }) }
+            if (c == null) return@launch toast("There's nothing in that file to read as a lesson.")
+            val next = c.lessons.firstOrNull { it.title !in read }
+            fun open(l: Lesson) = begin { Courses.follow(kb, guide)?.let { now -> listOf(Step.Read(now, now.lessons.firstOrNull { it.title == l.title } ?: l)) }.orEmpty() }
+            sheet(guide, if (read.isEmpty()) "${c.lessons.size} short lesson${if (c.lessons.size == 1) "" else "s"}" else "${c.lessons.count { it.title in read }} of ${c.lessons.size} lessons read") { d ->
+                if (next != null) btn(if (read.isEmpty()) "Start the first lesson" else "Next lesson", Btn.PRIMARY) { d.dismiss(); open(next) }
+                val from = (c.lessons.indexOf(next) - 6).coerceAtLeast(0)
+                val shown = if (c.lessons.size <= MOST) c.lessons else c.lessons.drop(from).take(MOST)
+                for (l in shown) navRow(if (l.title in read) S.drawable.i_check else S.drawable.i_next, l.title, "${l.minutes} min" + if (l.title in read) ", read" else "",
+                    if (l.title in read || l == next) hue else pal.muted, arrow = false) { d.dismiss(); open(l) }
+                if (shown.size < c.lessons.size) label("${c.lessons.size - shown.size} more come up as you go.", 14f, pal.muted).setPadding(dp(10), dp(8), 0, 0)
+                if (on) btn("Put this guide away", Btn.QUIET) { d.dismiss(); io({ showCards(); toast("Put away. Your cards stay.") }) { Courses.putAway(kb, guide) } }
             }
-        }.toTypedArray())
+        }
     }
 
     // ---- paths
@@ -238,11 +272,13 @@ class LearnActivity : ComponentActivity() {
                 )
             }
             pathBox.card(top = 8) {
-                if (paths.isEmpty()) label("Name a topic and Leaf breaks it into steps, using your library where it can.", 14.5f, pal.muted)
+                if (paths.isEmpty()) label("Name a topic. If a guide covers it you get its lessons; if not, Leaf plans the steps.", 14.5f, pal.muted)
                 lateinit var e: android.widget.EditText
                 e = addField("What do you want to learn?", S.drawable.i_send, "Plan a path") { t ->
-                    hideKeyboard(); toast("Planning…")
+                    hideKeyboard(); toast("Looking in your library…")
                     lifecycleScope.launch {
+                        val f = withContext(Dispatchers.IO) { Courses.find(kb, t) }
+                        if (f != null) { e.setText(""); openGuide(f.course.guide); return@launch }
                         val p = withContext(Dispatchers.Default) { Paths.create(kb, t) }
                         if (p == null) toast("Couldn't plan that. Is a thinking model loaded in Settings?") else { e.setText(""); showPaths() }
                     }
@@ -252,13 +288,14 @@ class LearnActivity : ComponentActivity() {
     }
 
     private fun makeCards(p: Paths.Path) {
-        toast("Writing cards…")
+        toast("Looking in your library…")
         lifecycleScope.launch {
-            val n = withContext(Dispatchers.Default) {
-                val step = p.steps[p.done]
-                kb.tutor.makeCards(p.topic, step + "\n\n" + kb.search("${p.topic} $step", 2).joinToString("\n\n") { it.text })
-            }
-            toast(if (n > 0) "Added $n cards." else "Couldn't write cards. Is a thinking model loaded?")
+            val n = withContext(Dispatchers.Default) { kb.tutor.cardsFor(p.topic, p.steps[p.done]) }
+            toast(when {
+                n == null -> "Your library has nothing on this step yet. Add a guide or file about it and Leaf can make cards from that."
+                n == 0 -> "You already have the cards for this step."
+                else -> "Added $n card${if (n == 1) "" else "s"} from your library."
+            })
             showCards()
         }
     }

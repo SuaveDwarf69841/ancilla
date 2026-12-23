@@ -7,6 +7,7 @@ import android.util.Log
 import com.ancilla.body.BodyBrain
 import com.ancilla.core.CoreBrain
 import com.ancilla.core.Stats
+import com.ancilla.knowledge.Courses
 import com.ancilla.knowledge.KnowledgeBrain
 import com.ancilla.knowledge.KnowledgeDb
 import com.ancilla.knowledge.Packs
@@ -139,7 +140,26 @@ class DemoActivity : Activity() {
         Packs.packs(this).forEach { Packs.addPack(this, k, it) }
         Packs.decks(this).take(3).forEach { Packs.addDeck(this, k, it) }
         val db: KnowledgeDb = field(k, "db")
-        db.writableDatabase.execSQL("UPDATE cards SET due = 0 WHERE id % 6 = 0")
+        // Four weeks of answers: some facts still known after a week or more, some missed lately, some never asked.
+        val now = System.currentTimeMillis()
+        fun said(id: Long, vararg daysAgoAndGrade: Pair<Int, Int>) = daysAgoAndGrade.forEach { (d, g) ->
+            db.writableDatabase.insert("reviews", null, ContentValues().apply { put("ts", now - d * DAY - 3_600_000L); put("card", id); put("grade", g) })
+        }
+        for (c in k.tutor.all(500)) when (c.id % 5) {
+            0L -> said(c.id, 26 to 3, 23 to 3, 12 to 3)
+            1L -> said(c.id, 20 to 3, 17 to 2, 4 to 4)
+            2L -> said(c.id, 9 to 3, 6 to 3)
+            3L -> if (c.id % 2 == 0L) said(c.id, 9 to 1, 5 to 3, 2 to 1) else said(c.id, 8 to 3, 1 to 1)
+        }
+        db.writableDatabase.execSQL("UPDATE cards SET reps = 3, stability = 12, difficulty = 5, last = $now - 4 * $DAY, due = $now + 9 * $DAY WHERE id % 5 != 4")
+        db.writableDatabase.execSQL("UPDATE cards SET due = 0 WHERE id % 9 = 0")
+        for (g in listOf("Sleep", "Rocks and gems (WA)")) Courses.follow(k, g)?.let { c -> c.lessons.take(2).forEach { Courses.finish(k, c, it) } }
+        // The course and its cards on the phone's own word rules, which differ a little from the build machine's.
+        for (g in Packs.packs(this)) Courses.course(k, g)!!.let { c ->
+            val n = c.lessons.sumOf { Courses.asks(k, c, it).size }; val gaps = c.lessons.sumOf { com.ancilla.knowledge.Gaps.make(it).size }
+            Log.i("LeafDemo", "lessons in $g: ${c.lessons.size}, $n questions, $gaps gaps")
+        }
+        for (t in listOf("rocks", "setting a cabochon", "snakebite", "Spanish verbs")) Log.i("LeafDemo", "teach me $t: ${Courses.find(k, t)?.let { it.course.guide + " / " + it.lesson?.title }}")
         db.writableDatabase.insert("paths", null, ContentValues().apply {
             put("topic", "Faceting basics"); put("done", 2); put("created", System.currentTimeMillis())
             put("steps", JSONArray(listOf("Learn the parts of a cut stone", "Choose a forgiving first material", "Set the angles for quartz", "Cut a practice pavilion", "Polish and check meets")).toString())

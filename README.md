@@ -6,6 +6,9 @@ Leaf is a private guide that lives only on your phone (built for a Galaxy S24 Ul
 
 ## What's new
 
+- **Short lessons:** Learn now turns the starter guides, and your own files, into lessons of a minute or two in the guide's own words, each followed by a few questions that become your cards. "Teach me about rocks" starts the guide that covers it. Answers always come from your library: when it has nothing on a topic, Leaf says so instead of guessing.
+- **Practice on what slipped:** cards you miss come first next time, and "Practise what slipped" starts the stubborn ones with a choice of answers. A missed card no longer jumps straight back to its old long gap.
+- **What you've learned:** a page of what you still knew after a week or more away, topic by topic, and what needs practice.
 - **Backups restore safely:** restoring a backup in the last version could leave Leaf unable to open. Now Leaf checks the file first, asks before replacing anything, and goes back to your old data if the restored data won't open. Older backups restore too, and "Restore from a backup" is on the first-day card for a new phone.
 - **Better than scrolling:** when you've been scrolling a while, Leaf can offer one small thing instead: a few quiz cards, an open habit, a bit of training or your project's next step. It's off until you switch on "Offer something better" in Mind. Messaging no longer counts as scrolling, and the scroll interrupter now stops at two a day and stays quiet during wind-down.
 - **Memory search:** finds other forms of a word (gem and gems, run and ran), forgives typos, knows everyday synonyms, searches the whole of long memories, and answers "what did I do yesterday, last week or on Tuesday?".
@@ -38,7 +41,7 @@ Leaf is a private guide that lives only on your phone (built for a Galaxy S24 Ul
 | **Memory** | A self-linking web of memories, linked by shared words and by meaning (EmbeddingGemma). Hot, warm and compressed tiers. |
 | **Body** | Sleep, steps, heart rate, food and exercise from Health Connect. Readiness and workout coach, wind-down before bed, water and workout logs, Rest points. |
 | **Mind** | Mood, notes, places, screen time. Finds patterns. Focus blocks (optional Do Not Disturb), a gentle scroll interrupter that can offer something better, learns when your mornings start. |
-| **Knowledge** | Offline library. Tutor with FSRS review cards (hint first, answer when asked), learning paths, teach-back, hobby projects. |
+| **Knowledge** | Offline library, cut into short lessons. Tutor with FSRS review cards (hint first, answer when asked), learning paths, teach-back, hobby projects. |
 
 ## How Leaf grows (and why it stays safe)
 
