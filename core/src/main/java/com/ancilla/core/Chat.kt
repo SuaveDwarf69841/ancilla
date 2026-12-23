@@ -274,7 +274,7 @@ object Chat {
         return Reply(id, text, toolResult)
     }
 
-    private fun found(facts: String) = facts.ifBlank { "Nothing recorded matches that." }
+    private fun found(facts: String) = Shown.facts(facts).ifBlank { "Nothing recorded matches that." }
 
     /** A one-off generation for a feature (briefing, review, decision helper…), grounded in the parts. */
     suspend fun compose(ctx: Context, task: String, facts: String, maxChars: Int = 1200): String? {
