@@ -43,6 +43,8 @@ object Tools {
         Tool("habit_done", Seeds.MIND, Level.AUTO, "name", "check in a habit they did today", "check in a habit"),
         Tool("drop_habit", Seeds.MIND, Level.AUTO, "name", "stop tracking a habit", "stop tracking a habit"),
         Tool("add_todo", Seeds.CORE, Level.AUTO, "text", "add a step for today to the goal ladder", "add a step for today to your goals"),
+        Tool("step_done", Seeds.CORE, Level.AUTO, "step", "tick off a step they finished", "tick off a step you finished"),
+        Tool("move_step", Seeds.CORE, Level.AUTO, "step, to (today|tomorrow|a weekday|later)", "move a step to another day", "move a step to another day"),
         Tool("add_goal", Seeds.CORE, Level.ASK, "title, level (life|year|month|week)", "add a new goal"),
         Tool("add_card", Seeds.KNOWLEDGE, Level.AUTO, "front, back", "add a review card to the tutor", "add a card for you to learn"),
         Tool("quiz_me", Seeds.KNOWLEDGE, Level.AUTO, "topic (optional)", "ask them one of their due review cards", "quiz you on a card that's due"),
@@ -173,13 +175,17 @@ object Tools {
                 "Reminder set for $mins minutes from now."
             }
             "add_todo" -> {
-                core.db.addGoal(null, "day", a.optString("text"))
+                val text = a.optString("text").trim()
+                if (text.isEmpty()) return "What's the step?"
+                Goals.addToday(core, text)
                 "Added to today's steps."
             }
+            "step_done" -> Goals.finishByName(core, a.optString("step"))
+            "move_step" -> Goals.moveByName(core, a.optString("step"), a.optString("to"))
             "add_goal" -> {
                 val level = a.optString("level", "month").takeIf { it in setOf("life", "year", "month", "week") } ?: "month"
                 core.db.addGoal(null, level, a.optString("title"))
-                "Goal added."
+                "Goal added. Goals can break it into small steps."
             }
             "app_write" -> {
                 val r = Bus.request(core.ctx, Seeds.CORE, Msg.ACT, JSONObject().put("tool", "app_write").put("args", a), 10_000)

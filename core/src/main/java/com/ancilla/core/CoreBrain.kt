@@ -79,6 +79,7 @@ class CoreBrain(ctx: Context) : SeedBrain(ctx) {
             Msg.INSIGHT -> return JSONObject().put("shown", onInsight(msg.from, p))
             Msg.PROPOSAL -> governor.consider(msg.from, p)
             Msg.AWARD -> return JSONObject().put("gain", Stats.award(ctx, p.optString("stat"), p.optDouble("base", 0.5), p.optString("why")))
+            Msg.OFFER -> return JSONObject().put("offers", org.json.JSONArray(listOfNotNull(Goals.offer(this)).map { it.json() }))
             Msg.ACT -> if (p.optString("tool") == "app_write") {
                 return JSONObject().put("message", Connect.write(ctx, p.optJSONObject("args") ?: JSONObject()))
             }

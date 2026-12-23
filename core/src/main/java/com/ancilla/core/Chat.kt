@@ -36,8 +36,7 @@ object Chat {
         body?.optString("summary")?.takeIf { it.isNotBlank() }?.let { sb.append("Body: ").append(it).append("\n") }
         mind?.optString("summary")?.takeIf { it.isNotBlank() }?.let { sb.append("Mind: ").append(it).append("\n") }
         People.mentioned(ctx, question).takeIf { it.isNotBlank() }?.let { sb.append("People you asked about (from Workshop):\n").append(it) }
-        val goals = core.db.goals().take(6)
-        if (goals.isNotEmpty()) sb.append("Open goals and steps: ").append(goals.joinToString("; ") { "${it.title} (${it.level})" }).append("\n")
+        sb.append(Goals.forTalk(core))
         mem?.optJSONArray("results")?.let { arr ->
             val today = java.time.LocalDate.now()
             val about = mem.optString("askedAbout")

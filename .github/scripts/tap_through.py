@@ -112,6 +112,40 @@ def focus():
     tap("End early", wait=3); need("Start")
 
 
+GUIDE = "com.ancilla.core.GuideActivity"
+
+
+def step():
+    """A step made smaller from Today: the small one takes its place, and the big one comes back after it."""
+    show("com.ancilla.core.MainActivity")
+    tap("Sort the rough into cut and keep", 8); shot("step-sheet")
+    tap("Make it smaller"); tap("Just set up for it"); shot("step-smaller")
+    tap("Start with this today", wait=3); small = "Set up for: sort the rough into cut and keep"
+    need(small); shot("step-today")
+    if find("Done: Sort the rough into cut and keep"): raise AssertionError("the big step is still on for today beside its smaller one")
+    tap(f"Done: {small}", wait=3)
+    if find(small): raise AssertionError("a finished step is still listed")
+    show(GUIDE); tap("Sort the rough into cut and keep", 3); tap("Another day"); shot("step-day"); tap("In a week", wait=3)
+    show(GUIDE); need("Done lately", 8); tap(small, 3); tap("Put it back", wait=3); need(f"Done: {small}", 3)
+
+
+def goal():
+    """A new goal broken down by hand (the test phone has no thinking model), then finished."""
+    show(GUIDE)
+    field = None
+    for _ in range(8):
+        field = next((n for n in nodes() if n["class"].endswith("EditText") and "faceted stone" in n["text"]), None)
+        if field: break
+        adb("shell", "input", "swipe", "540", "1500", "540", "900", "400"); time.sleep(1)
+    if not field: raise AssertionError("no field for a new goal")
+    l, t, r, b = map(int, re.findall(r"\d+", field["bounds"])); adb("shell", "input", "tap", str((l + r) // 2), str((t + b) // 2)); time.sleep(1.5)
+    write("Learn to weld"); back(); tap("Break it down", 2, wait=3); shot("goal-sheet")
+    tap("The first thing to do"); write("Book a beginner class"); back()
+    tap("One small thing to begin", 2); write("Find two classes nearby"); shot("goal-typing"); back()
+    tap("Use these steps", 3, wait=3); need("Done: Find two classes nearby", 8); need("Done: Book a beginner class", 2); shot("goal-steps")
+    show("com.ancilla.core.MainActivity"); need("Find two classes nearby", 8); shot("goal-today")
+
+
 def person():
     show("com.ancilla.core.GuideActivity", "--es", "section", "people")
     tap("Add someone", 4); tap("Name"); write("Priya"); shot("person-sheet")
@@ -145,7 +179,7 @@ def tabs():
 
 
 adb("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "1")
-for flow in (sets, habits, today, talk, focus, person, bench, web, tabs):
+for flow in (sets, habits, today, step, goal, talk, focus, person, bench, web, tabs):
     try:
         flow(); print(f"TAPS {flow.__name__}: ok", flush=True)
     except Exception as e:

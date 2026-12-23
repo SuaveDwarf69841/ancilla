@@ -94,9 +94,9 @@ class TodayTab(private val a: MainActivity) : Tab {
         waiting()
         // The day has a shape: the briefing and the plan come first in the morning, looking back comes first at night.
         when (now.hour) {
-            in 5..11 -> { briefing(); today(s, first = false); steps(); habits(s); next(s); mood(s); question() }
-            in 12..17 -> { today(s); steps(); habits(s); next(s); mood(s); question(); briefing() }
-            else -> { mood(s); habits(s); question(); steps(); today(s, first = false); next(s); briefing() }
+            in 5..11 -> { briefing(); today(s, first = false); steps(s); habits(s); next(s); mood(s); question() }
+            in 12..17 -> { today(s); steps(s); habits(s); next(s); mood(s); question(); briefing() }
+            else -> { mood(s); habits(s); question(); steps(s); today(s, first = false); next(s); briefing() }
         }
     }
 
@@ -244,16 +244,41 @@ class TodayTab(private val a: MainActivity) : Tab {
         }
     }
 
-    private fun steps() {
-        val goals = a.core.db.goals()
-        val now = goals.filter { it.level == "day" } + goals.filter { it.level == "week" }
-        body.section("Steps", "All goals") { a.open(GuideActivity::class.java) }
+    private val sheets by lazy { GoalSheets(a, a.core) { a.refresh() } }
+
+    /** Today's steps, settled once a day to suit it. When they're done, that's enough: more only if you ask for it. */
+    private fun steps(s: Snapshot) {
+        val kind = Goals.kind(s.detail(Seeds.BODY), s.detail(Seeds.KNOWLEDGE))
+        if (!s.loading) Goals.plan(a.core, kind)
+        val all = a.core.db.ladder()
+        val today = Goals.today()
+        val on = StepPlan.on(all, today)
+        val history = StepPlan.finished(all)
+        val more = StepPlan.waiting(all, on)
+        val stuck = StepPlan.stuck(all).firstOrNull()
+        val did = Goals.finishedOn(all, today).size
+        body.section(if (on.size > 1) "Next steps" else "Next step", "All goals") { a.open(GuideActivity::class.java) }
         body.card(top = 0) {
-            for (g in now.take(6)) tickRow(g.title, if (g.level == "week") "This week" else goals.firstOrNull { it.id == g.parent }?.title ?: "") {
-                a.core.db.setGoalStatus(g.id, "done"); a.refresh()
+            for (g in on) tickRow(g.title, sheets.about(all, g, day = false), onTap = { sheets.step(g) }) {
+                Goals.finish(a.core, g); a.refresh()
             }
-            if (now.isEmpty()) label("Nothing set for today. One small step is enough.", 14.5f, pal.muted)
-            addField("Add a step for today") { a.core.db.addGoal(null, "day", it); a.hideKeyboard(); a.refresh() }
+            val usual = StepPlan.usualTime(history, today)
+            val word = when {
+                on.isNotEmpty() -> when {
+                    kind.low -> "Low on rest today, so ten minutes of it is plenty."
+                    usual != null && LocalTime.now().isBefore(usual) -> "You usually get to these around ${StepPlan.clock(usual)}."
+                    else -> ""
+                }
+                did > 0 -> if (did == 1) "That's today's step done." else "$did steps done today."
+                kind.trip -> "Field trip today. Your goals can wait."
+                more.isNotEmpty() && today.dayOfWeek in StepPlan.offDays(history, today) -> "${StepPlan.name(today.dayOfWeek)}s are usually free of this."
+                more.isEmpty() && stuck == null -> "Nothing set for today. One small step is enough."
+                else -> "Nothing set for today."
+            }
+            if (word.isNotEmpty()) label(word, 14.5f, pal.muted).setPadding(0, if (on.isEmpty()) 0 else a.dp(6), 0, 0)
+            if (on.isEmpty() && more.isNotEmpty()) btn(if (did > 0) "One more" else "Pick one anyway", Btn.TONAL) { Goals.oneMore(a.core); a.refresh() }
+            if (stuck != null) tickRow(stuck.title, "Keeps moving on. Make it smaller?", onTap = { sheets.step(stuck) }) { Goals.finish(a.core, stuck); a.refresh() }
+            addField("Add a step for today") { Goals.addToday(a.core, it); a.hideKeyboard(); a.refresh() }
         }
     }
 

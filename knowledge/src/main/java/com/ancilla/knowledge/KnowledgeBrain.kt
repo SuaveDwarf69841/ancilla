@@ -293,6 +293,7 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
     override fun detail(): JSONObject = JSONObject()
         .put("due", tutor.dueCount()).put("cards", tutor.count()).put("docs", docCount())
         .put("step", Paths.current(this)?.second ?: "")
+        .put("trip", Trips.upcoming(this).firstOrNull { it.optString("date") == java.time.LocalDate.now().toString() }?.optString("place") ?: "")
 
     override fun summary(): String {
         val d = docCount()

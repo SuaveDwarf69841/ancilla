@@ -85,7 +85,8 @@ object Breaks {
             val open = Routines.list(m).filter { !it.doneToday && it.week.count { d -> d } < it.perWeek }
             val mine = open.minByOrNull { it.week.count { d -> d }.toDouble() / it.perWeek }?.let { Offer("habit", "${it.name}, still open today", MAIN) }
             val known = Bus.request(ctx, Seeds.KNOWLEDGE, Msg.OFFER)
-            pick(Offer.list(known?.optJSONArray("offers")) + listOfNotNull(mine) + Offer.list(body?.optJSONArray("offers")), Offers.past(ctx))
+            val goal = Bus.request(ctx, Seeds.CORE, Msg.OFFER)
+            pick(Offer.list(known?.optJSONArray("offers")) + listOfNotNull(mine) + Offer.list(body?.optJSONArray("offers")) + Offer.list(goal?.optJSONArray("offers")), Offers.past(ctx))
         }
         m.store.putNum("doomscroll:last", System.currentTimeMillis())
         com.ancilla.seed.Seen.log(ctx, Seeds.MIND, "Usage", "noticed $mins minutes of scrolling")
