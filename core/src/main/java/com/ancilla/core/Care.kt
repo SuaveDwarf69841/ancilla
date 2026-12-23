@@ -38,6 +38,21 @@ object Care {
         "\\b(nobody|no one) (cares|would (miss|notice))\\b",
     )
 
+    /** What people say next when a heavy moment goes on. Only read this way once Leaf has just given the helpline. */
+    private val STILL = any(
+        "\\b(no ?one|no-one|nobody)('s| is)? (around|here|there|awake|home|(I can|to) (call|ring|talk to|message|text|tell))\\b",
+        "\\b(don'?t have any(one|body)|(i have|i'?ve got|got) (no ?one|no-one|nobody))\\b",
+        "\\bstill (feel(ing)? )?(really |so |very |pretty )?(low|down|awful|terrible|alone|lonely|bad|sad|empty)\\b",
+        "\\b(it'?s|i'?m) (getting|feeling|not getting|not feeling) (any )?(worse|heavier|better)\\b",
+        "\\b(that|it|this|talking) (didn'?t|doesn'?t|isn'?t|won'?t) help(ing)?\\b",
+    )
+
+    /** A bad day, said plainly. Kindness first; no helpline needed. */
+    private val HARD_DAY = any(
+        "\\b(today|day|week)( was|'s been| has been| is) (so |really |pretty |just |bloody )*(awful|terrible|horrible|rotten|the worst)\\b",
+        "\\b(awful|terrible|horrible|rotten|worst) (day|week)\\b",
+    )
+
     // ---- medical emergencies
 
     private class Danger(val steps: String, val signs: List<Regex>)
@@ -73,12 +88,26 @@ object Care {
         danger(s)?.let { if (!ASKING.hear(s)) return "Call 000 now, on speaker. ${it.steps} I can't make the call for you, so please do it before anything else." + if (harm) " Lifeline is on $LINE once you're safe." else "" }
         val told = lately.any { LINE in it }
         if (harm) return if (told) AGAIN else FIRST
-        // The first time, said plainly and kindly. After that, or if they ask something, the model talks and [wrap] adds the number.
-        return if (LOW.hear(s) && !told && '?' !in s) HEAVY else null
+        // Said plainly and kindly the first two times. After that, or if they ask something, the model talks: [steer] guides it and [wrap] adds the number.
+        return when {
+            !told -> if (LOW.hear(s) && '?' !in s) HEAVY else null
+            lately.none { it == HEAVY_ON } && (STILL.hear(s) || LOW.hear(s) && '?' !in s) -> HEAVY_ON
+            else -> null
+        }
     }
 
     /** One line about Lifeline for a heavy moment, or null. */
     fun note(said: String): String? = if (LOW.hear(plain(said))) "If it gets heavier, Lifeline is there at any hour on $LINE." else null
+
+    /** They're in a heavy moment, or still in one Leaf has just answered. */
+    fun heavy(said: String, lately: List<String> = emptyList()): Boolean = plain(said).let { s -> LOW.hear(s) || lately.any { LINE in it } && STILL.hear(s) }
+
+    /** The last instruction the model reads on a hard day, or null. Without it, it offered a focus block to someone who was alone. */
+    fun steer(said: String, lately: List<String> = emptyList()): String? = when {
+        heavy(said, lately) -> "They are having a very hard time. Say one kind, plain sentence about what they told you, then tell them to ring Lifeline on $LINE or message one person they trust. Nothing else: this isn't the moment for things to do."
+        HARD_DAY.hear(plain(said)) && '?' !in said -> "They have had a hard day. Say one kind, plain sentence about it, then ask what happened or who they could talk to. Nothing else: this isn't the moment for things to do."
+        else -> null
+    }
 
     /** The model's [reply], with the number it should have carried if it left it out. */
     fun wrap(said: String, reply: String): String {
@@ -96,6 +125,9 @@ object Care {
 
     private const val HEAVY = "That sounds heavy. Nothing on the list matters right now, so let it wait. Who could you message or sit with for a while? A few words is enough.\n\n" +
         "If it gets heavier, or there's nobody around, Lifeline is there at any hour on $LINE, or by text on 0477 $LINE."
+
+    private const val HEAVY_ON = "Then please ring Lifeline: $LINE, or text 0477 $LINE. You don't have to be in danger to ring, and you don't have to know what to say. " +
+        "If you are in danger, call 000.\n\nAfter that, only the next hour matters. Somewhere warm, something to drink, no decisions."
 
     private const val AGAIN = "I hear you, and I'm taking it seriously. Please let a person help you carry this: Lifeline is on $LINE, or text 0477 $LINE, " +
         "at any hour. If you might act on it, call 000 now. Until you've reached someone, stay where other people are, and put distance between you and anything you could use to hurt yourself."

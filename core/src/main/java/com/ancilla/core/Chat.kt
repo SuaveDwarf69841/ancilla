@@ -166,7 +166,7 @@ object Chat {
         }).append("\n\n")
         append("They say: ").append(said)
         if (done != null) append("\n\nDone just now, and already told to them: ").append(done).append("\nReply to the rest of what they said in one or two sentences, without repeating that.")
-        else note(said, facts, mode)?.let { append("\n\n(").append(it).append(")") }
+        else (Care.steer(said, history.filter { it.first != "user" }.map { it.second }) ?: note(said, facts, mode))?.let { append("\n\n(").append(it).append(")") }
         if (aloud) append("\n\n(They are listening, not reading. Answer in one to three short spoken sentences, with no lists or headings.)")
     }
 
@@ -228,7 +228,8 @@ object Chat {
         val said = question.trim()
         val history = recent(core)
         // Danger is answered in fixed words, and not sent to Memory, where it could come up again on some ordinary day.
-        Care.fixed(said, history.filter { it.first != "user" }.map { it.second })?.let {
+        val lately = history.filter { it.first != "user" }.map { it.second }
+        Care.fixed(said, lately)?.let {
             core.db.add("chat", "user", question)
             return Reply(core.db.add("chat", "leaf", it), it, null)
         }
@@ -266,7 +267,7 @@ object Chat {
         val text = Care.wrap(said, answered)
         core.db.add("chat", "user", question)
         val id = core.db.add("chat", "leaf", text)
-        Bus.send(
+        if (!Care.heavy(said, lately)) Bus.send(
             core.ctx, Seeds.MEMORY, Msg.STORE,
             JSONObject().put("kind", "chat").put("importance", 0.3).put("text", "They said: $question\nLeaf: ${Text.clip(text, 600)}")
         )
