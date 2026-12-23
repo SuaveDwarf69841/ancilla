@@ -72,7 +72,9 @@ class VoiceActivity : ComponentActivity() {
         top.addView(iconButton(S.drawable.i_close, "Close") { Voice.stop(); finish() }, lp(dp(48), dp(48)))
         root.addView(top, lp(-1, -2))
 
-        presence = LeafPresence(this)
+        // Sideways there's no height to spare, so the leaf goes and the card scrolls with the words. Stop always stays in reach.
+        val short = resources.configuration.screenHeightDp < 480
+        presence = LeafPresence(this).apply { if (short) visibility = View.GONE }
         root.addView(presence, lp(dp(220), dp(220), top = dp(4)).apply { gravity = Gravity.CENTER_HORIZONTAL })
         status = root.label("", 16f, pal.muted, Look.medium(this)).apply {
             gravity = Gravity.CENTER; setPadding(dp(12), dp(12), dp(12), dp(4)); accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
@@ -84,7 +86,7 @@ class VoiceActivity : ComponentActivity() {
         words.addView(extra, lp(-1, -2))
         root.addView(ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(words) }, lp(-1, 0, 1f))
 
-        free = root.card(pad = 14, top = 8) {
+        free = (if (short) words else root).card(pad = 14, top = 8) {
             toggle("Hands-free", "Leaf answers in your Buds, then listens again until you say \"Leaf, stop\".", Talk.wanted(context)) { chooseFree(it) }
         }
         go = iconButton(S.drawable.i_mic, "Listen", pal.onPrimary, pal.primary) { if (Talk.now.value.phase == Talk.Phase.OFF) begin() else Voice.stop() }

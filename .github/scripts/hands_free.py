@@ -46,6 +46,16 @@ def tap(label):
     raise AssertionError(f"couldn't find '{label}': {on_screen()[:30]}")
 
 
+def whole(label):
+    """A round button that isn't as tall as it is wide is cut off."""
+    for n in nodes():
+        if label in (n["text"], n["content-desc"]):
+            l, t, r, b = map(int, re.findall(r"\d+", n["bounds"]))
+            if abs((r - l) - (b - t)) > 4: raise AssertionError(f"'{label}' is cut off: {n['bounds']}")
+            return
+    raise AssertionError(f"couldn't find '{label}': {on_screen()[:30]}")
+
+
 def do(what, words=None):
     cmd = f"am broadcast --include-stopped-packages -n {PKG}/.RehearsalReceiver --es do {what}" + (f" --es words '{words}'" if words else "")
     adb("shell", cmd)
@@ -131,7 +141,8 @@ def turning_the_phone():
     try:
         adb("shell", "settings", "put", "system", "user_rotation", "1"); time.sleep(3); off()
         adb("shell", "settings", "put", "system", "user_rotation", "0"); time.sleep(3); need("Microphone off")
-        tap("Listen"); on(); adb("shell", "settings", "put", "system", "user_rotation", "1"); time.sleep(3); on(); shot("sideways")
+        tap("Listen"); on(); adb("shell", "settings", "put", "system", "user_rotation", "1"); time.sleep(3); on(); shot("sideways"); whole("Stop")
+        tap("Stop"); off(); shot("sideways-off"); whole("Listen"); tap("Listen"); on()
     finally: adb("shell", "settings", "put", "system", "user_rotation", "0"); time.sleep(3)
     tap("Close"); off()
 
