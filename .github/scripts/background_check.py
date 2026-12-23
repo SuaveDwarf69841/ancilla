@@ -33,14 +33,16 @@ def expect(ok, what, detail=""):
 def do(action, *extras):
     """Tell Leaf to do something, and return the state it reports afterwards."""
     tag = f"t{time.time_ns()}"
-    sh(f"am broadcast -n {PKG}/.BackgroundCheckReceiver --es do {action} --es tag {tag} {' '.join(extras)}")
+    # A freshly installed app counts as stopped, and Android skips those unless asked.
+    said = sh(f"am broadcast --include-stopped-packages --receiver-foreground -n {PKG}/.BackgroundCheckReceiver --es do {action} --es tag {tag} {' '.join(extras)}")
     for _ in range(60):
         out = adb("logcat", "-d", "-v", "raw", "-s", "LeafCheck")
         if f"end {tag}" in out:
             block = out[: out.index(f"end {tag}")]
             return block[block.rindex("\nnight ") + 1 :]
         time.sleep(1)
-    sys.exit(f"FAILED: Leaf didn't answer '{action}'\n{adb('logcat', '-d', '-t', '200')}")
+    log = [l for l in adb("logcat", "-d").splitlines() if re.search("seedling|LeafCheck|AndroidRuntime", l)]
+    sys.exit(f"FAILED: Leaf didn't answer '{action}'\n{said}\n" + "\n".join(log[-60:]))
 
 
 def night(state):
@@ -128,7 +130,7 @@ expect(sh("dumpsys deviceidle get deep").strip() == "IDLE", "it was still asleep
 sh("dumpsys deviceidle unforce"); sh("dumpsys battery reset"); sh("input keyevent 224")
 
 print("\nA night cut short by Android")
-sh("settings put global auto_time 0"); sh("setprop persist.sys.timezone Australia/Perth")
+sh("settings put global auto_time 0"); sh("cmd alarm set-timezone Australia/Perth"); time.sleep(2)
 day = sh("date +%m%d").strip(); year = sh("date +%Y").strip()
 sh(f"date {day}2230{year}.00"); time.sleep(3)
 do("watch", "--es slow council"); mark = do("state").splitlines()[0]
