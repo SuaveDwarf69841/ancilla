@@ -184,8 +184,12 @@ object Program {
     /** "A new best set of 14 for push-ups." Only once there's an earlier best to beat. */
     fun bestNote(old: Int, reps: List<Int>, rung: String, unit: String = ""): String? {
         val top = reps.maxOrNull() ?: return null
-        return if (old > 0 && top > old) "A new best set for ${rung.lowercase()}: $top$unit, up from $old$unit." else null
+        return if (old > 0 && top > old) "A new best set for ${softLower(rung)}: $top$unit, up from $old$unit." else null
     }
+
+    /** "Incline push-up" -> "incline push-up", but keep names that start with a capital letter in a code, like "L-sit". */
+    fun softLower(name: String): String =
+        if (name.length >= 2 && name[0].isUpperCase() && name[1].isLowerCase()) name[0].lowercaseChar() + name.substring(1) else name
 
     /** Set where they are on a ladder, if Leaf's starting point is wrong (e.g. they can already do pull-ups). */
     fun setLevel(b: BodyBrain, move: String, name: String): String {

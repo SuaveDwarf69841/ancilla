@@ -10,3 +10,11 @@ class BestSetTest {
     @Test fun beaten() = assertEquals("A new best set for push-ups: 14, up from 12.", Program.bestNote(12, listOf(14, 11, 10), "Push-ups"))
     @Test fun timed() = assertEquals("A new best set for plank: 75 s, up from 60 s.", Program.bestNote(60, listOf(75), "Plank", " s"))
 }
+
+class SoftLowerTest {
+    @org.junit.Test fun keepsCodes() {
+        org.junit.Assert.assertEquals("incline push-up", Program.softLower("Incline push-up"))
+        org.junit.Assert.assertEquals("L-sit", Program.softLower("L-sit"))
+        org.junit.Assert.assertEquals("A new best set for L-sit: 20s, up from 15s.", Program.bestNote(15, listOf(20), "L-sit", "s"))
+    }
+}
