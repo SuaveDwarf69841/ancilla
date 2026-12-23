@@ -71,7 +71,11 @@ jobs:
           python3 -m pip install -q pillow
           python3 -c "
           import glob, os
-          from PIL import Image
+          from PIL import Image, ImageChops
+          seen = None
           for f in sorted(glob.glob('reply/*.png')):
-              Image.open(f).convert('RGB').resize((540, 1170)).save(f[:-4] + '.jpg', quality=80); os.remove(f)"
+              im = Image.open(f).convert('RGB').resize((540, 1170)); os.remove(f)
+              words = im.crop((95, 150, 520, 420)).convert('L')  # the conversation, without the little animation beside it
+              if seen is None or ImageChops.difference(words, seen).point(lambda v: 255 * (v > 60)).getbbox(): im.save(f[:-4] + '.jpg', quality=80)
+              seen = words"
           echo "SHOTS-BEGIN"; tar -C reply -cf - . | base64 -w 8000; echo "SHOTS-END"

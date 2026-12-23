@@ -55,13 +55,13 @@ class PerfActivity : Activity() {
             }
             // One half-hourly background run.
             "tick" -> {
-                val core = SeedRuntime.brain(this, Seeds.CORE).store
-                for (id in Seeds.ALL) SeedRuntime.brain(this, id).store.putNum("lastTick", 1)
+                val stores = Seeds.ALL.map { SeedRuntime.brain(this, it).store }
+                for (s in stores) s.putNum("lastTick", 1)
                 val cpu = Process.getElapsedCpuTime(); val io = written()
                 say("tick_ms", ms {
-                    SeedRuntime.tickNow(this)
+                    for (id in Seeds.ALL) SeedRuntime.tickNow(SeedRuntime.seedContext(this, id))
                     val end = SystemClock.elapsedRealtime() + 60_000
-                    while (core.getLong("lastTick") == 1L && SystemClock.elapsedRealtime() < end) Thread.sleep(20)
+                    while (stores.any { it.getLong("lastTick") == 1L } && SystemClock.elapsedRealtime() < end) Thread.sleep(20)
                     Thread.sleep(1000)
                 } - 1000)
                 say("tick_cpu_ms", Process.getElapsedCpuTime() - cpu)

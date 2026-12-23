@@ -95,7 +95,7 @@ object Chat {
                     "The model couldn't answer (${Ai.lastError ?: "unknown error"}). Here is what the parts found:\n\n$known"
                 } else {
                     val (call, rest) = Tools.parse(first)
-                    if (call == null) first else {
+                    if (call == null) first.ifBlank { "The model finished without saying anything. Here is what the parts found:\n\n$known" } else {
                         toolResult = Tools.handle(ctx, call)
                         val told = "You used the tool ${call.optString("name")}. Result: $toolResult\nNow reply to them in one or two sentences. Do not use another tool."
                         // Carrying on in the same exchange saves reading the whole question again.

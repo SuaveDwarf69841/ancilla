@@ -43,6 +43,13 @@ class PerfModelActivity : Activity() {
                 timed("stream_whole") { Ai.generate(this, "Answer plainly.", "Name five rocks and say one thing about each. /no_think") { if (it.isNotBlank() && first == 0L) first = SystemClock.elapsedRealtime() - t; pieces++; last = it } }
                 say("stream_first_words_ms", first); say("stream_pieces", pieces); say("stream_length", last.length)
             }
+            // A whole question the way the Talk screen asks it, with everything the parts know.
+            "talk" -> {
+                val t = SystemClock.elapsedRealtime()
+                var first = 0L
+                val r = Chat.answer(this, "Name five rocks /no_think") { if (first == 0L) first = SystemClock.elapsedRealtime() - t }
+                say("talk_whole_ms", SystemClock.elapsedRealtime() - t); say("talk_first_words_ms", first); say("talk_reply", r.text)
+            }
             // Telling the model what a tool did: carrying on in the same exchange, or asking everything again.
             "follow" -> {
                 val core = SeedRuntime.brain(this, Seeds.CORE) as CoreBrain
