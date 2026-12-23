@@ -2,7 +2,12 @@ package com.ancilla.body
 
 /** Sunday: resting heart rate this week against the three weeks before. */
 object Heart {
-    fun weekLine(thisWeek: List<Double>, before: List<Double>): String? {
+    /** Readings a watch can't really mean as resting (0 from a missed sync, or a spike while moving). */
+    fun plausible(xs: List<Double>) = xs.filter { it in 30.0..120.0 }
+
+    fun weekLine(thisWeekRaw: List<Double>, beforeRaw: List<Double>): String? {
+        val thisWeek = plausible(thisWeekRaw)
+        val before = plausible(beforeRaw)
         if (thisWeek.size < 3) return null
         val now = thisWeek.average()
         val head = "Resting heart rate this week: ${Math.round(now)} bpm"

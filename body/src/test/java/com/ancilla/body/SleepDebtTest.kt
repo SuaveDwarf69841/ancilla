@@ -13,3 +13,13 @@ class SleepDebtTest {
     @Test fun short() = assertEquals("You're about 3.5 h short over the last three nights. An earlier night tonight would help more than anything else.",
         SleepDebt.line(listOf(6.0, 6.5, 6.5), 7.5))
 }
+
+class SleepDebtRealTest {
+    @Test fun missedNightIsNotDebt() {
+        // A night with no record (0 h) is not a night without sleep.
+        org.junit.Assert.assertNull(SleepDebt.line(listOf(7.5, 0.0, 7.0), 7.5))
+    }
+    @Test fun needIgnoresJunk() {
+        org.junit.Assert.assertEquals(8.0, SleepDebt.need(List(10) { 8.0 } + listOf(0.0, 0.5, 20.0)), 0.001)
+    }
+}

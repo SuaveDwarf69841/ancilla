@@ -14,3 +14,11 @@ class HeartTest {
     @Test fun down() = assertEquals("Resting heart rate this week: 56 bpm, down from your usual 60. Your fitness is showing.",
         Heart.weekLine(listOf(56.0, 56.0, 56.0), usual))
 }
+
+class HeartPlausibleTest {
+    @Test fun dropsMissedSyncs() {
+        // A zero from a missed sync must not drag the week down to "your fitness is showing".
+        val line = Heart.weekLine(listOf(60.0, 0.0, 61.0, 59.0), List(14) { 60.0 })!!
+        org.junit.Assert.assertTrue(line, line.contains("close to your usual 60"))
+    }
+}
