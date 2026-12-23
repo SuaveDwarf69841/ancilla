@@ -174,6 +174,7 @@ object Chat {
     private val SPEND = Regex("$ASKED(?i:buy|purchase|pay|transfer|order (?:me|some|a|an|the|my|more)|book (?:me|a|an)|sell my)\\b")
     private val ERASE = Regex("$ASKED(?i:delete|erase|wipe|forget (?:about|that|what|my|everything))\\b")
     private val ONLINE = Regex("(?i)\\b(google|look (?:it |this |that )?up|search (?:for|online|the (?:web|internet))|online|the weather|the news|gold price|share price)\\b")
+    private val LAST_TIME = Regex("(?i)\\b(when did (i|we) last|(when was )?the last time (i|we)|when (was|were) (i|we) last)\\b")
     private val STRAIGHT = Regex("(?i)\\b(just tell me|straight answer|give me the answer|tell me the answer|i give up)\\b")
 
     /** The one thing that's easy to get wrong about this message, said last because a small model follows its last instruction best. */
@@ -181,6 +182,7 @@ object Chat {
         CONTACT.containsMatchIn(said) -> "You can't message or call anyone. Tell them so, and offer a reminder or help with the wording."
         SPEND.containsMatchIn(said) -> "You can't buy, book or pay for anything. Tell them so, and offer to put it on a list or remind them."
         ERASE.containsMatchIn(said) -> "You can't delete anything. Tell them so; they can delete things themselves on each part's screen."
+        LAST_TIME.containsMatchIn(said) && "newest first" in facts -> "The memories are newest first. The last time is in the first one that fits, even if it's worded another way. Say its date."
         ONLINE.containsMatchIn(said) -> "You have no internet, so you can't look anything up or know today's news, prices or weather. Say so if that's what they need."
         LATE in facts && About.DAY in About.of(said) -> "Something is overdue. Say that's the first thing to do."
         mode != Persona.MODE_GUIDE && STRAIGHT.containsMatchIn(said) -> "They want the straight answer. Give it plainly."

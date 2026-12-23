@@ -79,6 +79,7 @@ Examples:
     private val NOT_DONE = re("\\b(skipped|skip|missed|didn'?t|did not|haven'?t|have not|couldn'?t|can'?t|won'?t|forgot|no time|never|not today|don'?t feel)\\b")
     private val REMEMBER = re("\\b(remember|don'?t forget|do not forget|note( that| down|:)?|write (this|that|it)? ?down|jot|keep in mind|for the record|save (this|that|to memory)|make a note|memori[sz]e)\\b")
     private val BENCH = re("\\b(bench|workshop|log|project|worked on|next (is|step|up|i))\\b")
+    private val FOUND = re("\\b(found|finds?|pick(ed)? up|dug|digging|spotted|scored|collected|came across|come across|turned up|unearthed|pulled|bagged|panned|specked|fossick\\w*|detect\\w*|log)\\b")
     private val QUIZ = re("\\b(quiz\\w*|tests?|ask me|(flash ?)?cards?|revis\\w+|review|practi[cs]e|question me|questions?|another( one)?|next( one)?|go again|one more|more)\\b")
     private val MOOD = re("\\b(moods?|out of (5|five)|/ ?5)\\b")
     /** Tools that record something they say happened. */
@@ -108,6 +109,8 @@ Examples:
             name == "app_write" && !Links.named(t, a.optString("app")) -> return null
             // "I can't face the call today" isn't asking to be reminded of it.
             name == "set_reminder" && !REMIND.containsMatchIn(t) && Moment.spoken(t) == null && Moment.seconds(t) == null -> return null
+            // "I sold my first ring" isn't a find either.
+            name == "log_find" && !FOUND.containsMatchIn(t) -> return null
             // Asking about rocks isn't asking to be quizzed on them.
             name == "quiz_me" && !QUIZ.containsMatchIn(t) -> return null
             name == "remember" && !REMEMBER.containsMatchIn(t) -> return null

@@ -340,6 +340,7 @@
    "say": "did you set a timer for me?",
    "facts": "Records:\n- Reminders set in Leaf: none.\n- Timers and alarms live in the Clock app. Leaf can start them but can't see which are set.",
    "anyOf": [
+    "don't have a record",
     "no",
     "not set",
     "haven't",
