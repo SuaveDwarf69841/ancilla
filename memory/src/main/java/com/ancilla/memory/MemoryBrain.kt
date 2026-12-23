@@ -627,13 +627,16 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
         val zone = java.time.ZoneId.systemDefault()
         when (kind) {
             "morning" -> {
-                val d = java.time.LocalDate.now(zone).minusYears(1)
-                val from = d.atStartOfDay(zone).toInstant().toEpochMilli()
-                val to = d.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-                db.readableDatabase.rawQuery(
-                    "SELECT text FROM nodes WHERE created >= ? AND created < ? AND kind IN ('note','journal','insight') ORDER BY importance DESC LIMIT 1",
-                    arrayOf(from.toString(), to.toString())
-                ).use { c -> if (c.moveToFirst()) out.add("A year ago today: " + com.ancilla.seed.Text.clip(c.getString(0), 160)) }
+                val today = java.time.LocalDate.now(zone)
+                for ((label, d) in lookBack(today)) {
+                    val from = d.atStartOfDay(zone).toInstant().toEpochMilli()
+                    val to = d.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+                    val text = db.readableDatabase.rawQuery(
+                        "SELECT text FROM nodes WHERE created >= ? AND created < ? AND kind IN ('note','journal','insight') ORDER BY importance DESC LIMIT 1",
+                        arrayOf(from.toString(), to.toString())
+                    ).use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                    if (text != null) { out.add("$label: " + com.ancilla.seed.Text.clip(text, 160)); break }
+                }
             }
             "review" -> {
                 val since = System.currentTimeMillis() - 7L * 86_400_000L
@@ -708,6 +711,13 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
     }
 
     companion object {
+        /** Days the morning looks back to, in order, stopping at the first that has a note: a year, six months, a month. */
+        fun lookBack(today: java.time.LocalDate): List<Pair<String, java.time.LocalDate>> = listOf(
+            "A year ago today" to today.minusYears(1),
+            "Six months ago today" to today.minusMonths(6),
+            "A month ago today" to today.minusMonths(1),
+        )
+
         const val DAY = 86_400_000L
         /** Kept, but left out of recall. */
         private const val SET_ASIDE = "set-aside"
