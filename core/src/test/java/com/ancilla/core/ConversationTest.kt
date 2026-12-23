@@ -38,6 +38,18 @@ class ConversationTest {
         assertEquals(Meant.NAME_ONLY, TalkRules.meant("Hey Leaf", later))
     }
 
+    @Test fun `danger gets an answer without its name`() {
+        val later = TalkRules.BY_NAME_AFTER_MS + 1
+        for (s in listOf("he's not breathing", "I've been bitten by a snake", "it won't stop bleeding", "I want to die")) assertEquals(s, Meant.ASK, TalkRules.meant(s, later))
+        for (s in listOf("I'm so lonely", "is the first aid kit in the car")) assertEquals(s, Meant.NOT_FOR_LEAF, TalkRules.meant(s, later))
+    }
+
+    @Test fun `emergency numbers are said the way people say them`() {
+        assertEquals("Call triple zero now.", TalkRules.numbers("Call 000 now."))
+        assertEquals("Lifeline is on 13, 11, 14, or text 0 4 7 7, 13, 11, 14.", TalkRules.numbers("Lifeline is on 13 11 14, or text 0477 13 11 14."))
+        assertEquals("You did 12,000 steps and 4.000 km.", TalkRules.numbers("You did 12,000 steps and 4.000 km."))
+    }
+
     @Test fun `noises are not questions`() {
         for (s in listOf("", "um", "Hmm, uh")) assertEquals(Meant.NOTHING, TalkRules.meant(s, 0))
         assertEquals(Meant.ASK, TalkRules.meant("yes", 0))

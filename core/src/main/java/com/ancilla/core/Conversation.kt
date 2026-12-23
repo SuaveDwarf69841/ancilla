@@ -65,10 +65,18 @@ object TalkRules {
             w.all { it in FILLER } -> Meant.NOTHING
             bare(w) in STOP -> Meant.STOP
             named(w) && w.dropWhile { it in HELLO }.size == 1 -> Meant.NAME_ONLY
-            quietMs > BY_NAME_AFTER_MS && !named(w) -> Meant.NOT_FOR_LEAF
+            quietMs > BY_NAME_AFTER_MS && !named(w) && !urgent(text) -> Meant.NOT_FOR_LEAF
             else -> Meant.ASK
         }
     }
+
+    /** Danger gets an answer without Leaf's name. */
+    private fun urgent(text: String) = "000" in Care.fixed(text).orEmpty()
+
+    /** Emergency numbers the way they're said: a voice reads "000" as "zero" and 0477 as a quantity. */
+    fun numbers(text: String): String = text
+        .replace(Regex("(?<![\\d.,])000\\b"), "triple zero")
+        .replace(Regex("(?:\\b0477 )?\\b13 11 14\\b")) { (if (it.value.length > 8) "0 4 7 7, " else "") + "13, 11, 14" }
 
     /** The question itself: "Hey Leaf, how did I sleep?" is "how did I sleep?". */
     fun question(text: String): String {

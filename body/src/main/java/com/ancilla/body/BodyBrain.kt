@@ -294,8 +294,8 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
             val fired = if (dir == "low") v < mean - k * sd else v > mean + k * sd
             skills.recordUse(s.id, fired)
             if (fired) {
-                val text = "Your ${Metrics.label(metric)} was ${Metrics.fmt(metric, v)} — unusually $dir for you " +
-                    "(your normal is about ${Metrics.fmt(metric, mean)})."
+                val text = "Your ${Metrics.label(metric)} was ${Metrics.fmt(metric, v)}, which is $dir for you. " +
+                    "Your normal is about ${Metrics.fmt(metric, mean)}."
                 Bus.send(ctx, Seeds.CORE, Msg.INSIGHT, JSONObject().put("text", text).put("key", s.id))
                 journal("Alert: $text")
             }

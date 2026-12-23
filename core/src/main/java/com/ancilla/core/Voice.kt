@@ -292,7 +292,7 @@ object Voice {
     }
 
     /** Turn an on-screen answer into something that sounds right: no markdown, no tool tags, not too long. */
-    fun speakable(text: String): String = text
+    fun speakable(text: String): String = TalkRules.numbers(text)
         .replace(Regex("<tool>.*?</tool>", RegexOption.DOT_MATCHES_ALL), "")
         .replace(Regex("[*_#`>]+"), "")
         .replace(Regex("\\[(.*?)\\]\\(.*?\\)"), "$1")

@@ -94,7 +94,7 @@ object Talk {
 
     /** Why Leaf must not use the microphone right now, or null. Everything that listens asks this first. */
     fun blocked(ctx: Context): String? = when {
-        Policy.paused(ctx) -> "Leaf is paused. Turn it back on in the Leaf tab."
+        Policy.paused(ctx) -> "I'm paused. Turn me back on in the Leaf tab."
         !Policy.allowed(ctx, Seeds.CORE, Policy.MICROPHONE) -> "The microphone is switched off for Leaf, in Settings under What each part may read."
         else -> null
     }
@@ -266,7 +266,7 @@ object Talk {
             try { Chat.answer(ctx, question, aloud = aloud) { soFar -> state.update { if (it.phase == Phase.THINKING && it.you == question) it.copy(leaf = soFar) else it } } }
             catch (e: Exception) { null }
         }.await()
-        val text = r?.text ?: "Sorry, I couldn't think just now. Check that a model is loaded in Settings."
+        val text = r?.text ?: "I couldn't think just now. Check that a model is loaded in Settings."
         state.update { it.copy(leaf = text + (r?.toolResult?.let { t -> "\n\n$t" } ?: "")) }
         return text
     }
