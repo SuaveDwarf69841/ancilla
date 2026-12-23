@@ -147,9 +147,9 @@ class VoiceActivity : ComponentActivity() {
         }
         said.say(n.hearing.ifEmpty { n.you }.let { if (it.isEmpty()) "" else "“$it”" })
         if (n.leaf != before?.leaf) reply.say(if (n.leaf.isEmpty()) "" else Prose.render(this, n.leaf))
-        // Once there's an answer to read, it gets the room.
+        // Once there's an answer to read, or something to fetch first, that gets the room.
         val reading = n.leaf.isNotEmpty()
-        val size = dp(if (reading) 120 else 220)
+        val size = dp(if (reading || n.phase == Talk.Phase.OFF && n.pack != null) 120 else 220)
         if (presence.layoutParams.height != size) presence.layoutParams = presence.layoutParams.apply { width = size; height = size }
         free.visibility = if (n.phase == Talk.Phase.OFF || !n.handsFree && !reading) View.VISIBLE else View.GONE
         if (before != null && n.phase == before.phase && n.handsFree == before.handsFree && n.pack == before.pack) return
