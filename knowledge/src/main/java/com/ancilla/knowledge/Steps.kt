@@ -43,6 +43,10 @@ object Steps {
     fun briefLine(names: List<String>, project: String, next: String, current: String?): String? {
         if (current != null) return null
         val g = match(names, "$project $next") ?: return null
+        // The morning offers a guide unasked, so ask for more than one shared word ("set up the desk" isn't "setting a cabochon").
+        val want = com.ancilla.seed.Text.terms("$project $next").map(::stem).toSet()
+        val terms = com.ancilla.seed.Text.terms(g).map(::stem)
+        if (terms.count { it in want } < minOf(2, terms.size)) return null
         return "There's a step-by-step guide for that: say \"walk me through ${g.lowercase()}\"."
     }
 
