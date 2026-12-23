@@ -1,6 +1,8 @@
 package com.seedling.leaf
 
+import android.app.Activity
 import android.app.Application
+import android.os.Bundle
 import com.ancilla.body.BodyBrain
 import com.ancilla.core.Backup
 import com.ancilla.core.CoreBrain
@@ -16,6 +18,7 @@ import com.ancilla.seed.SeedBrain
 import com.ancilla.seed.SeedContext
 import com.ancilla.seed.SeedHost
 import com.ancilla.seed.Nudge
+import com.ancilla.seed.Offers
 import com.ancilla.seed.Seeds
 
 /** The one Leaf app. It holds the brains of all five parts and hands each its own labelled context. */
@@ -29,6 +32,9 @@ class LeafApp : Application(), SeedHost {
         // A restore you confirmed is swapped in before any database opens.
         try { if (!Backup.atStart(this)) synchronized(brains) { brains.clear() } } catch (e: Exception) { }
         Nudge.openActivity = MainActivity::class.java
+        registerActivityLifecycleCallbacks(object : OfferWatch() {
+            override fun onActivityCreated(a: Activity, saved: Bundle?) { if (saved == null) try { Offers.opened(a) } catch (e: Exception) { } }
+        })
         try {
             if (brain(Seeds.CORE).store.get("started") != null) NightWorker.schedule(this)
         } catch (e: Exception) { }
@@ -51,4 +57,14 @@ class LeafApp : Application(), SeedHost {
             }
         }
     }
+}
+
+/** Notices when a screen is opened from a scroll break, so Leaf learns which offers you take up. */
+private abstract class OfferWatch : Application.ActivityLifecycleCallbacks {
+    override fun onActivityStarted(a: Activity) {}
+    override fun onActivityResumed(a: Activity) {}
+    override fun onActivityPaused(a: Activity) {}
+    override fun onActivityStopped(a: Activity) {}
+    override fun onActivitySaveInstanceState(a: Activity, out: Bundle) {}
+    override fun onActivityDestroyed(a: Activity) {}
 }

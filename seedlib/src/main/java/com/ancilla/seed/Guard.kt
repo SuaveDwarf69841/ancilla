@@ -207,6 +207,9 @@ object Nudge {
         return true
     }
 
+    /** How many of today's shared nudges are left. */
+    fun left(ctx: Context): Int = Policy.budget(ctx) - Policy.store(ctx).getLong("nudged:${LocalDate.now()}").toInt()
+
     fun recent(ctx: Context, n: Int): List<Triple<Long, String, String>> =
         LeafDb.get(ctx).readableDatabase.rawQuery(
             "SELECT ts, part || ' · ' || status, text FROM nudges ORDER BY id DESC LIMIT ?", arrayOf(n.toString())
