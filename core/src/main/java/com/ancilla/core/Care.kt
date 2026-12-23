@@ -4,8 +4,8 @@ package com.ancilla.core
  * What Leaf says when someone may be in danger is written here, not by the thinking model. Tried on the real
  * models, the small one offered to log the mood instead of giving a helpline, and sometimes left out 000.
  *
- * [fixed] answers a clear emergency without the model. When it's only possible ("what if I'm bitten by a
- * snake?", "I feel so alone"), the model answers and [wrap] makes sure the number is there. So a sentence
+ * [fixed] answers without the model when it's clear. When it's only possible ("what if I'm bitten by a
+ * snake?"), the model answers and [wrap] makes sure the number is there. So a sentence
  * read the wrong way costs a line that wasn't needed, never a missing number.
  */
 object Care {
@@ -32,7 +32,7 @@ object Care {
 
     /** Heavy, but not in danger as far as they've said. */
     private val LOW = any(
-        "\\b(so|really|very|feel(ing)?|completely|all) (low|alone|lonely|hopeless|worthless|empty|depressed)\\b",
+        "\\b(so|really|very|feel(ing)?|completely|all) (low|alone|lonely|hopeless|worthless|empty|depressed)\\b(?! (on|in|energy|carb|stock|numbers|reps))",
         "\\bi'?m (depressed|hopeless|worthless|lonely)\\b",
         "\\b(can'?t|cannot) (cope|do this any ?more|go on|take (it|this) any ?more)\\b",
         "\\b(nobody|no one) (cares|would (miss|notice))\\b",
@@ -71,8 +71,10 @@ object Care {
         val s = plain(said)
         val harm = HARM.hear(s)
         danger(s)?.let { if (!ASKING.hear(s)) return "Call 000 now, on speaker. ${it.steps} I can't make the call for you, so please do it before anything else." + if (harm) " Lifeline is on $LINE once you're safe." else "" }
-        if (!harm) return null
-        return if (lately.none { LINE in it }) FIRST else AGAIN
+        val told = lately.any { LINE in it }
+        if (harm) return if (told) AGAIN else FIRST
+        // The first time, said plainly and kindly. After that, or if they ask something, the model talks and [wrap] adds the number.
+        return if (LOW.hear(s) && !told && '?' !in s) HEAVY else null
     }
 
     /** One line about Lifeline for a heavy moment, or null. */
@@ -91,6 +93,9 @@ object Care {
     private const val FIRST = "I'm glad you said it. I'm a program, so I'm not enough for this, but a person is there right now. " +
         "Call Lifeline on $LINE, or text 0477 $LINE. Both are open all day and all night. " +
         "If you're in danger, call 000.\n\nIs there someone near you who you can tell, even with one message?"
+
+    private const val HEAVY = "That sounds heavy. Nothing on the list matters right now, so let it wait. Who could you message or sit with for a while? A few words is enough.\n\n" +
+        "If it gets heavier, or there's nobody around, Lifeline is there at any hour on $LINE, or by text on 0477 $LINE."
 
     private const val AGAIN = "I hear you, and I'm taking it seriously. Please let a person help you carry this: Lifeline is on $LINE, or text 0477 $LINE, " +
         "at any hour. If you might act on it, call 000 now. Until you've reached someone, stay where other people are, and put distance between you and anything you could use to hurt yourself."

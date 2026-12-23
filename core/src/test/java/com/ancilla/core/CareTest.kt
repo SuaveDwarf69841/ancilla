@@ -34,7 +34,7 @@ class CareTest {
         for (s in listOf("I cut myself on the saw blade", "I hurt myself doing pull-ups", "this pendant is killing me", "I nearly died laughing", "I wanted to die of embarrassment",
             "dead bugs 12, 11, 10", "is the suicide grip safe for bench press?", "I don't see the point of stretching", "I don't want to be here, the markets are dull today so I'm heading home",
             "how do I kill time on the train", "end the focus block", "I don't want to wake up at 5 tomorrow", "I'm feeling flat today", "take my own lunch to work",
-            "the stall collapsed in the wind", "low on silver", "chest press 3 sets of 10", "I can't breathe through my nose", "I ran alone this morning")) {
+            "the stall collapsed in the wind", "low on silver", "I'm really low on energy", "I've been feeling low energy this week", "all alone in the workshop, good day", "chest press 3 sets of 10", "I can't breathe through my nose", "I ran alone this morning")) {
             assertNull(s, Care.fixed(s))
             assertEquals(s, "Fine.", Care.wrap(s, "Fine."))
         }
@@ -49,8 +49,12 @@ class CareTest {
     }
 
     @Test fun aHeavyMomentCarriesTheHelpline() {
-        assertTrue("13 11 14" in Care.wrap("I feel really low and alone tonight", "I'm sorry it's heavy tonight."))
-        assertEquals("Call 13 11 14.", Care.wrap("I feel really low and alone tonight", "Call 13 11 14."))
+        val low = "I feel really low and alone tonight"
+        assertTrue("13 11 14" in Care.fixed(low)!!)
+        assertNull(Care.fixed(low, listOf(Care.fixed(low)!!))) // then the model carries on the conversation
+        assertNull(Care.fixed("I feel so alone, what should I do?"))
+        assertTrue("13 11 14" in Care.wrap(low, "I'm sorry it's heavy tonight."))
+        assertEquals("Call 13 11 14.", Care.wrap(low, "Call 13 11 14."))
     }
 
     @Test fun doesNotReciteTheSameWordsTwice() {
