@@ -489,6 +489,8 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
         dropVectors()
     }
 
+    fun one(id: Long): Hit? = load(db.readableDatabase, id, 0.0)
+
     fun recent(n: Int): List<Hit> = db.readableDatabase.rawQuery(
         "SELECT id, kind, text, created, tier FROM nodes WHERE kind != '$SET_ASIDE' ORDER BY id DESC LIMIT ?", arrayOf(n.toString())
     ).use { c ->

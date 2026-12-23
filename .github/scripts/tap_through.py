@@ -292,6 +292,12 @@ def search():
     tap("Find anything", wait=2); write("flux"); time.sleep(3); need("flux"); need("Workshop, ticked off"); shot("find-list")
     show("com.ancilla.core.SearchActivity"); write("jasper"); time.sleep(3)
     back(); need("Memories", 3); need("In the library", 5); shot("find")
+    tap("Banded jasper confirmed at the creek bend")
+    tap("See what it's linked to", wait=4); need("Forget this", 2); shot("find-memory")
+    show("com.ancilla.core.SearchActivity"); need("Looked for lately"); shot("find-recent"); tap("jasper", wait=3); need("Memories", 3)
+    show("com.ancilla.core.SearchActivity"); write("preform"); time.sleep(3)
+    tap("Dop and preform the jasper blank", wait=3); need("Make it smaller"); shot("find-step")
+    show("com.ancilla.core.SearchActivity"); write("cut first"); time.sleep(3); back(); need("From your talks", 3); shot("find-talk")
     show("com.ancilla.core.SearchActivity"); write("fingerprint"); time.sleep(3); tap("Privacy", wait=3); need("Lock Leaf")
     show("com.ancilla.core.SearchActivity"); write("zzzebra"); time.sleep(3); need('Nothing on "zzzebra"'); shot("find-none")
 

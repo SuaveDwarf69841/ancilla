@@ -50,6 +50,9 @@ class MainActivity : SeedActivity() {
             }
         }
         recent = col.box()
+        // Sent here from Find to read one memory and see what it's linked to.
+        val id = intent.getLongExtra("id", 0); intent.removeExtra("id")
+        if (id > 0) lifecycleScope.launch { withContext(Dispatchers.IO) { mem.one(id) }?.let(::read) }
     }
 
     private fun results(q: String, hits: List<MemoryBrain.Hit>, clear: () -> Unit) {

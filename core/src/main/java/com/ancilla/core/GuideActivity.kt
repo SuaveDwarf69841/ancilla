@@ -52,6 +52,14 @@ class GuideActivity : ComponentActivity() {
         buildGoals(); buildPeople(); buildDecide()
         show(first)
         refresh()
+        if (savedInstanceState == null) core.db.goal(intent.getLongExtra(SearchActivity.ID, 0))?.takeIf { it.status == "open" }?.let(::reveal)
+    }
+
+    /** Brings a goal picked in Find into view, and opens what you can do with a step or a milestone. */
+    private fun reveal(g: CoreDb.Goal) {
+        val top = generateSequence(g) { x -> x.parent?.let { core.db.goal(it) } }.take(20).last()
+        ladder.post { ladder.findViewWithTag<View>(top.id)?.let { it.requestRectangleOnScreen(android.graphics.Rect(0, 0, it.width, minOf(it.height, dp(420))), true) } }
+        if (StepPlan.isStep(g)) sheets.step(g) else if (g.parent != null) sheets.milestone(g)
     }
 
     private var tab = "goals"
@@ -114,6 +122,7 @@ class GuideActivity : ComponentActivity() {
             for (c in tree.children(g)) steps(c, depth + 1)
         }
         for (g in goalsNow) ladder.card(top = 12) {
+            tag = g.id
             label(when (g.level) { "life" -> "For life"; "month" -> "This month"; else -> "This year" }, 13f, pal.primary, Look.semibold(context))
             label(g.title, 20f, face = Look.medium(context)).apply { letterSpacing = -0.01f; setPadding(0, dp(2), 0, 0) }
             val n = core.db.stepsDone(g.id)
