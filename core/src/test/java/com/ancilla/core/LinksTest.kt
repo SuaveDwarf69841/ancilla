@@ -109,6 +109,19 @@ class LinksTest {
             Links.ask("Daily Log", "log_workout", "log a bodyweight exercise", mapOf("exercise" to "split squats", "reps" to "12,11")))
     }
 
+    @Test fun `the BAS reads as one thing, and nothing else is folded away`() {
+        val bas = listOf("bas_quarter", "bas_due", "bas_sales", "bas_gst_sales", "bas_gst_purchases", "bas_gst_owed").map { Links.Offer(it, "money", "about $it") }
+        val jobs = Links.Offer("jobs_open", "job", "open jobs"); val people = Links.Offer("people", "note", "contacts"); val odd = Links.Offer("bas_abn", "money", "your ABN")
+        val said = Links.brief(listOf(jobs) + bas + odd + people)
+        assertEquals(4, said.size); assertEquals("open jobs", said[0]); assertTrue(said[1].startsWith("your next BAS (")); assertEquals(listOf("your ABN", "contacts"), said.drop(2))
+        assertEquals("only some of them are named one by one", 3, Links.brief(bas.take(2) + jobs).size)
+    }
+
+    @Test fun `figures read the way you would write them`() {
+        assertEquals("$4,826.00", Links.dollars(4826.0)); assertEquals("-$199.73", Links.dollars(-199.73)); assertEquals("$0.00", Links.dollars(-0.001))
+        assertEquals("28 Feb 2027", Links.day("2027-02-28")); assertEquals("22:15", Links.day("22:15")); assertEquals("Agate mine", Links.day("Agate mine"))
+    }
+
     @Test fun `the action the model meant`() {
         val can = listOf("log_water", "add_note")
         assertEquals("log_water", Links.action("Log water", can))

@@ -184,7 +184,7 @@ object Connect {
         if (door(ctx, app) != Links.Door.OPEN) return null
         val c = p.optJSONObject("contract")?.let(::parse) ?: return null
         if (contract(core, app) != null) return Ask(app, "${app.label} has changed. Keep it connected?", p.optString("why"))
-        return Ask(app, "Connect ${app.label} to Leaf?", "Leaf would read ${list(c.offers.map { it.what })}." +
+        return Ask(app, "Connect ${app.label} to Leaf?", "Leaf would read ${list(Links.brief(c.offers))}." +
             (if (c.actions.isEmpty()) "" else " When you ask, it could also ${list(c.actions.map { it.what })}, and it checks with you every time."))
     }
 
@@ -246,16 +246,16 @@ object Connect {
             Policy.allowed(ctx, app.part, Policy.YOUR_APPS), data.length() + people, at, System.currentTimeMillis())
         val (head, help) = Links.words(app.label, s, Seeds.name(app.part), if (at > 0) Text.ago(at) else "")
         return Look(app, s, head, help,
-            c?.offers.orEmpty().map { o -> o.what.replaceFirstChar { it.uppercase() } to (if (o.key == "people") (if (people > 0) "$people" else "") else shown(data.opt(o.key))) },
+            c?.offers.orEmpty().map { o -> o.what.replaceFirstChar { it.uppercase() } to (if (o.key == "people") (if (people > 0) "$people" else "") else shown(data.opt(o.key), o.kind)) },
             c?.actions.orEmpty().map { it.what }, unfinished(core, app).map { it.optString("text") })
     }
 
-    private fun shown(v: Any?): String = when (v) {
+    private fun shown(v: Any?, kind: String): String = when (v) {
         null, JSONObject.NULL -> ""
-        is Number -> Links.plain(v.toDouble())
+        is Number -> if (kind == "money") Links.dollars(v.toDouble()) else Links.plain(v.toDouble())
         is JSONArray -> "${v.length()}"
         is JSONObject -> v.keys().asSequence().mapNotNull { k -> (v.opt(k) as? Number)?.let { "$k ${Links.plain(it.toDouble())}" } }.joinToString(", ")
-        else -> Text.clip(v.toString(), 80)
+        else -> Text.clip(Links.day(v.toString()), 80)
     }
 
     fun connected(ctx: Context): Int = APPS.count { Links.works(look(ctx, it).state) }
@@ -338,7 +338,7 @@ object Connect {
                     "recent_finds" -> d.optJSONArray(o.key).objects().take(6).joinToString("; ") { f ->
                         listOf(f.optString("name"), f.optString("where"), f.optString("date")).filter { it.isNotBlank() }.joinToString(", ") }.takeIf { it.isNotBlank() }?.let { "latest finds: $it" }
                     "next_trip" -> Links.trip(d.optString(o.key), LocalDateTime.now())?.let { "next trip: $it" }
-                    else -> shown(d.opt(o.key)).takeIf { it.isNotBlank() }?.let { "${o.what}: $it" }
+                    else -> shown(d.opt(o.key), o.kind).takeIf { it.isNotBlank() }?.let { "${o.what}: $it" }
                 }
             }
             if (lines.isEmpty()) continue

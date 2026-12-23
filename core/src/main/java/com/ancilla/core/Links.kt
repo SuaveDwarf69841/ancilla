@@ -168,6 +168,18 @@ object Links {
         }
     }
 
+    private val BAS = listOf("bas_quarter", "bas_due", "bas_sales", "bas_gst_sales", "bas_gst_purchases", "bas_gst_owed")
+
+    /** What an app would share, for the sentence that asks you. The six BAS figures are one thing to you, so they read as one. Any other is named. */
+    fun brief(offers: List<Offer>): List<String> {
+        if (!offers.map { it.key }.containsAll(BAS)) return offers.map { it.what }
+        return offers.filter { it.key !in BAS || it.key == BAS[0] }
+            .map { if (it.key == BAS[0]) "your next BAS (its quarter, due date, sales, and the GST collected, paid and owed)" else it.what }
+    }
+
+    fun dollars(n: Double): String = (if (n <= -0.005) "-$" else "$") + String.format(Locale.ENGLISH, "%,.2f", kotlin.math.abs(n))
+    /** "2027-02-28" as "28 Feb 2027". Anything else stays as the app wrote it. */
+    fun day(s: String): String = if (s.length != 10) s else try { LocalDate.parse(s).format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)) } catch (e: Exception) { s }
     private fun date(s: String) = try { LocalDate.parse(s).format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)) } catch (e: Exception) { s }
     fun plain(n: Double): String = if (n == n.toLong().toDouble()) n.toLong().toString() else String.format(Locale.ENGLISH, "%.1f", n)
 
