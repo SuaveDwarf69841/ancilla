@@ -37,8 +37,7 @@ object Chat {
         mind?.optString("summary")?.takeIf { it.isNotBlank() }?.let { sb.append("Mind: ").append(it).append("\n") }
         People.mentioned(ctx, question).takeIf { it.isNotBlank() }?.let { sb.append("People you asked about (from Workshop):\n").append(it) }
         Connect.forQuestion(ctx, question).takeIf { it.isNotBlank() }?.let { sb.append(it) }
-        val goals = core.db.goals().take(6)
-        if (goals.isNotEmpty()) sb.append("Open goals and steps: ").append(goals.joinToString("; ") { "${it.title} (${it.level})" }).append("\n")
+        sb.append(Goals.forTalk(core))
         if (Regex("(?i)\\blists?\\b|\\bgot (the|some)\\b|\\bbuy\\b|\\bshopping\\b").containsMatchIn(question))
             Lists.facts(core.store).takeIf { it.isNotBlank() }?.let { sb.append("Their lists:\n").append(it).append("\n") }
         mem?.optJSONArray("results")?.let { arr ->

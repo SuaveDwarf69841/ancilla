@@ -444,8 +444,8 @@ object Prose {
     }
 }
 
-/** A round tick you tap to finish something. */
-fun LinearLayout.tickRow(title: String, sub: String = "", indent: Int = 0, hue: Int = Look.p(context).primary, onMore: (() -> Unit)? = null, onTick: () -> Unit) {
+/** A round tick you tap to finish something. With [onTap] the words open what else you can do with it. */
+fun LinearLayout.tickRow(title: String, sub: String = "", indent: Int = 0, hue: Int = Look.p(context).primary, onMore: (() -> Unit)? = null, onTap: (() -> Unit)? = null, onTick: () -> Unit) {
     val pal = Look.p(context)
     val r = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL; minimumHeight = context.dp(52) }
     val tick = ImageButton(context).apply {
@@ -462,7 +462,13 @@ fun LinearLayout.tickRow(title: String, sub: String = "", indent: Int = 0, hue: 
     val words = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(context.dp(2), context.dp(6), 0, context.dp(6)) }
     words.label(title, 15.5f)
     if (sub.isNotEmpty()) words.label(sub, 13f, pal.muted)
-    r.addView(words, lp(0, WRAP, 1f))
+    if (onTap == null) r.addView(words, lp(0, WRAP, 1f)) else r.addView(LinearLayout(context).apply {
+        gravity = Gravity.CENTER_VERTICAL; minimumHeight = context.dp(52)
+        background = Look.pressable(context, Color.TRANSPARENT, context.dp(14).toFloat())
+        addView(words, lp(0, WRAP, 1f))
+        addView(context.iconView(R.drawable.i_next, pal.muted), lp(context.dp(18), context.dp(18), start = context.dp(8), end = context.dp(4)))
+        setOnClickListener { onTap() }; asButton()
+    }, lp(0, WRAP, 1f))
     if (onMore != null) r.addView(context.iconButton(R.drawable.i_close, "Drop: $title", pal.muted) { onMore() }, lp(context.dp(44), context.dp(44)))
     // The ring lines up with the card's text while the area you can tap reaches into its margin.
     addView(r, lp(MATCH, WRAP, start = context.dp(-12)))

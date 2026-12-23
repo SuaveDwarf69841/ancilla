@@ -10,6 +10,7 @@ import com.ancilla.seed.Look
 import com.ancilla.seed.Prose
 import com.ancilla.seed.SeedRuntime
 import com.ancilla.seed.Seeds
+import com.ancilla.seed.Text
 import com.ancilla.seed.Track
 import com.ancilla.seed.addField
 import com.ancilla.seed.box
@@ -22,8 +23,10 @@ import com.ancilla.seed.hideKeyboard
 import com.ancilla.seed.input
 import com.ancilla.seed.label
 import com.ancilla.seed.lp
+import com.ancilla.seed.navRow
 import com.ancilla.seed.page
 import com.ancilla.seed.say
+import com.ancilla.seed.section
 import com.ancilla.seed.segmented
 import com.ancilla.seed.sheet
 import com.ancilla.seed.tickRow
@@ -37,8 +40,8 @@ class GuideActivity : ComponentActivity() {
     private lateinit var people: LinearLayout
     private lateinit var decide: LinearLayout
     private lateinit var ladder: LinearLayout
+    private lateinit var lately: LinearLayout
     private lateinit var peopleBox: LinearLayout
-    private var planning = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,75 +66,96 @@ class GuideActivity : ComponentActivity() {
 
     // ---- goals
 
+    private val sheets by lazy { GoalSheets(this, core) { refresh() } }
+
     private fun buildGoals() {
         val pal = Look.p(this)
         ladder = goals.box()
         goals.card(top = 14) {
             label("Add a goal", 17f, face = Look.semibold(context))
-            label("Something for this year. Leaf can break it into this month, this week and today.", 14f, pal.muted).setPadding(0, dp(4), 0, dp(2))
+            label("Something for this year. Break it down and Leaf fits one small step at a time into your days.", 14f, pal.muted).setPadding(0, dp(4), 0, dp(2))
             val e = input("Cut and set my first faceted stone")
             btnRow(
                 Triple("Just add it", Btn.TONAL) { addGoal(e, false) },
                 Triple("Break it down", Btn.PRIMARY) { addGoal(e, true) },
             )
         }
+        lately = goals.box()
     }
 
     private fun addGoal(input: android.widget.EditText, breakDown: Boolean) {
         val t = input.text.toString().trim()
         if (t.isEmpty()) return
         input.setText(""); hideKeyboard()
-        val id = core.db.addGoal(null, "year", t)
-        planning = breakDown
+        val g = core.db.goal(core.db.addGoal(null, "year", t)) ?: return
         refresh()
-        if (!breakDown) return
-        lifecycleScope.launch {
-            val plan = Chat.compose(
-                this@GuideActivity,
-                "Break this goal into a ladder: 2 monthly milestones, 3 steps for this week, and 1 small step for today. " +
-                    "Reply ONLY with lines in the form MONTH: …, WEEK: …, TODAY: …\nGoal: $t", Chat.gather(this@GuideActivity, t), 1200
-            )
-            for (line in plan?.lines() ?: emptyList()) {
-                val m = Regex("^\\s*(MONTH|WEEK|TODAY)\\s*:\\s*(.+)$", RegexOption.IGNORE_CASE).find(line) ?: continue
-                val level = when (m.groupValues[1].uppercase()) { "MONTH" -> "month"; "WEEK" -> "week"; else -> "day" }
-                core.db.addGoal(id, level, m.groupValues[2].trim())
-            }
-            planning = false
-            if (plan == null) sheet("Leaf can't break it down yet", "That needs a thinking model. Your goal is saved, and you can add steps under it yourself.") { d ->
-                btn("Load a model", Btn.PRIMARY) { d.dismiss(); startActivity(android.content.Intent(context, SettingsActivity::class.java).putExtra(SettingsActivity.SECTION, "models")) }
-            }
-            refresh()
-        }
+        if (breakDown) sheets.breakDown(g)
     }
 
     private fun refresh() {
         val pal = Look.p(this)
         ladder.removeAllViews()
-        val open = core.db.goals()
-        val order = listOf("life", "year", "month", "week", "day")
-        val when_ = mapOf("life" to "For life", "year" to "This year", "month" to "This month", "week" to "This week", "day" to "Today")
-        val roots = open.filter { it.parent == null || open.none { o -> o.id == it.parent } }
-        val (loose, trees) = roots.partition { it.level == "day" || it.level == "week" }
+        val all = core.db.ladder()
+        val open = all.filter { it.status == "open" }
+        val tree = StepPlan.Tree(open)
+        val today = Goals.today()
+        val next = tree.roots.mapNotNull { tree.next(it)?.id }.toSet()
+        val (loose, goalsNow) = tree.roots.partition { StepPlan.isStep(it) }
+
+        /** When a step is on, or that it's next, and its size. */
+        fun sub(g: CoreDb.Goal) = listOfNotNull(
+            g.day?.let { StepPlan.dayWord(maxOf(it, today), today) } ?: if (g.moved >= StepPlan.STUCK) "Keeps moving on. Make it smaller?" else if (g.id in next) "Next" else null,
+            StepPlan.size(g.minutes).ifEmpty { null },
+        ).joinToString(", ").replaceFirstChar { it.uppercase() }
+
         fun LinearLayout.steps(g: CoreDb.Goal, depth: Int) {
-            tickRow(g.title, when_[g.level] ?: g.level, depth.coerceAtMost(3), onMore = { drop(g) }) { core.db.setGoalStatus(g.id, "done"); refresh() }
-            for (c in open.filter { it.parent == g.id }.sortedBy { order.indexOf(it.level) }) steps(c, depth + 1)
+            val step = StepPlan.isStep(g)
+            tickRow(g.title, if (step) sub(g) else "Milestone", depth.coerceAtMost(3), onTap = { if (step) sheets.step(g) else sheets.milestone(g) }) { Goals.finish(core, g); refresh() }
+            for (c in tree.children(g)) steps(c, depth + 1)
         }
-        if (planning) ladder.card(Look.tint(this, pal.primary), top = 14) { label("Leaf is working out the steps", 15f, face = Look.medium(context)) }
-        for (g in trees.sortedBy { order.indexOf(it.level) }) ladder.card(top = 12) {
-            label(when_[g.level] ?: g.level, 13f, pal.primary, Look.semibold(context))
-            label(g.title, 20f, face = Look.medium(context)).apply { letterSpacing = -0.01f; setPadding(0, dp(2), 0, dp(6)) }
-            for (c in open.filter { it.parent == g.id }.sortedBy { order.indexOf(it.level) }) steps(c, 0)
-            addField("Add a step for this week") { core.db.addGoal(g.id, "week", it); hideKeyboard(); refresh() }
+        for (g in goalsNow) ladder.card(top = 12) {
+            label(when (g.level) { "life" -> "For life"; "month" -> "This month"; else -> "This year" }, 13f, pal.primary, Look.semibold(context))
+            label(g.title, 20f, face = Look.medium(context)).apply { letterSpacing = -0.01f; setPadding(0, dp(2), 0, 0) }
+            val n = core.db.stepsDone(g.id)
+            if (n > 0) label("$n step${if (n == 1) "" else "s"} done so far", 14f, pal.muted).setPadding(0, dp(2), 0, 0)
+            val kids = tree.children(g)
+            for (c in kids) steps(c, 0) // straight into the card: a box here would clip the ticks' tap area
+            // Steps go under the milestone they're for: the first one still open.
+            val marks = kids.filter { !StepPlan.isStep(it) }
+            val asked = (listOf(g) + marks).firstOrNull { Goals.draft(core, it) != null }
+            when {
+                (listOf(g) + marks).any { Goals.thinking(it) } -> label("Leaf is working out some steps. You can carry on; they'll be here when you're back.", 14.5f, pal.muted).setPadding(0, dp(10), 0, dp(4))
+                asked != null -> {
+                    label("Leaf has some steps to suggest.", 14.5f, pal.muted).setPadding(0, dp(10), 0, 0)
+                    btnRow(Triple("No thanks", Btn.TONAL) { Goals.clearDraft(core, asked); refresh() }, Triple("Look at them", Btn.PRIMARY) { sheets.steps(asked, Goals.draft(core, asked)) })
+                }
+                tree.next(g) == null -> {
+                    label(if (kids.isEmpty()) "No steps yet. What could you do in ten minutes?" else "No next step yet. What could you do in ten minutes?", 14.5f, pal.muted).setPadding(0, dp(10), 0, 0)
+                    btn("Break it down", Btn.PRIMARY) { sheets.breakDown(marks.firstOrNull() ?: g) }
+                }
+            }
+            addField("Add a step") { Goals.addStep(core, g, it); hideKeyboard(); refresh() }
             btnRow(
-                Triple("Let it go", Btn.TONAL) { drop(g) },
-                Triple("I did it", Btn.PRIMARY) { core.db.setGoalStatus(g.id, "done"); refresh() },
+                Triple("Let it go", Btn.TONAL) { sheets.letGo(g) },
+                Triple("I did it", Btn.TONAL) { Goals.finish(core, g); refresh() },
             )
         }
         if (loose.isNotEmpty()) ladder.card(top = 12) {
             label("On their own", 17f, face = Look.semibold(context))
-            for (g in loose) steps(g, 0)
+            for (g in loose.sortedBy { it.day ?: java.time.LocalDate.MAX }) steps(g, 0)
         }
         if (open.isEmpty()) ladder.card(top = 14) { label("No goals yet. Start with one thing you'd be glad to have done by this time next year.", 15f, pal.muted) }
+
+        lately.removeAllViews()
+        val done = core.db.doneLately(System.currentTimeMillis() - 14 * 86_400_000L, 5)
+        if (done.isNotEmpty()) {
+            lately.section("Done lately")
+            lately.card(pad = 8, top = 0) {
+                for (g in done) navRow(S.drawable.i_check, g.title, Text.ago(g.doneAt).replaceFirstChar { it.uppercase() }, arrow = false) {
+                    confirm("Put it back?", "\"${g.title}\" goes back on your list.", "Put it back") { Goals.putBack(core, g); refresh() }
+                }
+            }
+        }
 
         peopleBox.removeAllViews()
         val now = System.currentTimeMillis()
@@ -153,8 +177,6 @@ class GuideActivity : ComponentActivity() {
             }
         }
     }
-
-    private fun drop(g: CoreDb.Goal) = confirm("Let this go?", "\"${g.title}\" leaves your ladder. That's fine; plans change.", "Let it go") { core.db.setGoalStatus(g.id, "dropped"); refresh() }
 
     // ---- people
 

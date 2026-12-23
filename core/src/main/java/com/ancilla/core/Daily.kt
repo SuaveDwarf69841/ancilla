@@ -112,7 +112,8 @@ object Daily {
 
     // ------------------------------------------------------------------ briefings
 
-    suspend fun facts(core: CoreBrain, kind: String): String {
+    /** What every part says for this briefing or review. [day] is tomorrow when the morning is drafted overnight. */
+    suspend fun facts(core: CoreBrain, kind: String, day: LocalDate = Goals.today()): String {
         val sb = StringBuilder()
         for (id in Seeds.ALL) {
             if (id == Seeds.CORE) continue
@@ -120,16 +121,15 @@ object Daily {
             val arr = r.optJSONArray("lines") ?: continue
             for (i in 0 until arr.length()) sb.append("- ").append(Seeds.name(id)).append(": ").append(arr.optString(i)).append("\n")
         }
-        val steps = core.db.goals().filter { it.level == "day" || it.level == "week" }.take(5)
-        if (steps.isNotEmpty()) sb.append("- Goal ladder: ").append(steps.joinToString("; ") { it.title }).append("\n")
+        for (l in Goals.brief(core, kind, day)) sb.append("- Goals: ").append(l).append("\n")
         sb.append(Connect.briefLines(core.ctx, kind))
-        if (kind == "morning") priority(sb.toString(), steps.firstOrNull()?.title)?.let { sb.insert(0, "- Top priority: $it\n") }
+        if (kind == "morning") priority(sb.toString(), Goals.lead(core, day))?.let { sb.insert(0, "- Top priority: $it\n") }
         return sb.toString().trim()
     }
 
     /**
      * The one thing that matters most this morning, chosen by plain rules so it's predictable:
-     * something someone is waiting on, then a trip today, then today's goal step, then training.
+     * something someone is waiting on, then a trip today, then today's step toward a goal, then training.
      */
     fun priority(facts: String, goalStep: String?): String? {
         val lines = facts.lines().map { it.removePrefix("- ").trim() }.filter { it.isNotBlank() }
@@ -142,7 +142,7 @@ object Daily {
 
     /** Draft the morning briefing for [date] overnight, as the fallback for when the model can't write it at wake-up. */
     suspend fun draftMorning(ctx: Context, core: CoreBrain, date: LocalDate) {
-        val f = facts(core, "morning")
+        val f = facts(core, "morning", date)
         val text = Chat.compose(
             ctx, MORNING_TASK, f, 900
         ) ?: plain("Good morning.", f)

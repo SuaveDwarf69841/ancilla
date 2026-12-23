@@ -105,11 +105,11 @@ class LeafWidget : AppWidgetProvider() {
             return v
         }
 
-        /** One step from today, or this week, that you can tick off right here. */
+        /** The first of today's steps, the same one Today shows, that you can tick off right here. */
         private fun step(ctx: Context, v: RemoteViews) {
             val core = SeedRuntime.brain(ctx, Seeds.CORE) as CoreBrain
             val just = core.store.get(WidgetTap.JUST_DONE)?.split("|", limit = 3)?.takeIf { it.size == 3 && System.currentTimeMillis() - (it[1].toLongOrNull() ?: 0L) < WidgetTap.UNDO_MS }
-            val next = if (just != null) null else core.db.goals().let { all -> all.firstOrNull { it.level == "day" } ?: all.firstOrNull { it.level == "week" } }
+            val next = if (just != null) null else Goals.day(core).firstOrNull()
             val id = just?.get(0)?.toLongOrNull() ?: next?.id ?: return
             val title = just?.get(2) ?: next?.title ?: return
             v.setViewVisibility(R.id.leaf_widget_step, View.VISIBLE)

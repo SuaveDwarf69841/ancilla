@@ -106,6 +106,29 @@ object Routines {
         return if (open.isEmpty()) null else "Still open today, if you want them: ${open.joinToString(", ")}."
     }
 
+    /** Days in a row a habit was done, counting today if done, else up to yesterday. */
+    fun streak(days: List<LocalDate>, today: LocalDate): Int {
+        val set = days.toSet()
+        var d = if (today in set) today else today.minusDays(1)
+        var n = 0
+        while (d in set) { n++; d = d.minusDays(1) }
+        return n
+    }
+
+    /** Daily habits on a run of three days or more, longest first. */
+    fun streakLine(streaks: List<Pair<String, Int>>): String? {
+        val good = streaks.filter { it.second >= 3 }.sortedByDescending { it.second }
+        if (good.isEmpty()) return null
+        return "On a roll: " + good.take(3).joinToString(", ") { "${it.first} ${it.second} days" } + "."
+    }
+
+    fun streakLine(m: MindBrain): String? {
+        val a = load(m)
+        val today = LocalDate.now()
+        return streakLine((0 until a.length()).map { a.getJSONObject(it) }.filter { it.optInt("perWeek", 7) >= 7 }
+            .map { it.optString("name") to streak(days(it), today) })
+    }
+
     /** Sunday: each habit against its target, and which weekdays tend to work. */
     fun weekLines(m: MindBrain): List<String> {
         val a = load(m)
