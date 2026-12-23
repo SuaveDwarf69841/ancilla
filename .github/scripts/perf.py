@@ -4,7 +4,7 @@
 Usage: perf.py [--model file.litertlm] before=old.apk after=new.apk
 Prints one table. The numbers come from an emulator, so compare builds with each other, not with a phone.
 """
-import re, statistics, subprocess, sys, time
+import os, re, statistics, subprocess, sys, time
 
 PKG = "com.seedling.leaf"
 MAIN = f"{PKG}/com.ancilla.core.MainActivity"
@@ -57,17 +57,40 @@ def idle(seconds):
     return round((b - a) / seconds / 10, 1), round(int(m.group(1)) / seconds, 1) if m else None
 
 
+def tap(pattern):
+    sh("rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml")
+    for n in re.findall(r"<node[^>]*>", sh("cat /sdcard/u.xml")):
+        if re.search(pattern, n):
+            l, t, r, b = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n).groups())
+            sh(f"input tap {(l + r) // 2} {(t + b) // 2}"); time.sleep(1.5); return True
+    print("couldn't find", pattern); return False
+
+
+def film_reply():
+    """Asks a question on the Talk screen and photographs it while the reply is being written."""
+    os.makedirs("reply", exist_ok=True)
+    stop(); sh(f"am start -W -n {MAIN} --es tab talk"); time.sleep(5)
+    tap(r'class="android.widget.EditText"'); sh("input text 'Name%sfive%srocks'"); time.sleep(1); tap(r'content-desc="Send"')
+    seen = None
+    for i in range(60):
+        with open("now.png", "wb") as f: subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, timeout=60)
+        size = os.path.getsize("now.png") // 2000  # the little animation changes a picture's size only slightly
+        if size != seen: os.replace("now.png", f"reply/{i:02d}.png"); seen = size
+        time.sleep(3)
+
+
 def measure_model(out):
     """How long the model takes, and how much memory Leaf holds while it's used and after you leave."""
     home = f"/data/data/{PKG}"
     sh(f"mkdir -p {home}/files/models"); adb("push", MODEL, f"{home}/files/models/chat.litertlm", timeout=900)
     sh(f"chown -R $(stat -c %u:%g {home}) {home}/files; restorecon -RF {home}/files")
-    ask = lambda what: out.update(perf(what, wait=900, screen="PerfModelActivity"))
+    def ask(what):
+        r = perf(what, wait=420, screen="PerfModelActivity"); out.update(r); print(what, r, flush=True)
     ask("ask"); out["pss_after_reply_mb"] = pss_mb()
     time.sleep(20); out["pss_on_screen_20s_later_mb"] = pss_mb()
     sh("input keyevent HOME"); time.sleep(15); out["pss_15s_after_leaving_mb"] = pss_mb()
     time.sleep(30); out["pss_45s_after_leaving_mb"] = pss_mb()
-    ask("reload"); ask("follow")
+    ask("reload"); ask("stream"); ask("follow"); film_reply()
     return out
 
 

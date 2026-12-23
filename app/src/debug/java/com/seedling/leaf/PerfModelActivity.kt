@@ -35,14 +35,21 @@ class PerfModelActivity : Activity() {
     private suspend fun run(what: String) {
         when (what) {
             // The second question shows the time without loading.
-            "ask", "reload" -> for (n in listOf("first", "second")) timed("${what}_$n") { Ai.generate(this, "Answer in one short sentence.", "Say hello.") }
+            "ask", "reload" -> for (n in listOf("first", "second")) timed("${what}_$n") { Ai.generate(this, "Answer in one short sentence.", "Say hello. /no_think") }
+            // How soon the first words show, and that the pieces add up to a whole reply.
+            "stream" -> {
+                val t = SystemClock.elapsedRealtime()
+                var first = 0L; var pieces = 0; var last = ""
+                timed("stream_whole") { Ai.generate(this, "Answer plainly.", "Name five rocks and say one thing about each. /no_think") { if (it.isNotBlank() && first == 0L) first = SystemClock.elapsedRealtime() - t; pieces++; last = it } }
+                say("stream_first_words_ms", first); say("stream_pieces", pieces); say("stream_length", last.length)
+            }
             // Telling the model what a tool did: carrying on in the same exchange, or asking everything again.
             "follow" -> {
                 val core = SeedRuntime.brain(this, Seeds.CORE) as CoreBrain
                 val system = Persona.system(this, core, Persona.MODE_GUIDE, Tools.describe(this))
                 val said = "I had two glasses of water"
-                val prompt = Chat.gather(this, said) + "\n\nThey say: $said"
-                val told = "You used the tool log_water. Result: Logged 2 glasses.\nNow reply to them in one or two sentences. Do not use another tool."
+                val prompt = Chat.gather(this, said) + "\n\nThey say: $said /no_think"
+                val told = "You used the tool log_water. Result: Logged 2 glasses.\nNow reply to them in one or two sentences. Do not use another tool. /no_think"
                 timed("follow_question") { Ai.generate(this, system, prompt, keepIf = { true }) }
                 timed("follow_same_exchange") { Ai.followUp(told) }
                 timed("follow_asked_again") { Ai.generate(this, system, "$prompt\n\n$told", temperature = 0.5) }

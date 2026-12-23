@@ -67,8 +67,11 @@ object Chat {
         return Text.clip(sb.toString().trim(), 3500).ifBlank { "(The parts have nothing relevant yet.)" }
     }
 
-    /** Ask Leaf something. Uses the parts' knowledge, the current mode, and (if needed) one tool. */
-    suspend fun answer(ctx: Context, question: String, mode: String = Persona.MODE_GUIDE, imagePath: String? = null): Reply {
+    /**
+     * Ask Leaf something. Uses the parts' knowledge, the current mode, and (if needed) one tool.
+     * [onText] gets the words so far while they're being written; it isn't called on the main thread.
+     */
+    suspend fun answer(ctx: Context, question: String, mode: String = Persona.MODE_GUIDE, imagePath: String? = null, onText: ((String) -> Unit)? = null): Reply {
         val core = SeedRuntime.brain(ctx, Seeds.CORE) as CoreBrain
         val known = gather(ctx, question)
         val history = core.db.recent("chat", 6).joinToString("\n") { (_, role, text) ->
@@ -81,12 +84,13 @@ object Chat {
             append("They say: ").append(question.trim())
         }
 
+        val show = onText?.let { f -> { s: String -> Tools.visible(s).let { if (it.isNotEmpty()) f(it) } } }
         var toolResult: String? = null
         val text = withContext(Dispatchers.Default) {
             if (!Ai.canThink(ctx)) {
                 "No thinking model is loaded yet, so here is what the parts found:\n\n$known"
             } else {
-                val first = Ai.generate(ctx, system, prompt, imagePath, keepIf = { Tools.parse(it).first != null })
+                val first = Ai.generate(ctx, system, prompt, imagePath, keepIf = { Tools.parse(it).first != null }, onText = show)
                 if (first == null) {
                     "The model couldn't answer (${Ai.lastError ?: "unknown error"}). Here is what the parts found:\n\n$known"
                 } else {
@@ -95,7 +99,7 @@ object Chat {
                         toolResult = Tools.handle(ctx, call)
                         val told = "You used the tool ${call.optString("name")}. Result: $toolResult\nNow reply to them in one or two sentences. Do not use another tool."
                         // Carrying on in the same exchange saves reading the whole question again.
-                        val follow = Ai.followUp(told) ?: Ai.generate(ctx, system, "$prompt\n\n$told", temperature = 0.5)
+                        val follow = Ai.followUp(told, show) ?: Ai.generate(ctx, system, "$prompt\n\n$told", temperature = 0.5, onText = show)
                         (follow?.let { Tools.parse(it).second } ?: rest).ifBlank { toolResult!! }
                     }
                 }

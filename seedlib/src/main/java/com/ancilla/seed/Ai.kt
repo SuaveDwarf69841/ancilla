@@ -14,6 +14,7 @@ import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.InputData
 import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.SamplerConfig
+import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
@@ -185,10 +186,11 @@ object Ai {
      * One self-contained exchange: a system instruction, a prompt, and optionally a photo.
      * Returns null when no model is loaded or it fails (lastError says why).
      * If [keepIf] says yes to the reply, the exchange stays open for one [followUp].
+     * [onText] gets the reply so far, each time the model adds to it.
      */
     fun generate(
         ctx: Context, system: String, prompt: String, imagePath: String? = null, temperature: Double = 0.7,
-        keepIf: (String) -> Boolean = { false },
+        keepIf: (String) -> Boolean = { false }, onText: ((String) -> Unit)? = null,
     ): String? {
         // Photos need the original vision model; text goes to the trained model when it's on.
         val kind = if (imagePath != null && has(ctx, CHAT)) CHAT else if (has(ctx, textKind(ctx))) textKind(ctx) else CHAT
@@ -209,7 +211,7 @@ object Ai {
                     } else {
                         Message.user(prompt)
                     }
-                    text(conv.sendMessage(msg)).trim().also { keep = keepIf(it) }
+                    send(conv, msg, onText).trim().also { keep = keepIf(it) }
                 } finally {
                     if (keep) kept = conv else conv.close()
                 }
@@ -230,15 +232,22 @@ object Ai {
      * One more message in the exchange the last [generate] kept open. The model has already read everything
      * in it, so it only reads what's new. Null if something else used the model since; then ask in full.
      */
-    fun followUp(message: String): String? = using { synchronized(chatLock) {
+    fun followUp(message: String, onText: ((String) -> Unit)? = null): String? = using { synchronized(chatLock) {
         val c = kept ?: return null
         return try {
-            text(c.sendMessage(Message.user(message))).trim().ifBlank { null }
+            send(c, Message.user(message), onText).trim().ifBlank { null }
         } catch (t: Throwable) {
             lastError = t.message ?: t.javaClass.simpleName
             null
         } finally { dropKept() }
     } }
+
+    private fun send(c: Conversation, m: Message, onText: ((String) -> Unit)?): String {
+        if (onText == null) return text(c.sendMessage(m))
+        val sb = StringBuilder()
+        runBlocking { c.sendMessageAsync(m).collect { sb.append(text(it)); onText(sb.toString()) } }
+        return sb.toString()
+    }
 
     private fun text(m: Message): String =
         m.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }

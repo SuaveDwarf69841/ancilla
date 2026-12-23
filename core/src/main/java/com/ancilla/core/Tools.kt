@@ -85,6 +85,14 @@ object Tools {
         return call to reply.removeRange(m.range).trim()
     }
 
+    /** The part of a half-written reply that can be shown: no tool call, not even the start of one. */
+    fun visible(soFar: String): String {
+        val at = soFar.indexOf('<')
+        if (at < 0) return soFar.trim()
+        val rest = soFar.substring(at)
+        return (if (rest.startsWith("<tool>") || "<tool>".startsWith(rest)) soFar.substring(0, at) else soFar).trim()
+    }
+
     /** Run or queue a tool call. Returns a short, plain result for Leaf to report. */
     suspend fun handle(ctx: Context, call: JSONObject): String {
         val name = call.optString("name")

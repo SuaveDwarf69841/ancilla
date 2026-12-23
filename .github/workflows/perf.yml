@@ -65,3 +65,13 @@ jobs:
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: python3 .github/scripts/perf.py ${{ matrix.kind == 'model' && '--model model.litertlm' || 'before=before.apk' }} after=after.apk
+      - name: Print the pictures of a reply into the log
+        if: always() && matrix.kind == 'model'
+        run: |
+          python3 -m pip install -q pillow
+          python3 -c "
+          import glob, os
+          from PIL import Image
+          for f in sorted(glob.glob('reply/*.png')):
+              Image.open(f).convert('RGB').resize((540, 1170)).save(f[:-4] + '.jpg', quality=80); os.remove(f)"
+          echo "SHOTS-BEGIN"; tar -C reply -cf - . | base64 -w 8000; echo "SHOTS-END"
