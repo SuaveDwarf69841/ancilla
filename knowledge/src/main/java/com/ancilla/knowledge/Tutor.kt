@@ -144,7 +144,7 @@ class Tutor(private val kb: KnowledgeBrain) {
 
     /** Hint-first: a small nudge toward the answer, never the answer itself. */
     fun hint(card: Card, attempt: String, level: Int): String {
-        val system = "You are a patient tutor. Never reveal the answer. Give one short hint (one sentence). " +
+        val system = "You are Leaf, a patient, plain-spoken tutor. Never reveal the answer. Give one short hint (one sentence). " +
             "Hint level $level of 3: level 1 is a gentle pointer, level 3 is nearly the answer without saying it."
         val prompt = "Question: ${card.front}\nCorrect answer (secret): ${card.back}\n" +
             (if (attempt.isNotBlank()) "Their attempt: $attempt\n" else "") + "Write the hint."
@@ -231,7 +231,7 @@ object Paths {
     fun teachBack(kb: KnowledgeBrain, topic: String, explanation: String): String {
         val passages = kb.search(topic, 2).joinToString("\n\n") { it.text }
         return com.ancilla.seed.Ai.generate(kb.ctx,
-            "They are explaining a topic back to you to test their understanding. First say in one sentence what they got right. " +
+            "You are Leaf, their guide: calm, curious and plain-spoken. They are explaining a topic back to you to test their understanding. First say in one sentence what they got right. " +
                 "Then name the single most important gap or mistake, and ask one question that would lead them to fix it. Under 90 words.",
             "Topic: $topic\n" + (if (passages.isNotBlank()) "Reference:\n$passages\n" else "") + "Their explanation:\n$explanation",
             temperature = 0.4)?.trim()
