@@ -23,8 +23,10 @@ object Chat {
         val k = core.g("contextNodes").toInt()
         val kp = core.g("knowledgePassages").toInt()
         val c = core.ctx
+        // "And when was that?" needs what they said just before.
+        val before = core.db.recent("chat", 2).lastOrNull { it.second == "user" }?.takeIf { System.currentTimeMillis() - it.first < 30 * 60_000 }?.third ?: ""
         val (mem, kn, body, mind) = coroutineScope {
-            val m = async { Bus.request(c, Seeds.MEMORY, Msg.QUERY, JSONObject().put("text", question).put("k", k), 8_000) }
+            val m = async { Bus.request(c, Seeds.MEMORY, Msg.QUERY, JSONObject().put("text", question).put("before", before).put("k", k), 8_000) }
             val n = async { Bus.request(c, Seeds.KNOWLEDGE, Msg.QUERY, JSONObject().put("text", question).put("k", kp), 8_000) }
             val b = async { Bus.request(c, Seeds.BODY, Msg.STATUS, JSONObject(), 6_000) }
             val d = async { Bus.request(c, Seeds.MIND, Msg.STATUS, JSONObject(), 6_000) }
@@ -37,7 +39,13 @@ object Chat {
         val goals = core.db.goals().take(6)
         if (goals.isNotEmpty()) sb.append("Open goals and steps: ").append(goals.joinToString("; ") { "${it.title} (${it.level})" }).append("\n")
         mem?.optJSONArray("results")?.let { arr ->
-            if (arr.length() > 0) sb.append(if (mem.optBoolean("newestFirst")) "Related memories, newest first (today is ${java.time.LocalDate.now()}):\n" else "Related memories:\n")
+            val today = java.time.LocalDate.now()
+            val about = mem.optString("askedAbout")
+            if (arr.length() > 0) sb.append(when {
+                mem.optBoolean("newestFirst") -> "Related memories, newest first (today is $today):\n"
+                about.isNotBlank() -> "Related memories (today is $today; they asked about $about, so check each date):\n"
+                else -> "Related memories:\n"
+            })
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 sb.append("- [").append(o.optString("kind")).append(", ").append(Text.stamp(o.optLong("created"))).append("] ")
