@@ -85,7 +85,7 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
         /** "Screen time this week: 2 h 10 min a day, down from 2 h 45 min." Needs 3 days. */
         fun screenWeekLine(thisWeek: List<Double>, lastWeek: List<Double>): String? {
             if (thisWeek.size < 3) return null
-            val hm = { m: Double -> val t = Math.round(m).toInt(); if (t >= 60) "${t / 60} h ${t % 60} min" else "$t min" }
+            val hm = { m: Double -> hm(Math.round(m).toInt()) }
             val now = thisWeek.average()
             val head = "Screen time this week: ${hm(now)} a day"
             if (lastWeek.size < 3) return "$head."
@@ -111,7 +111,13 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
         fun focusTodayLine(today: Int, lastSix: List<Int>): String? {
             if (today <= 0) return null
             val best = lastSix.count { it > 0 } >= 2 && today > (lastSix.maxOrNull() ?: 0)
-            return "Focused for $today minutes today" + if (best) ", your most this week." else "."
+            return "Focused for ${hm(today)} today" + if (best) ", your most this week." else "."
+        }
+        /** "1 minute", "45 minutes", "1 h", "2 h 10 min". */
+        fun hm(t: Int): String = when {
+            t < 60 -> if (t == 1) "1 minute" else "$t minutes"
+            t % 60 == 0 -> "${t / 60} h"
+            else -> "${t / 60} h ${t % 60} min"
         }
         const val MIN_PAIRS = 7 // locked: never claim a pattern from less than a week of data
         val BODY_METRICS = setOf("sleep_h", "steps", "hr_avg", "rhr", "kcal", "protein_g", "exercise_min")
