@@ -160,6 +160,14 @@ def web():
     adb("shell", "input", "swipe", "540", "1200", "300", "900", "400"); shot("web-moved")
 
 
+def lists():
+    show("com.ancilla.core.ListsActivity")
+    tap("Workshop"); tap("Add an item"); write("salt and vinegar"); tap("Add")
+    need("salt and vinegar"); shot("lists"); back()
+    tap("Done: salt and vinegar", 3, wait=2); need("Put back: salt and vinegar", 3)
+    tap("Put back: salt and vinegar", wait=2); need("Done: salt and vinegar", 2)
+
+
 def widget():
     """Ticks the next step off from the home screen widget, and checks Leaf agrees."""
     show(".WidgetPreviewActivity".replace(".", PKG + ".", 1))
@@ -216,7 +224,7 @@ def lock():
 
 
 adb("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "1")
-for flow in (sets, habits, today, talk, focus, person, bench, lesson, learned, web, widget, tabs, lock):
+for flow in (sets, habits, today, talk, focus, person, bench, lesson, learned, web, lists, widget, tabs, lock):
     try:
         flow(); print(f"TAPS {flow.__name__}: ok", flush=True)
     except Exception as e:

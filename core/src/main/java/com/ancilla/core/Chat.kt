@@ -54,6 +54,10 @@ object Chat {
                     .append(Text.clip(o.optString("text").replace('\n', ' '), 280)).append("\n")
             }
         }
+        kn?.optString("guide")?.takeIf { it.isNotBlank() }?.let {
+            sb.append("They're following a step-by-step guide, now at ").append(it)
+                .append(". If they say next, back or repeat (or that they've done it), use guide_step.\n")
+        }
         kn?.optJSONObject("quiz")?.let { q ->
             sb.append("A review question is waiting for their answer: \"").append(q.optString("front"))
                 .append("\" Correct answer: \"").append(Text.clip(q.optString("back"), 300))
@@ -75,6 +79,12 @@ object Chat {
      */
     suspend fun answer(ctx: Context, question: String, mode: String = Persona.MODE_GUIDE, imagePath: String? = null, onText: ((String) -> Unit)? = null): Reply {
         val core = SeedRuntime.brain(ctx, Seeds.CORE) as CoreBrain
+        // Danger is answered in fixed words, and not sent to Memory, where it could come up again on some ordinary day.
+        val said = core.db.recent("chat", 6).filter { it.second != "user" && System.currentTimeMillis() - it.first < 2 * 3_600_000L }.map { it.third }
+        Care.fixed(question, said)?.let {
+            core.db.add("chat", "user", question)
+            return Reply(core.db.add("chat", "leaf", it), it, null)
+        }
         val known = gather(ctx, question)
         val history = core.db.recent("chat", 6).joinToString("\n") { (_, role, text) ->
             (if (role == "user") "Them: " else "Leaf: ") + Text.clip(text.replace('\n', ' '), 300)
@@ -88,7 +98,7 @@ object Chat {
 
         val show = onText?.let { f -> { s: String -> Tools.visible(s).let { if (it.isNotEmpty()) f(it) } } }
         var toolResult: String? = null
-        val text = withContext(Dispatchers.Default) {
+        val answered = withContext(Dispatchers.Default) {
             if (!Ai.canThink(ctx)) {
                 "No thinking model is loaded yet, so here is what the parts found:\n\n$known"
             } else {
@@ -108,6 +118,7 @@ object Chat {
             }
         }
 
+        val text = Care.wrap(question, answered)
         core.db.add("chat", "user", question)
         val id = core.db.add("chat", "leaf", text)
         Bus.send(

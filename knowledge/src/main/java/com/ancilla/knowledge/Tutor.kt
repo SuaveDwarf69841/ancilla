@@ -127,11 +127,6 @@ class Tutor(private val kb: KnowledgeBrain) {
 
     fun count(): Int = db.readableDatabase.rawQuery("SELECT COUNT(*) FROM cards", arrayOf<String>()).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
 
-    companion object {
-        /** As many cards as one sitting asks: a few most days beats a pile once a week. */
-        const val SITTING = 10
-    }
-
     fun minutesFor(n: Int) = max(1, (n * 20 + 59) / 60)
 
     /** Record a grade, reschedule the card, and return the days until it comes back. [shown] is explained at [Marking.plan]. */
@@ -187,6 +182,37 @@ class Tutor(private val kb: KnowledgeBrain) {
     fun reviewedSince(ts: Long): Int = db.readableDatabase.rawQuery("SELECT COUNT(*) FROM reviews WHERE ts >= ?",
         arrayOf(ts.toString())).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
 
+    /** Days you reviewed cards in the last 60, newest last. */
+    fun reviewDays(): List<LocalDate> {
+        val zone = ZoneId.systemDefault()
+        val since = System.currentTimeMillis() - 60L * 86_400_000L
+        return db.readableDatabase.rawQuery("SELECT ts FROM reviews WHERE ts >= ?", arrayOf(since.toString())).use { c ->
+            val out = java.util.TreeSet<LocalDate>()
+            while (c.moveToNext()) out.add(java.time.Instant.ofEpochMilli(c.getLong(0)).atZone(zone).toLocalDate())
+            out.toList()
+        }
+    }
+
+    companion object {
+        /** Days in a row with reviews, counting today if done, else up to yesterday (still alive until midnight). */
+        fun streak(days: List<LocalDate>, today: LocalDate): Int {
+            val set = days.toSet()
+            var d = if (today in set) today else today.minusDays(1)
+            var n = 0
+            while (d in set) { n++; d = d.minusDays(1) }
+            return n
+        }
+
+        fun streakLine(n: Int, doneToday: Boolean): String? = when {
+            n < 2 -> null
+            doneToday -> "Review streak: $n days in a row."
+            else -> "Review streak: $n days. A couple of cards before bed keeps it going."
+        }
+
+        /** As many cards as one sitting asks: a few most days beats a pile once a week. */
+        const val SITTING = 10
+    }
+
     fun retentionText(): String {
         val since = System.currentTimeMillis() - 30L * 86_400_000L
         val (n, ok) = db.readableDatabase.rawQuery(
@@ -215,7 +241,7 @@ class Tutor(private val kb: KnowledgeBrain) {
 
     /** Hint-first: a small nudge toward the answer, never the answer itself. */
     fun hint(card: Card, attempt: String, level: Int): String {
-        val system = "You are a patient tutor. Never reveal the answer. Give one short hint (one sentence). " +
+        val system = "You are Leaf, a patient, plain-spoken tutor. Never reveal the answer. Give one short hint (one sentence). " +
             "Hint level $level of 3: level 1 is a gentle pointer, level 3 is nearly the answer without saying it."
         val from = Courses.behind(kb, card)?.third
         val prompt = "Question: ${card.front}\nCorrect answer (secret): ${card.back}\n" +
@@ -320,7 +346,7 @@ object Paths {
         if (text.isBlank()) return "There's nothing about $topic in your library, so Leaf can't check the facts. Add a guide or a file on it and try again. " +
             "Meanwhile, a good test: could a 12-year-old follow what you wrote?"
         val ai = com.ancilla.seed.Ai.generate(kb.ctx,
-            "They are explaining a topic back to you to test their understanding. Judge it only against the reference, never from your own knowledge. " +
+            "You are Leaf, their guide: calm, curious and plain-spoken. They are explaining a topic back to you to test their understanding. Judge it only against the reference, never from your own knowledge. " +
                 "First say in one sentence what they got right. Then name the single most important point in the reference that they missed or got wrong, " +
                 "and ask one question that would lead them to it. If something they said isn't in the reference, don't call it right or wrong. Under 90 words.",
             "Topic: $topic\nReference:\n${text.take(3000)}\nTheir explanation:\n$explanation", temperature = 0.3)?.trim()

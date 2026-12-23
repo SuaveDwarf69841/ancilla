@@ -59,6 +59,8 @@ class LifeTab(private val a: MainActivity) : Tab {
         )
         body.card(pad = 8, top = 16) {
             navRow(S.drawable.i_skills, "Skill tree", top?.takeIf { it.second >= 11 }?.let { "${it.first.label} leads at %.0f".format(it.second) } ?: "What you practise grows here") { a.open(StatsActivity::class.java) }
+            val open = Lists.names(a.core.store).mapNotNull { n -> Lists.entries(a.core.store, n).count { !it.ticked }.takeIf { it > 0 }?.let { "$n $it" } }
+            navRow(S.drawable.i_note, "Lists", if (open.isEmpty()) "Shopping, workshop or anything else" else open.joinToString(", ").replaceFirstChar { it.uppercase() }) { a.open(ListsActivity::class.java) }
             navRow(S.drawable.i_people, "People", if (people.isEmpty()) "Keep in touch with the ones who matter" else people.joinToString(", ") { it.name }) { a.open(GuideActivity::class.java, "people") }
             navRow(S.drawable.i_decide, "Think a decision through", "Options and trade-offs, then it's your call") { a.open(GuideActivity::class.java, "decide") }
             navRow(S.drawable.i_memory, "Memory", if (memories == 0) "Your web of linked notes" else "$memories memories, ${w.optInt("edges")} links", Look.part(a, Seeds.MEMORY)) { a.openPart("com.ancilla.memory.MainActivity") }

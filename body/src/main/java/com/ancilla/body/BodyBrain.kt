@@ -127,7 +127,7 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
             "morning" -> {
                 day(today.toString())["sleep_h"]?.let { out.add("Slept ${Metrics.fmt("sleep_h", it)}.") }
                 coach.readiness()?.let { out.add("Readiness ${it.score}/100 (${it.why}). ${it.plan}") }
-                out.add(Program.today(this) ?: "Bodyweight: rest day.")
+                out.add(Program.today(this) ?: Mobility.line())
             }
             "evening" -> {
                 Steps.eveningLine(day(today.toString())["steps"], Steps.target(this))?.let { out.add(it) }
@@ -294,8 +294,8 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
             val fired = if (dir == "low") v < mean - k * sd else v > mean + k * sd
             skills.recordUse(s.id, fired)
             if (fired) {
-                val text = "Your ${Metrics.label(metric)} was ${Metrics.fmt(metric, v)} — unusually $dir for you " +
-                    "(your normal is about ${Metrics.fmt(metric, mean)})."
+                val text = "Your ${Metrics.label(metric)} was ${Metrics.fmt(metric, v)}, which is $dir for you. " +
+                    "Your normal is about ${Metrics.fmt(metric, mean)}."
                 Bus.send(ctx, Seeds.CORE, Msg.INSIGHT, JSONObject().put("text", text).put("key", s.id))
                 journal("Alert: $text")
             }
@@ -327,7 +327,7 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
             sb.append(y.filterKeys { it != "sleep_h" }.entries.joinToString(", ") { (k, v) -> "${Metrics.label(k)} ${Metrics.fmt(k, v)}" })
             sb.append(".")
         }
-        sb.append(" ").append(Program.summary(this)).append(" ").append(Program.today(this) ?: "Bodyweight: rest day today.")
+        sb.append(" ").append(Program.summary(this)).append(" ").append(Program.today(this) ?: Mobility.line())
         if (st != null && st != "ok") sb.append(if (sb.isEmpty()) st else "\n($st)")
         return sb.toString().ifBlank { "No health data yet." }
     }
