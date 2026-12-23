@@ -7,6 +7,9 @@ object Topics {
     /** A group of memories: [hub] is the best connected one, [name] the word most of them share. */
     data class Topic(val name: String, val hub: Int, val members: List<Int>)
 
+    /** Words that turn up everywhere and say nothing about a subject. */
+    private val DULL = setOf("general", "added", "library", "guide", "facts", "using", "really", "better", "worked", "found", "today", "yesterday", "days", "week")
+
     /** [terms] holds each memory's words, [links] pairs of positions in that list with a weight. Biggest group first. */
     fun of(terms: List<List<String>>, links: List<Triple<Int, Int, Float>>): List<Topic> {
         val n = terms.size
@@ -30,7 +33,7 @@ object Topics {
         val used = HashSet<String>()
         return (0 until n).groupBy { group[it] }.values.filter { it.size > 1 }.sortedByDescending { it.size }.mapNotNull { members ->
             val here = members.flatMap { words[it] }.groupingBy { it }.eachCount()
-            val name = here.filter { it.value > 1 && it.key !in used }
+            val name = here.filter { it.value > 1 && it.key !in used && it.key !in DULL }
                 .maxByOrNull { (t, c) -> c * ln(1.0 + n.toDouble() / everywhere.getValue(t)) }?.key ?: return@mapNotNull null
             used.add(name)
             Topic(name, members.maxByOrNull { near[it].size }!!, members)
