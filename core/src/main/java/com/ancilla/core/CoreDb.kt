@@ -4,16 +4,17 @@ import android.content.ContentValues
 import android.content.Context
 import com.ancilla.seed.SecureDb
 import net.zetetic.database.sqlcipher.SQLiteDatabase
+import java.time.LocalDate
 
 /**
  * Core's own records: chat, insights, your goal ladder, the people you want to keep in touch
  * with, your lifelike stats, and reviews.
  */
-class CoreDb(ctx: Context) : SecureDb(ctx, "core.db", 2) {
+class CoreDb(ctx: Context) : SecureDb(ctx, "core.db", 3) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE insights (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, source TEXT NOT NULL, text TEXT NOT NULL)")
         db.execSQL("CREATE TABLE chat (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL)")
-        onUpgrade(db, 1, 2)
+        onUpgrade(db, 1, 3)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -32,6 +33,16 @@ class CoreDb(ctx: Context) : SecureDb(ctx, "core.db", 2) {
             db.execSQL("CREATE TABLE IF NOT EXISTS stats (key TEXT PRIMARY KEY, value REAL NOT NULL, updated INTEGER NOT NULL, last_gain INTEGER NOT NULL)")
             db.execSQL("CREATE TABLE IF NOT EXISTS stat_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, key TEXT NOT NULL, delta REAL NOT NULL, why TEXT NOT NULL)")
             db.execSQL("CREATE TABLE IF NOT EXISTS reviews (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL)")
+        }
+        if (oldVersion < 3) {
+            // The day a step is planned for (none: it waits its turn), its rough size, and how often it has moved on.
+            // The oldest backups don't say which version they hold, so look before adding.
+            val has = db.rawQuery("SELECT name FROM pragma_table_info('goals')", arrayOf<String>()).use { c -> HashSet<String>().apply { while (c.moveToNext()) add(c.getString(0)) } }
+            if ("day" !in has) {
+                db.execSQL("ALTER TABLE goals ADD COLUMN day TEXT")
+                db.execSQL("UPDATE goals SET day = date(created / 1000, 'unixepoch', 'localtime') WHERE level = 'day' AND status = 'open'")
+            }
+            for (n in listOf("minutes", "moved")) if (n !in has) db.execSQL("ALTER TABLE goals ADD COLUMN $n INTEGER NOT NULL DEFAULT 0")
         }
     }
 
@@ -61,28 +72,73 @@ class CoreDb(ctx: Context) : SecureDb(ctx, "core.db", 2) {
 
     // ---- goal ladder
 
-    data class Goal(val id: Long, val parent: Long?, val level: String, val title: String, val status: String)
+    /** [day] is when a step is planned for; none means it waits its turn. [moved] counts the days it has slipped past. */
+    data class Goal(
+        val id: Long, val parent: Long?, val level: String, val title: String, val status: String = "open",
+        val day: LocalDate? = null, val minutes: Int = 0, val moved: Int = 0, val created: Long = 0, val doneAt: Long = 0,
+    )
 
-    fun addGoal(parent: Long?, level: String, title: String): Long =
+    fun addGoal(parent: Long?, level: String, title: String, day: LocalDate? = null, minutes: Int = 0): Long =
         writableDatabase.insert("goals", null, ContentValues().apply {
             if (parent != null) put("parent", parent)
-            put("level", level); put("title", title.take(200)); put("created", System.currentTimeMillis())
+            put("level", level); put("title", title.trim().take(200)); put("created", System.currentTimeMillis())
+            if (day != null) put("day", day.toString())
+            put("minutes", minutes)
         })
 
-    fun goals(status: String = "open"): List<Goal> =
-        readableDatabase.rawQuery(
-            "SELECT id, parent, level, title, status FROM goals WHERE status = ? ORDER BY id", arrayOf(status)
-        ).use { c ->
+    private fun goalsWhere(where: String, vararg args: String): List<Goal> =
+        readableDatabase.rawQuery("SELECT id, parent, level, title, status, day, minutes, moved, created, done_at FROM goals WHERE $where", arrayOf(*args)).use { c ->
             val out = ArrayList<Goal>()
-            while (c.moveToNext()) out.add(Goal(c.getLong(0), if (c.isNull(1)) null else c.getLong(1), c.getString(2), c.getString(3), c.getString(4)))
+            while (c.moveToNext()) out.add(Goal(
+                c.getLong(0), if (c.isNull(1)) null else c.getLong(1), c.getString(2), c.getString(3), c.getString(4),
+                if (c.isNull(5)) null else try { LocalDate.parse(c.getString(5)) } catch (e: Exception) { null },
+                c.getInt(6), c.getInt(7), c.getLong(8), if (c.isNull(9)) 0 else c.getLong(9)))
             out
         }
 
-    fun setGoalStatus(id: Long, status: String) {
-        writableDatabase.execSQL(
-            "UPDATE goals SET status = ?, done_at = ? WHERE id = ?",
-            arrayOf<Any>(status, System.currentTimeMillis(), id)
-        )
+    fun goals(status: String = "open"): List<Goal> = goalsWhere("status = ? ORDER BY id", status)
+
+    fun goal(id: Long): Goal? = goalsWhere("id = ?", id.toString()).firstOrNull()
+
+    /** Everything open, and what was closed lately: enough to plan a day and to see what usually works. */
+    fun ladder(days: Int = 60): List<Goal> =
+        goalsWhere("status = 'open' OR done_at > ? ORDER BY id", (System.currentTimeMillis() - days * 86_400_000L).toString())
+
+    /** What was finished most recently, newest first. */
+    fun doneLately(since: Long, n: Int): List<Goal> =
+        goalsWhere("status = 'done' AND done_at > ? ORDER BY done_at DESC, id DESC LIMIT ?", since.toString(), n.toString())
+
+    /** Every goal and step under [id], however deep. */
+    private val under = "WITH RECURSIVE t(id) AS (SELECT id FROM goals WHERE parent = ? UNION ALL SELECT g.id FROM goals g JOIN t ON g.parent = t.id) SELECT id FROM t"
+
+    fun stepsDone(id: Long, since: Long = 0): Int =
+        readableDatabase.rawQuery("SELECT COUNT(*) FROM goals WHERE status = 'done' AND level IN ('day', 'week') AND done_at > ? AND id IN ($under)", arrayOf(since.toString(), id.toString()))
+            .use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+
+    /**
+     * Done, let go ("dropped") or open again. Whatever is still open under a finished goal goes with it, and
+     * comes back with it if you put it back.
+     */
+    fun setGoalStatus(id: Long, status: String) = together {
+        val db = writableDatabase
+        if (status == "open") {
+            val at = goal(id)?.doneAt ?: 0
+            if (at > 0) db.execSQL("UPDATE goals SET status = 'open', done_at = NULL WHERE status = 'dropped' AND done_at = ? AND id IN ($under)", arrayOf<Any>(at, id))
+            db.execSQL("UPDATE goals SET status = 'open', done_at = NULL WHERE id = ?", arrayOf<Any>(id))
+        } else {
+            val now = System.currentTimeMillis()
+            db.execSQL("UPDATE goals SET status = ?, done_at = ? WHERE id = ?", arrayOf<Any>(status, now, id))
+            db.execSQL("UPDATE goals SET status = 'dropped', done_at = ? WHERE status = 'open' AND id IN ($under)", arrayOf<Any>(now, id))
+        }
+    }
+
+    /** Plan a step for [day], or leave it waiting its turn. */
+    fun placeStep(id: Long, day: LocalDate?, moved: Int = 0) {
+        writableDatabase.update("goals", ContentValues().apply { if (day == null) putNull("day") else put("day", day.toString()); put("moved", moved) }, "id = ?", arrayOf(id.toString()))
+    }
+
+    fun renameGoal(id: Long, title: String) {
+        writableDatabase.update("goals", ContentValues().apply { put("title", title.trim().take(200)) }, "id = ?", arrayOf(id.toString()))
     }
 
     fun doneSince(since: Long): Int =

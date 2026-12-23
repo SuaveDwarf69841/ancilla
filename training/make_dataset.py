@@ -37,6 +37,8 @@ Then say in one sentence what you did. Available tools:
 - log_mood(score (1-5), word): log today's mood
 - start_focus(minutes, topic): start a focus block
 - add_todo(text): add a step for today to the goal ladder
+- step_done(step): tick off a step they finished
+- move_step(step, to (today|tomorrow|a weekday|later)): move a step to another day
 - add_goal(title, level (life|year|month|week)): add a new goal [they will be asked to approve]
 - add_card(front, back): add a review card to the tutor
 - quiz_me(topic (optional)): ask them one of their due review cards
@@ -531,6 +533,23 @@ for said, name, n in [("I want to stretch every day", "stretch", 7), ("help me r
 for said, name in [("stretched", "stretch"), ("did my reading", "read 20 minutes"), ("phone stayed out of the bedroom last night", "no phone in bed")]:
     add(said, tool("habit_done", name=name) + "\nNoted.", facts="- Mind: Habits: stretch 3/7 this week; read 20 minutes 2/5 this week; no phone in bed 4/7 this week.", tag="tool")
 add("I missed stretching all week, I'm useless", "You're not useless; it was a week. Stretching four of the last twenty-eight days says the time slot isn't working, not you. Want to try it straight after brushing your teeth tonight?", facts="- Mind: Habits: stretch 0/7 this week.", tag="coach")
+
+# ---------------------------------------------------------------- 16. goals and their steps
+LADDER = "Goals: \"Cut and set my first faceted stone\", next step: \"Sort the rough into cut and keep\" (today); \"Sell at three new markets\", next step: \"Photograph every finished piece\"; other steps: \"Ring the dentist\" (today)."
+for said, step, nxt in [
+    ("done with sorting the rough", "Sort the rough into cut and keep", "Next, whenever you're ready: dop the jasper blank."),
+    ("I rang the dentist", "Ring the dentist", "That's one less thing to carry."),
+    ("tick off photographing the pieces", "Photograph every finished piece", "Nothing else is lined up for the markets yet, so a next step can wait until you want one."),
+]:
+    add(said, tool("step_done", step=step) + f"\nDone. {nxt}", facts=LADDER, tag="tool")
+for said, step, to, answer in [
+    ("move the dentist call to Thursday", "Ring the dentist", "thursday", "It's on for Thursday."),
+    ("not today for sorting the rough, tomorrow instead", "Sort the rough into cut and keep", "tomorrow", "Moved to tomorrow. Today can rest."),
+    ("the photos can wait", "Photograph every finished piece", "later", "It can wait. It comes back when there's room."),
+]:
+    add(said, tool("move_step", step=step, to=to) + f"\n{answer}", facts=LADDER, tag="tool")
+add("I never get to the photos", "It has moved on a few times, which usually means it's too big for one go. What if today's step is just setting up the light and photographing one piece?", facts=LADDER, tag="coach")
+add("what should I do for my goals today?", "Sort the rough into cut and keep. It's the next step toward your first faceted stone, and everything after it depends on it. Ten minutes gets it started.", facts=LADDER, tag="plan")
 
 random.shuffle(OUT)
 n_eval = max(12, len(OUT) // 12)
