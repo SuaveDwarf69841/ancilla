@@ -16,7 +16,6 @@ import androidx.lifecycle.lifecycleScope
 import com.ancilla.seed.Ai
 import com.ancilla.seed.Btn
 import com.ancilla.seed.Look
-import com.ancilla.seed.Mascot
 import com.ancilla.seed.Nudge
 import com.ancilla.seed.Policy
 import com.ancilla.seed.SeedRuntime
@@ -95,8 +94,8 @@ class SettingsActivity : ComponentActivity() {
             Area("reads", S.drawable.i_eye, "What each part may read", "Turn anything off and that part stops reading it straight away.", { "Health, screen time, location and apps" }) { reads() },
             Area("actions", S.drawable.i_shield, "What Leaf may do", "Paying, messaging other people, calling and deleting are locked off for good.", {
                 "${Tools.ALL.count { Tools.level(this, it) == Policy.Level.ASK }} ask first" }) { actions() },
-            Area("apps", S.drawable.i_apps, "Your apps", "Leaf can read from the apps you made, and appear inside them with a short notice.", {
-                "${Connect.APPS.count { Connect.installed(this, it) != null }} of ${Connect.APPS.size} installed" }) { apps() },
+            Area("apps", S.drawable.i_apps, "Your apps", "Leaf reads what the apps you made share with it, and asks you every time before adding anything to one.", {
+                AppsPage.summary(this) }) { with(AppsPage) { show(this@SettingsActivity) { draw() } } },
             Area("backup", S.drawable.i_backup, "Backup", "Everything Leaf knows, encrypted with your password, in one file you keep. Nothing is uploaded.", {
                 Backup.lastSaved(this).let { if (it == 0L) "Not saved yet" else "Last saved ${Text.ago(it)}" } }) { backup() },
             Area("seen", S.drawable.i_journal, "What Leaf saw", "Every reading from today and every recent nudge.", { "${Seen.today(this).size} readings today" }) { seen() },
@@ -110,7 +109,10 @@ class SettingsActivity : ComponentActivity() {
         body = page(area?.title ?: "Settings", area?.sub ?: "Leaf has no internet permission, so nothing here can leave the phone.").box()
     }
 
-    override fun onResume() { super.onResume(); draw() }
+    override fun onResume() {
+        super.onResume(); draw()
+        if (section == "apps") AppsPage.lookAgain(this) { draw() }
+    }
 
     private fun draw() {
         body.removeAllViews()
@@ -265,20 +267,8 @@ class SettingsActivity : ComponentActivity() {
         val names = mapOf(Policy.Level.AUTO to "Go ahead", Policy.Level.ASK to "Ask first", Policy.Level.NEVER to "Never")
         for (t in Tools.ALL) card(top = 10) {
             label(t.shown.replaceFirstChar { it.uppercase() }, 16f, face = Look.medium(context))
-            segmented(Policy.Level.values().map { it.name to names.getValue(it) }, Tools.level(context, t).name) { Policy.setLevel(context, t.name, Policy.Level.valueOf(it)) }
+            segmented(Policy.Level.values().filter { it != Policy.Level.AUTO || t.name !in Tools.ALWAYS_ASKS }.map { it.name to names.getValue(it) }, Tools.level(context, t).name) { Policy.setLevel(context, t.name, Policy.Level.valueOf(it)) }
         }
-    }
-
-    // ---- apps
-
-    private fun LinearLayout.apps() {
-        val status = Connect.status(this@SettingsActivity)
-        for ((i, app) in Connect.APPS.withIndex()) card(top = 12) {
-            label(app.label, 18f, face = Look.semibold(context))
-            label(status.getOrElse(i) { "" }.substringAfter(": ").replaceFirstChar { it.uppercase() }, 14f, pal.muted)
-            toggle("Show Leaf inside it", "", Mascot.enabled(context, app.id)) { Mascot.setEnabled(context, app.id, it) }
-        }
-        fine("A notice only appears in an app that already holds that kind of information, and it counts toward your daily nudges.")
     }
 
     // ---- backup

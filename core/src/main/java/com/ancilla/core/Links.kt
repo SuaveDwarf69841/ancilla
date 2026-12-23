@@ -1,0 +1,179 @@
+package com.ancilla.core
+
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/**
+ * The plain rules behind Leaf's links with your apps: how a link stands and what would fix it, what a
+ * changed contract means, how old an app's news is, and how a request to write is put to you.
+ * Nothing here touches Android, so the rules can be tested on their own. [Connect] does the work.
+ */
+object Links {
+    /** What Leaf finds when it looks for an app's door, before opening it. */
+    enum class Door { NOT_INSTALLED, NO_DOOR, STRANGER, LOCKED, OPEN }
+
+    enum class State { NOT_INSTALLED, NO_DOOR, STRANGER, LOCKED, OFF, ASKING, SILENT, READ_OFF, EMPTY, OLD, CONNECTED }
+
+    /** News older than this is no longer used, and the page suggests opening the app. */
+    const val OLD_DAYS = 3L
+    private const val DAY = 86_400_000L
+
+    fun state(door: Door, connected: Boolean, asking: Boolean, off: Boolean, mayRead: Boolean, kinds: Int, newsAt: Long, now: Long): State = when {
+        door == Door.NOT_INSTALLED -> State.NOT_INSTALLED
+        door == Door.NO_DOOR -> State.NO_DOOR
+        door == Door.STRANGER -> State.STRANGER
+        door == Door.LOCKED -> State.LOCKED
+        off -> State.OFF
+        asking && !connected -> State.ASKING
+        !connected -> State.SILENT
+        !mayRead -> State.READ_OFF
+        kinds == 0 -> State.EMPTY
+        newsAt > 0 && now - newsAt > OLD_DAYS * DAY -> State.OLD
+        else -> State.CONNECTED
+    }
+
+    fun works(s: State) = s == State.CONNECTED || s == State.OLD
+
+    /** How the link stands, and what to do about it. [ago] is when the app last had news, in words. */
+    fun words(app: String, s: State, part: String, ago: String): Pair<String, String> = when (s) {
+        State.NOT_INSTALLED -> "Not on this phone" to "Leaf will find it once it's installed."
+        State.NO_DOOR -> "Installed, not linked yet" to "This copy of $app was built without Leaf's link. Add the link kit to its project and install the new build over this one."
+        State.STRANGER -> "Something else is answering" to "Another app is using $app's link address, so Leaf won't read from it or send it anything. Remove any app you don't recognise, then check again."
+        State.LOCKED -> "The link doesn't recognise Leaf" to "$app's link was made for a different copy of Leaf. Build $app again with the current link kit."
+        State.OFF -> "Not connected" to "Leaf isn't reading anything from it."
+        State.ASKING -> "Waiting for your OK" to "Nothing is read until you allow it."
+        State.SILENT -> "Linked, but nothing shared yet" to "Open $app and leave it on screen for a few seconds. It shares its news while it's open."
+        State.READ_OFF -> "Connected, but reading is off" to "$part isn't allowed to read your apps."
+        State.EMPTY -> "Connected, but sharing nothing" to "Open $app once. If this stays, its link is an older one that can't read its records, so add the current link kit."
+        State.OLD -> "Connected, last news $ago" to "Open $app so it can share what's new. Leaf doesn't use figures this old."
+        State.CONNECTED -> (if (ago.isBlank()) "Connected" else "Connected, last news $ago") to ""
+    }
+
+    // ------------------------------------------------------------------ contracts
+
+    data class Offer(val key: String, val kind: String, val what: String)
+    data class Act(val name: String, val what: String)
+    data class Contract(val version: String, val offers: List<Offer>, val actions: List<Act>) {
+        val major get() = version.substringBefore('.')
+        /** The same for two contracts that share and do the same things, however they are worded. */
+        val print get() = major + "|" + offers.map { "${it.key}:${it.kind}" }.sorted().joinToString(",") + "|" + actions.map { it.name }.sorted().joinToString(",")
+    }
+
+    /** SAME: nothing to do. JOIN: takes effect by itself. ASK: waits for you, the old link keeps working. HOLD: nothing works until you say yes. */
+    enum class Step { SAME, JOIN, ASK, HOLD }
+    data class Change(val step: Step, val why: String, val added: List<String> = emptyList(), val gone: List<String> = emptyList())
+
+    fun change(old: Contract?, new: Contract, knownKinds: Set<String>, newKey: Boolean): Change {
+        if (old == null) return Change(Step.HOLD, "It isn't connected yet.")
+        if (newKey) return Change(Step.HOLD, "It was signed with a different key than last time. Say yes only if you installed it yourself.")
+        if (old.major != new.major) return Change(Step.HOLD, "Its link changed a lot in the last update, so Leaf has stopped until you check it.")
+        val had = old.offers.map { it.key }.toSet()
+        val has = new.offers.map { it.key }.toSet()
+        val added = new.offers.filter { it.key !in had }
+        val gone = old.offers.filter { it.key !in has }.map { it.key }
+        val strange = added.filter { it.kind !in knownKinds }
+        val acts = new.actions.filter { a -> old.actions.none { it.name == a.name } }
+        if (strange.isNotEmpty() || acts.isNotEmpty()) return Change(Step.ASK, listOfNotNull(
+            strange.takeIf { it.isNotEmpty() }?.let { l -> "It can now also share ${l.joinToString(", ") { it.what }}." },
+            acts.takeIf { it.isNotEmpty() }?.let { l -> "It can now also ${l.joinToString(", ") { it.what }}, each time only if you approve it." },
+        ).joinToString(" "), added.map { it.key }, gone)
+        if (old.print == new.print && old.version == new.version) return Change(Step.SAME, "")
+        return Change(Step.JOIN, "", added.map { it.key }, gone)
+    }
+
+    /** Mind looks for patterns with your mood in these. Running totals and the like would only mislead it. */
+    val FOR_MIND = setOf("habit", "energy", "water", "workout")
+
+    // ------------------------------------------------------------------ how old the news is
+
+    /** The day an app's figures belong to, or null when Leaf can't tell. */
+    fun day(newsAt: Long, zone: ZoneId = ZoneId.systemDefault()): LocalDate? =
+        if (newsAt <= 0) null else Instant.ofEpochMilli(newsAt).atZone(zone).toLocalDate()
+
+    /**
+     * When the app's news dates from. Newer links say so themselves ([said]). For older ones it is the first
+     * time Leaf saw these figures, and unknown (0) for figures it already had before it kept track.
+     */
+    fun newsAt(said: Long, changed: Boolean, first: Boolean, before: Long, now: Long): Long = when {
+        said in 1..(now + 5 * 60_000L) -> said
+        changed && !first -> now
+        else -> before
+    }
+
+    private val AT = Regex("(\\d{4}-\\d\\d-\\d\\d)T(\\d\\d:\\d\\d)")
+    private val DAY_TIME = DateTimeFormatter.ofPattern("EEE d MMM HH:mm", Locale.ENGLISH)
+
+    /** Rock & Gem Guide's planned trip in readable dates, or null once it's over. */
+    fun trip(s: String, now: LocalDateTime): String? {
+        if (s.isBlank()) return null
+        val times = AT.findAll(s).mapNotNull { try { LocalDateTime.parse(it.value) } catch (e: Exception) { null } }.toList()
+        if (times.isNotEmpty() && times.max().let { if (times.size == 1) it.toLocalDate().plusDays(1).atStartOfDay() else it } < now) return null
+        return AT.replace(s) { m -> try { LocalDateTime.parse(m.value).format(DAY_TIME) } catch (e: Exception) { m.value } }
+    }
+
+    // ------------------------------------------------------------------ what a question is about
+
+    private val ABOUT = linkedMapOf(
+        "nightwise" to Regex("(?i)\\b(nightwise|sleep|slept|bed|bedtime|sleep debt|tired)\\b"),
+        "dailylog" to Regex("(?i)\\b(daily ?log|calories|kcal|protein|water|weigh|weight|habits?|workouts?)\\b"),
+        "rockgem" to Regex("(?i)\\b(rock (and|&) gem|finds?|found|collection|trip|prospecting)\\b"),
+        "workshop" to Regex("(?i)\\b(workshop|business|jobs?|invoices?|stock|sales?|sold|customers?|approvals?|bas|gst)\\b"),
+    )
+
+    /** Which apps' news bears on a question. */
+    fun about(question: String): List<String> = ABOUT.filter { it.value.containsMatchIn(question) }.keys.toList()
+
+    /** First names that are also ordinary words, plenty of them stones: on their own they don't mean the person. */
+    private val WORDS = ("will may june april august grace hope faith joy rose ruby jade opal pearl amber gem jasper garnet coral crystal " +
+        "mark rob bill sue pat jack art dean chance summer autumn dawn eve sky ash olive ivy iris lily heather daisy sandy rocky cliff reed " +
+        "forest hunter mason miles grant frank ernest max drew chase wade carol penny rich guy ray gene job christian major king price long young").split(' ').toSet()
+
+    /**
+     * Whether a question names this person. Whole words only, so "job" never brings up Jo. A first name that is
+     * also a word counts with the surname, or with a capital letter in the middle of the question.
+     */
+    fun names(question: String, person: String): Boolean {
+        val name = person.trim().replace(Regex("\\s+"), " ")
+        if (name.length < 2) return false
+        fun whole(s: String, vararg o: RegexOption) = Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(s) + "(?![\\p{L}\\p{N}])", o.toSet()).find(question)
+        val first = name.substringBefore(' ')
+        if (name != first && whole(name, RegexOption.IGNORE_CASE) != null) return true
+        if (first.length < 2) return false
+        if (first.lowercase() !in WORDS) return whole(first, RegexOption.IGNORE_CASE) != null
+        val at = whole(first.replaceFirstChar { it.uppercase() })?.range?.first ?: return false
+        return question.substring(0, at).trimEnd().let { it.isNotEmpty() && it.last() !in ".?!" }
+    }
+
+    // ------------------------------------------------------------------ asking before writing
+
+    /** Everything an approved request would send, put as a question. Nothing that isn't shown here is sent. */
+    fun ask(app: String, action: String, what: String, details: Map<String, String>): String {
+        val d = details.filterValues { it.isNotBlank() }
+        fun only(vararg keys: String) = d.keys.all { it in keys }
+        val num = { k: String -> d[k]?.toDoubleOrNull() }
+        return when {
+            action == "log_water" && only("glasses") && num("glasses") != null ->
+                num("glasses")!!.let { n -> "Add ${plain(n)} glass${if (n == 1.0) "" else "es"} of water to $app?" }
+            action == "log_water" && only("ml") && num("ml") != null -> "Add ${plain(num("ml")!!)} ml of water to $app?"
+            action == "add_note" && only("text") && d.isNotEmpty() -> "Add this note to $app: \"${d["text"]}\"?"
+            action == "add_find" && only("name", "date", "where", "note") && d["name"] != null ->
+                "Add ${d["name"]} to your finds in $app" + (d["where"]?.let { ", found at $it" } ?: "") + (d["date"]?.let { " on ${date(it)}" } ?: "") +
+                    (d["note"]?.let { ", with the note \"$it\"" } ?: "") + "?"
+            else -> "${what.ifBlank { action.replace('_', ' ') }.replaceFirstChar { it.uppercase() }} in $app" +
+                (if (d.isEmpty()) "" else ": " + d.entries.joinToString(", ") { (k, v) -> if (k == "text") v else "${k.replace('_', ' ')} $v" }) + "?"
+        }
+    }
+
+    private fun date(s: String) = try { LocalDate.parse(s).format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)) } catch (e: Exception) { s }
+    fun plain(n: Double): String = if (n == n.toLong().toDouble()) n.toLong().toString() else String.format(Locale.ENGLISH, "%.1f", n)
+
+    /** The action the model meant: "log water" and "Log_Water" are both log_water. */
+    fun action(said: String, offered: List<String>): String? {
+        val s = said.substringBefore('(').trim().lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
+        return offered.firstOrNull { it == said } ?: offered.firstOrNull { it.lowercase() == s }
+    }
+}

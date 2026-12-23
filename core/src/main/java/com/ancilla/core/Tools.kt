@@ -54,12 +54,16 @@ object Tools {
         Tool("plan_trip", Seeds.KNOWLEDGE, Level.AUTO, "place, date (YYYY-MM-DD)", "plan a rock and gem field trip; Leaf sends the kit list the day before"),
         Tool("log_bench", Seeds.KNOWLEDGE, Level.AUTO, "project, minutes, done, next", "log workshop time on a hobby project (made if new): what they did and the next step", "log workshop time on a hobby project: what you did and the next step"),
         Tool("log_find", Seeds.KNOWLEDGE, Level.AUTO, "what, where, note", "log a rock, mineral or gem they found", "log a rock, mineral or gem you found"),
-        Tool("app_write", Seeds.CORE, Level.ASK, "app, action, details", "write something into one of their apps (Daily Log, Nightwise…)", "write something into one of your apps, like Daily Log or Nightwise"),
+        Tool("app_write", Seeds.CORE, Level.ASK, "app, action, details", "write something into one of their apps", "add something to one of your apps, like Daily Log"),
     )
 
     private val LOCKED_NEVER = setOf("pay", "send_message", "delete", "call")
 
-    fun level(ctx: Context, t: Tool): Level = Policy.level(ctx, t.name, t.level)
+    /** Writing into another app always asks first (or never happens). No setting can make it automatic. */
+    val ALWAYS_ASKS = setOf("app_write")
+
+    fun level(ctx: Context, t: Tool): Level =
+        Policy.level(ctx, t.name, t.level).let { if (it == Level.AUTO && t.name in ALWAYS_ASKS) Level.ASK else it }
 
     fun describe(ctx: Context): String = buildString {
         append("You can use one tool per reply when it clearly helps. To use one, put this on its own line:\n")
@@ -68,7 +72,9 @@ object Tools {
         for (t in ALL) {
             val lvl = level(ctx, t)
             if (lvl == Level.NEVER) continue
+            val apps = if (t.name == "app_write") Connect.canWrite(ctx).ifBlank { continue } else ""
             append("- ").append(t.name).append("(").append(t.args).append("): ").append(t.what)
+            if (apps.isNotBlank()) append(", only these: ").append(apps)
             if (lvl == Level.ASK) append(" [they will be asked to approve]")
             append("\n")
         }
@@ -98,10 +104,13 @@ object Tools {
     /** Run or queue a tool call. Returns a short, plain result for Leaf to report. */
     suspend fun handle(ctx: Context, call: JSONObject): String {
         val name = call.optString("name").substringBefore('(').trim() // small models copy the "(…)" from the list
-        val args = call.optJSONObject("args") ?: JSONObject()
+        var args = call.optJSONObject("args") ?: JSONObject()
         if (name in LOCKED_NEVER) return "Refused: Leaf never does \"$name\"."
         val t = ALL.firstOrNull { it.name == name } ?: return "There's no tool called \"$name\"."
-        return when (level(ctx, t)) {
+        val level = level(ctx, t)
+        // Don't ask for a yes to something the app can't do.
+        if (name == "app_write" && level != Level.NEVER) { val (ready, why) = Connect.prepare(ctx, args); args = ready ?: return why }
+        return when (level) {
             Level.NEVER -> "Refused: you've set \"$name\" to never."
             Level.ASK -> {
                 val id = queue(ctx, t, args)
@@ -194,7 +203,7 @@ object Tools {
             else -> {
                 val r = Bus.request(core.ctx, t.part, Msg.ACT, JSONObject().put("tool", t.name).put("args", a), 10_000)
                 val msg = r?.optString("message")?.takeIf { it.isNotBlank() } ?: "${Seeds.name(t.part)} didn't answer."
-                if (t.name == "log_sets" && r != null) offerToDailyLog(ctx, core, a)?.let { return "$msg $it" }
+                if (t.name == "log_sets" && r != null) offerToDailyLog(ctx, core, a, r.optString("exercise"))?.let { return "$msg $it" }
                 if (t.name == "log_find" && r != null) offerToRockGem(ctx, core, a)?.let { return "$msg $it" }
                 msg
             }
@@ -205,14 +214,14 @@ object Tools {
      * After a bodyweight session is logged, offer once a day to copy it into Daily Log, if Daily Log is
      * connected and has a workout action. It waits for your approval like any other write to your apps.
      */
-    private fun offerToDailyLog(ctx: Context, core: CoreBrain, a: JSONObject): String? {
+    private fun offerToDailyLog(ctx: Context, core: CoreBrain, a: JSONObject, exercise: String): String? {
         val action = Connect.actionLike(ctx, Mascot.DAILY_LOG, "workout") ?: return null
         val today = java.time.LocalDate.now().toString()
         if (core.store.get("dl:offered") == today) return null
         core.store.put("dl:offered", today)
         val t = ALL.first { it.name == "app_write" }
         val args = JSONObject().put("app", "Daily Log").put("action", action)
-            .put("details", JSONObject().put("kind", "bodyweight").put("text", "Bodyweight session (${a.optString("move")} ${a.optString("reps")})"))
+            .put("details", JSONObject().put("exercise", exercise.ifBlank { a.optString("move") }).put("reps", a.optString("reps")).put("date", today))
         val id = queue(ctx, t, args)
         return "I've also asked to add today's session to Daily Log (request #$id); approve it on the home screen if you want it there."
     }
