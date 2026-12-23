@@ -118,9 +118,13 @@ def first_look():
 
 def linked_after_leaf():
     for a in APPS: install(a)
-    r = leaf()
-    expect(set(states(r).values()) == {"SILENT"}, "apps installed after Leaf let it in, and Leaf asks you to open them", {a: (r[a]["state"], r[a]["help"]) for a in APPS})
-    for a in APPS: open_app(a)
+    # Opened before Leaf has ever looked at it, so the app has to know by itself that Leaf is here.
+    open_app("nightwise"); r = leaf()
+    expect(r["nightwise"]["state"] == "ASKING", "an app opened before Leaf looks still shares its news", r["nightwise"])
+    r.pop("nightwise")
+    others = {a: (r[a]["state"], r[a]["help"]) for a in APPS if a in r}
+    expect({s for s, _ in others.values()} == {"SILENT"}, "apps installed after Leaf let it in, and Leaf asks you to open them", others)
+    for a in others: open_app(a)
     r = leaf()
     expect(set(states(r).values()) == {"ASKING"}, "once opened, each app waits for your OK", states(r))
     expect(all(not r[a]["data"] for a in APPS) and r["brief"]["people"] == 0, "nothing is read before you say yes", r)
@@ -208,8 +212,11 @@ def strangers():
 
 
 def leaf_last():
+    """The app is already open when Leaf arrives, and nothing has told either about the other."""
     for p in ("com.example.stranger", PKG): adb("uninstall", p)
-    install("rockgem"); open_app("rockgem"); adb("install", "-g", LEAF, check=True); r = leaf("quiet")
+    install("rockgem"); open_app("rockgem"); adb("install", "-g", LEAF, check=True)
+    sh("input keyevent HOME"); time.sleep(2); sh(f"am start -W -n {APPS['rockgem']}/.MainActivity"); time.sleep(6)
+    r = leaf("quiet")
     expect(r["rockgem"]["state"] == "ASKING", "it works too when Leaf is installed after the app", r["rockgem"])
 
 

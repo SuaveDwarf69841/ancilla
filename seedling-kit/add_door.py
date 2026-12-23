@@ -47,6 +47,10 @@ def page(app, html, where):
 
 def manifest(app, xml, where):
     pkg = PKG[app]
+    # Since Android 11 an app can't tell that another is installed unless it names it here.
+    if '<package android:name="com.seedling.leaf" />' not in xml:
+        see = '<package android:name="com.seedling.leaf" />'
+        xml = xml.replace("<queries>", f"<queries>\n        {see}", 1) if "<queries>" in xml else once(xml, "<application", f"<queries>{see}</queries>\n    <application", where)
     if f"{pkg}.permission.SEEDLING" in xml: return xml
     xml = once(xml, "<application", "<!-- Only an app signed with Leaf's key can open the Seedling door. -->\n"
                f'    <permission android:name="{pkg}.permission.SEEDLING" android:protectionLevel="signature|knownSigner"\n'
