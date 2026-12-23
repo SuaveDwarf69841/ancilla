@@ -43,6 +43,8 @@ class DemoActivity : Activity() {
             }.start()
             return
         }
+        // "away" pretends the last training was that many days ago. 0 puts the real days back.
+        intent.getIntExtra("away", -1).takeIf { it >= 0 }?.let { n -> away(n); finish(); return }
         Thread {
             // "fresh" wakes the parts and adds nothing, like someone's first day.
             for (step in if (intent.getBooleanExtra("fresh", false)) listOf(::core) else listOf(::core, ::body, ::mind, ::knowledge, ::memory, ::beats)) {
@@ -51,6 +53,15 @@ class DemoActivity : Activity() {
             Log.i("LeafDemo", "seeded")
             runOnUiThread { finish() }
         }.start()
+    }
+
+    private fun away(days: Int) {
+        val s = SeedRuntime.brain(this, Seeds.BODY).store
+        for (k in listOf("prog:days", "prog:done", "prog:done:push")) {
+            if (s.get("demo:$k") == null) s.put("demo:$k", s.get(k) ?: "")
+            s.put(k, if (days == 0) s.get("demo:$k") ?: "" else if (k == "prog:days") (0..3).joinToString(",") { LocalDate.now().minusDays(days + it * 2L).toString() } else "")
+        }
+        Log.i("LeafDemo", "away for $days days")
     }
 
     private fun scrollBreak() {

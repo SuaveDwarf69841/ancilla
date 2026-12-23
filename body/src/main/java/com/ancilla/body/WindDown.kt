@@ -47,6 +47,19 @@ object WindDown {
 
     fun pattern(b: BodyBrain) = pattern(nights(b), b.sleepNeed())
 
+    /**
+     * Caffeine lingers for hours, so the morning briefing names a cut-off eight hours before tonight's
+     * bed. If short nights have been starting late, it comes an hour earlier.
+     */
+    fun caffeineCutoff(bed: LocalTime, poorLate: Int?): LocalTime =
+        bed.minusHours(if (poorLate != null && poorLate >= 30) 9 else 8)
+
+    fun caffeineLine(b: BodyBrain): String? {
+        if (b.store.get("caffeine:on") == "0") return null
+        val cut = caffeineCutoff(b.coach.bedtime(), pattern(b).poorLate)
+        return "Last coffee or tea by ${cut}."
+    }
+
     /** Added to the nudge once there are a few good nights to go on. */
     fun nudgeHint(b: BodyBrain, bed: LocalTime): String? = hint(pattern(b), minsAfterSix(bed))
 
