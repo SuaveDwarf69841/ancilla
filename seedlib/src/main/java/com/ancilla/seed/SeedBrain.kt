@@ -60,7 +60,7 @@ abstract class SeedBrain(val ctx: Context) {
     /** The starting lines of this part's playbook: plain guidance it follows and refines. */
     open fun starterPlaybook(): List<String> = emptyList()
 
-    fun ensureBuiltins() = store.together { plantBuiltins() }
+    fun ensureBuiltins() = plantBuiltins()
 
     private fun plantBuiltins() {
         for (s in builtinSkills()) skills.add(s.id, s.type, s.spec, builtin = true)

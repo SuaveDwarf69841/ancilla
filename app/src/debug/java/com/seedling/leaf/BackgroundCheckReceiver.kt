@@ -23,6 +23,7 @@ class BackgroundCheckReceiver : BroadcastReceiver() {
     }
 
     private fun run(ctx: Context, intent: Intent) {
+        if (intent.getBooleanExtra("turns", false)) logUnlocks()
         val core = SeedRuntime.brain(ctx, Seeds.CORE)
         when (intent.getStringExtra("do")) {
             "wake" -> {
@@ -56,6 +57,20 @@ class BackgroundCheckReceiver : BroadcastReceiver() {
             }
         }
     }
+
+    /** Which of Leaf's code makes a database connection open, for the speed check: opening one is the slow part. */
+    private fun logUnlocks() = Thread {
+        val last = HashMap<Long, String>()
+        val end = System.currentTimeMillis() + 8_000
+        while (System.currentTimeMillis() < end) {
+            for ((t, st) in Thread.getAllStackTraces()) {
+                val opening = st.any { it.className.endsWith("SQLiteConnection") && it.methodName == "open" }
+                val by = if (opening) st.filter { "com.ancilla" in it.className || "com.seedling" in it.className }.take(5).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" } else ""
+                if (by != last.put(t.id, by) && by.isNotEmpty()) Log.i(TAG, "opening ${t.name}: $by")
+            }
+            Thread.sleep(40)
+        }
+    }.start()
 
     private companion object { const val TAG = "LeafCheck" }
 }

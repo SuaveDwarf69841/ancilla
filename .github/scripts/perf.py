@@ -115,14 +115,16 @@ def first_wake(apk, tag):
         if what.startswith("keying"): at["unlocks"] = at.get("unlocks", 0) + 1
         else: at["awake" if " end " in what else what[11:]] = ms
         if " end " in what: at["unlocks before awake"] = at.get("unlocks", 0)
+    at["opened by"] = [l.split("opening ", 1)[1] for l in log.splitlines() if "LeafCheck: opening" in l]
     return at
 
 
-def first_wakes(rounds=10):
+def first_wakes(rounds=8):
     runs = {name: [] for name, _ in BUILDS}
     for i in range(rounds):
         for name, apk in BUILDS if i % 2 else BUILDS[::-1]:
-            runs[name].append(first_wake(apk, f"{name}{i}")); print(name, i, runs[name][-1], flush=True)
+            r = first_wake(apk, f"{name}{i}"); by = r.pop("opened by", [])
+            runs[name].append(r); print(name, i, r, *(by if i > 5 else []), sep="\n  ", flush=True)
     for k in dict.fromkeys(k for rs in runs.values() for r in rs for k in r):
         print(f"first wake | {k} | " + " | ".join(f"{name} {round(statistics.median([r[k] for r in rs if k in r] or [-1]))}" for name, rs in runs.items()))
 
