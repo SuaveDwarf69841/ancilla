@@ -34,8 +34,11 @@ def do(action, *extras):
     """Tell Leaf to do something, and return the state it reports afterwards."""
     tag = f"t{time.time_ns()}"
     # A freshly installed app counts as stopped, and Android skips those unless asked.
-    said = sh(f"am broadcast --include-stopped-packages --receiver-foreground -n {PKG}/.BackgroundCheckReceiver --es do {action} --es tag {tag} {' '.join(extras)}")
-    for _ in range(60):
+    # Android stops an app that holds an urgent broadcast for 10 s, or an ordinary one for 60 s. Waking makes
+    # every database for the first time, which took longer than 10 s on a machine that was still starting up.
+    urgent = "" if action == "wake" else "--receiver-foreground"
+    said = sh(f"am broadcast --include-stopped-packages {urgent} -n {PKG}/.BackgroundCheckReceiver --es do {action} --es tag {tag} {' '.join(extras)}")
+    for _ in range(90):
         out = adb("logcat", "-d", "-v", "raw", "-s", "LeafCheck")
         if f"end {tag}" in out:
             block = out[: out.index(f"end {tag}")]
