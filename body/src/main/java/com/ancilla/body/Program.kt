@@ -160,8 +160,18 @@ object Program {
             return "Logged ${r.name}: ${reps.joinToString(", ")}. That's every set at $hi, so next time it's ${ladder[lv + 1].name}."
         }
         val unit = if (r.timed) " s" else ""
+        val bestKey = "prog:best:$m:${r.name}"
+        val pb = bestNote(b.store.getLong(bestKey).toInt(), reps, r.name, unit)
+        if (reps.max() > b.store.getLong(bestKey)) b.store.putNum(bestKey, reps.max().toLong())
+        if (pb != null && at == lv) return "Logged ${r.name}: ${reps.joinToString(", ") { "$it$unit" }}. $pb"
         if (at < lv) return "Logged ${r.name}: ${reps.joinToString(", ") { "$it$unit" }}. A light day, so your level stays where it is."
         return "Logged ${r.name}: ${reps.joinToString(", ") { "$it$unit" }}. Aim for ${if (reps.size < 3) "3 sets" else "$hi$unit on every set"} to move up."
+    }
+
+    /** "A new best set of 14 for push-ups." Only once there's an earlier best to beat. */
+    fun bestNote(old: Int, reps: List<Int>, rung: String, unit: String = ""): String? {
+        val top = reps.maxOrNull() ?: return null
+        return if (old > 0 && top > old) "A new best set for ${rung.lowercase()}: $top$unit, up from $old$unit." else null
     }
 
     /** Set where they are on a ladder, if Leaf's starting point is wrong (e.g. they can already do pull-ups). */
