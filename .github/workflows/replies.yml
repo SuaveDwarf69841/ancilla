@@ -1,0 +1,53 @@
+name: Leaf replies
+
+# Asks a real Gemma 4, in the phone's own engine and file format, the questions in LiveModelTest and prints the score.
+# Runs by hand, or for a commit whose message contains [ask]. All questions are made up. Uses no secrets and publishes nothing.
+on:
+  push:
+    branches: ["claude/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ask:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ask]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [E2B, E4B]
+        ask: [selfcheck, "records freshRecords", "actions freshActions"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Get the model
+        env:
+          MODEL: ${{ matrix.model }}
+        run: |
+          python3 -m pip install -q litert-lm-api==0.20.1  # the version Leaf is built with
+          R=litert-community/gemma-4-$MODEL-it-litert-lm
+          curl -sSfL "https://huggingface.co/api/models/$R/tree/main" | python3 -c "import json,sys; [print(f['size'], f['path']) for f in json.load(sys.stdin)]"
+          curl -sSfL --retry 3 "https://huggingface.co/$R/resolve/main/gemma-4-$MODEL-it.litertlm" -o "$RUNNER_TEMP/gemma-4-$MODEL-it.litertlm"
+      - name: Build
+        run: bash .github/scripts/gradle.sh :core:compileDebugUnitTestKotlin -q
+      - name: Ask
+        env:
+          MODEL: ${{ matrix.model }}
+          ASK: ${{ matrix.ask }}
+          LEAF_MODEL: http://127.0.0.1:8099
+          LEAF_NAME: ${{ matrix.model }}
+          LEAF_TIMES: ${{ matrix.ask == 'selfcheck' && '2' || '1' }}
+        run: |
+          python3 training/check/serve.py "$RUNNER_TEMP/gemma-4-$MODEL-it.litertlm" > serve.log 2>&1 &
+          for i in $(seq 120); do grep -q ^ready serve.log && break; sleep 1; done; tail -5 serve.log
+          T=""; for a in $ASK; do T="$T --tests *LiveModelTest.$a"; done
+          [ "$ASK" = selfcheck ] && python3 training/check/before.py
+          set -f; bash .github/scripts/gradle.sh :core:testDebugUnitTest $T --rerun -q
+      - name: Scores
+        if: always()
+        run: for f in core/build/live/*.txt; do head -1 "$f" >> "$GITHUB_STEP_SUMMARY"; cat "$f"; echo; done
