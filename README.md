@@ -6,12 +6,18 @@ Leaf is a private guide that lives only on your phone (built for a Galaxy S24 Ul
 
 ## What's new in this build
 
+- **Find remembers:** your recent searches show when you open the box, past talks have their own group, and a result opens the exact step or memory. The keyboard opens with the box.
+- **People and decisions:** change how often Leaf nudges you about someone, keep notes for next time, and undo. Decisions you make are kept with what you chose and how it went.
+- **Guides understand you:** "how do I solder" or "walk me through cutting" finds the matching guide, not only its exact name.
+- **Health notes ignore missed syncs:** a zero from the watch or a day the phone stayed home no longer counts as a real night, heart reading or step day.
+- **Small fixes:** numbers always use a decimal point, and no training nudge on evenings you already worked out another way.
+
+### Earlier
+
 - **Find anything:** a box in Life that looks through your goals and steps, lists, people, Leaf's own pages, memories and the library as you type. Tap a list item to open that list.
 - **Sheets:** pop-up sheets now reach the bottom of the screen, stay above the keyboard, and close when you pull their handle down.
 - **Focus over the week:** Mind shows your focus time day by day, and the evening check-in says when today was your most this week.
 - **Briefings:** the morning lists today's habits, and if nothing turns up from a year ago, a note from six months or a month ago. The evening says what's left of today's training and shows water against your target. The Sunday review names your most practised and hardest topic.
-
-### Earlier
 
 - **When a hard moment goes on:** if you're still low or alone after Leaf has given Lifeline, it answers with kinder fixed words, and after that keeps its replies gentle, with no tasks in them.
 - **Training:** Leaf tells you when you set a new best on the rung you're on.
