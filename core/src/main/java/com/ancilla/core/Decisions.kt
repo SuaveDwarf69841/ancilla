@@ -113,8 +113,8 @@ internal class DecideSheets(private val a: ComponentActivity, private val core: 
         a.hideKeyboard()
         a.sheet(if (d.open) "What are you deciding?" else d.chose, (if (d.open) "Started " else "Decided ") + Text.ago(if (d.open) d.ts else d.choseAt)) { box ->
             val pal = Look.p(context)
-            label(d.asked, 17f, face = Look.medium(context)).apply { setPadding(0, dp(8), 0, dp(8)); setTextIsSelectable(true) }
-            val out: TextView = label("", 15.5f).apply { setPadding(0, dp(2), 0, dp(10)); setLineSpacing(0f, 1.25f); setTextIsSelectable(true) }
+            label(d.asked, 17f, face = Look.medium(context)).apply { setPadding(0, a.dp(8), 0, a.dp(8)); setTextIsSelectable(true) }
+            val out: TextView = label("", 15.5f).apply { setPadding(0, a.dp(2), 0, a.dp(10)); setLineSpacing(0f, 1.25f); setTextIsSelectable(true) }
             fun fill() {
                 val now = core.db.decision(d.id)?.laidOut.orEmpty()
                 out.text = if (Decisions.thinking(d.id) != null) "Thinking it over. You can leave; it will be here when you're back." else Prose.render(context, now)
@@ -138,7 +138,7 @@ internal class DecideSheets(private val a: ComponentActivity, private val core: 
                     Triple("Think again", Btn.TONAL) { think(d.id); fill() },
                 )
             } else {
-                label("How did it go?", 15.5f, face = Look.semibold(context)).setPadding(0, dp(8), 0, 0)
+                label("How did it go?", 15.5f, face = Look.semibold(context)).setPadding(0, a.dp(8), 0, 0)
                 segmented(Decision.WENT, d.went) { w -> core.db.decision(d.id)?.let { core.db.saveDecision(it.copy(went = w)) }; changed() }
                 btnRow(
                     Triple("Delete", Btn.TONAL) { box.dismiss(); delete() },
