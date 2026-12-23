@@ -76,6 +76,14 @@ class PickerTest {
         for (s in listOf("2026-12-25", "later", "week", "weekend")) assertTrue(s, StepPlan.dayFrom(s, day).second)
     }
 
+    @Test fun `another app is only written to when it's named and takes that`() {
+        val note = "app_write {\"app\": \"Daily Log\", \"action\": \"add_note\", \"details\": {\"text\": \"knee is sore\"}}"
+        assertNotNull(vet(note, "add a note in daily log that my knee is sore"))
+        assertNull(vet(note, "my knee is sore"))
+        assertTrue(Tools.offered(Tools.ALL, "").none { it.name == "app_write" })
+        assertTrue(Picker.system(Tools.offered(Tools.ALL, "Daily Log: add_note (add a note)")).contains("only when they name the app. Only these: Daily Log: add_note (add a note)"))
+    }
+
     @Test fun `only what's on a list is ticked off it`() {
         val lists = Picker.Around(lists = mapOf("shopping" to listOf("milk"), "workshop" to listOf("600 grit sandpaper")))
         assertEquals("the right list, whatever the model guessed", "workshop", args("list_tick {\"list\": \"shopping\", \"item\": \"sandpaper\"}", "got the sandpaper", lists).getString("list"))

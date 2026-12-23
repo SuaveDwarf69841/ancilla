@@ -67,7 +67,7 @@ object Chat {
         }
         val now = LocalDateTime.now()
         // What's overdue goes first: a small model leans on what it reads first, and so should the day.
-        val late = if (About.DAY in about || About.PROJECTS in about) Connect.data(ctx, Mascot.WORKSHOP).optInt("jobs_overdue", 0) else 0
+        val late = if (About.DAY in about || About.PROJECTS in about) Connect.overdueJobs(ctx) else 0
         val own = Moment.mentioned(question, now.toLocalDate()) + listOfNotNull(overdue(late)) + records + coreLines(ctx, core, question, about, now)
         val library = kn?.optJSONArray("results")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { it.optString("title") to it.optString("text") } } ?: emptyList()
         return facts(own, People.mentioned(ctx, question), memories(mem, question, now), library)
@@ -89,16 +89,8 @@ object Chat {
             if (About.REMINDERS in about) out.add("Timers and alarms live in the Clock app. Leaf can start them but can't see which are set.")
         }
         if (About.LISTS in about) out.addAll(lists(question, Lists.names(core.store).associateWith { n -> Lists.entries(core.store, n).filter { !it.ticked }.map { it.item } }))
-        val shop = Connect.data(ctx, Mascot.WORKSHOP)
-        if (About.BUSINESS in about) out.addAll(Business.asked(shop))
-        if (about.any { it in setOf(About.FOOD, About.WATER, About.BODY) }) Connect.data(ctx, Mascot.DAILY_LOG).optString("today").takeIf { it.isNotBlank() }?.let { out.add("Daily Log today: $it.") }
-        if (About.SLEEP in about) Connect.data(ctx, Mascot.NIGHTWISE).optString("sleep_debt").takeIf { it.isNotBlank() }?.let { out.add("Sleep debt, from Nightwise: $it.") }
-        if (About.TRIPS in about) {
-            val rg = Connect.data(ctx, Mascot.ROCK_GEM)
-            rg.optString("next_trip").takeIf { it.isNotBlank() }?.let { out.add("Next trip in Rock & Gem Guide: $it.") }
-            if (rg.has("finds_total")) out.add("Finds logged in Rock & Gem Guide: ${rg.optInt("finds_total")}.")
-        }
-        for (p in core.db.people()) if (People.named(question, p.name)) {
+        out.addAll(Connect.asked(ctx, about))
+        for (p in core.db.people()) if (Links.names(question, p.name)) {
             out.add("${p.name}, someone they keep in touch with: last marked in touch ${Text.ago(p.last)}, aiming for every ${p.everyDays} days." + (if (p.note.isNotBlank()) " Note: ${p.note}" else ""))
         }
         return out

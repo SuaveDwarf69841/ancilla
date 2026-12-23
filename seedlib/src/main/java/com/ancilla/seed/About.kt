@@ -39,20 +39,20 @@ object About {
     private fun re(words: String) = Regex("\\b($words)\\b", RegexOption.IGNORE_CASE)
 
     private val WORDS = listOf(
-        SLEEP to re("sleep\\w*|slept|asleep|bed|bedtime|naps?|napped|insomnia|wind(ing)? down|rested|tired|exhausted|woke|wake up"),
+        SLEEP to re("nightwise|sleep\\w*|slept|asleep|bed|bedtime|naps?|napped|insomnia|wind(ing)? down|rested|tired|exhausted|woke|wake up"),
         TRAINING to re("train(ed|ing)?|workouts?|work(ed|ing)? out|exercis\\w*|gym|push-?ups?|pull-?ups?|chin-?ups?|squats?|planks?|reps|runs?|running|ran|rowing|muscles?|deload|readiness|recover\\w*|sore|fitness|session"),
         BODY to re("steps|walk(s|ed|ing)?|heart( rate)?|pulse|bpm|weigh(t|s|ed)?|kilos?|kgs?|my health"),
         WATER to re("water|hydrat\\w*|drank"),
-        FOOD to re("eat(en|ing)?|ate|food|calories|kcal|protein|breakfast|lunch|dinner|meals?|diet|nutrition"),
+        FOOD to re("daily ?log|eat(en|ing)?|ate|food|calories|kcal|protein|breakfast|lunch|dinner|meals?|diet|nutrition"),
         MOOD to re("moods?|feel(s|ing|ings)?|felt|happy|happier|sad|anxious|anxiety|stress(ed)?|flat|lonely|overwhelmed"),
         HABITS to re("habits?|routines?"),
         SCREEN to re("screen( time)?|phone|scroll(ed|ing)?|social media|instagram|tiktok|facebook|youtube|reddit"),
         FOCUS to re("focus(ed|ing)?|concentrat\\w*|distract\\w*|procrastinat\\w*"),
-        BUSINESS to re("business|jobs?|customers?|clients?|invoices?|sales?|sold|sell(ing)?|stock|orders?|earn(ed|ings)?|income|revenue|gst|pric(e|es|ing)|market stall|markets"),
+        BUSINESS to re("business|jobs?|customers?|clients?|invoices?|sales?|sold|sell(ing)?|stock|orders?|earn(ed|ings)?|income|revenue|gst|bas|pric(e|es|ing)|market stall|markets"),
         GOALS to re("goals?|working towards?|targets?|ambitions?|milestones?|(next|open|my) steps?|steps? (for|left)"),
         STUDY to re("study(ing)?|studied|learn(t|ed|ing)?|cards?|flash ?cards?|quiz(zes)?|revis(e|ion)|lessons?|learning path"),
         PROJECTS to re("projects?|bench|workshop|unfinished"),
-        TRIPS to re("trips?|fossick\\w*|prospect(ing)?|detecting|finds?|field ?work"),
+        TRIPS to re("trips?|fossick\\w*|prospect(ing)?|detecting|finds?|field ?work|rock (and|&) gem"),
         LISTS to re("lists?|shopping|groceries|buy|got (the|some)|need (to get|more)"),
         REMINDERS to re("reminders?|remind(ed)?|timers?|alarms?"),
     )

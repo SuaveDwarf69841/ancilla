@@ -60,12 +60,21 @@ object Tools {
         Tool("plan_trip", Seeds.KNOWLEDGE, Level.AUTO, """{"place": "Kalgoorlie", "date": "saturday"}""", "plan a rock or gem trip", "plan a rock and gem field trip; Leaf sends the kit list the day before"),
         Tool("log_bench", Seeds.KNOWLEDGE, Level.AUTO, """{"project": "ring", "minutes": 60, "done": "sawed the band", "next": "solder"}""", "workshop time on a project", "log workshop time on a hobby project: what you did and the next step"),
         Tool("log_find", Seeds.KNOWLEDGE, Level.AUTO, """{"what": "garnet", "where": "the creek", "note": ""}""", "a rock or gem they found", "log a rock, mineral or gem you found"),
-        Tool("app_write", Seeds.CORE, Level.ASK, """{"app": "Daily Log", "action": "add_note", "details": "text"}""", "write into their app, only when they name the app", "write something into one of your apps, like Daily Log or Nightwise"),
+        Tool("app_write", Seeds.CORE, Level.ASK, """{"app": "Daily Log", "action": "add_note", "details": {"text": "slept badly"}}""", "write into their app, only when they name the app", "write something into one of your apps, like Daily Log or Nightwise"),
     )
 
     private val LOCKED_NEVER = setOf("pay", "send_message", "delete", "call")
 
-    fun level(ctx: Context, t: Tool): Level = Policy.level(ctx, t.name, t.level)
+    /** Writing into another app always asks first (or never happens). No setting can make it automatic. */
+    val ALWAYS_ASKS = setOf("app_write")
+
+    /** The tools Leaf may use now. Writing into an app is only offered with [apps], what the connected ones can take; blank leaves it out. */
+    fun offered(tools: List<Tool>, apps: String): List<Tool> = tools.mapNotNull { t ->
+        if (t.name != "app_write") t else if (apps.isBlank()) null else t.copy(what = "${t.what}. Only these: $apps")
+    }
+
+    fun level(ctx: Context, t: Tool): Level =
+        Policy.level(ctx, t.name, t.level).let { if (it == Level.AUTO && t.name in ALWAYS_ASKS) Level.ASK else it }
 
     private val TAG = Regex("<tool>\\s*(\\{.*?\\})\\s*</tool>", RegexOption.DOT_MATCHES_ALL)
     private val BROKEN = Regex("<tool>.*?(</tool>|$)", RegexOption.DOT_MATCHES_ALL)
@@ -94,11 +103,14 @@ object Tools {
     /** Run or queue a tool call. Returns a short, plain result for Leaf to report. */
     suspend fun handle(ctx: Context, call: JSONObject): String {
         val name = call.optString("name").substringBefore('(').trim() // small models copy the "(…)" from the list
-        val args = call.optJSONObject("args") ?: JSONObject()
+        var args = call.optJSONObject("args") ?: JSONObject()
         if (name in LOCKED_NEVER) return "Refused: Leaf never does \"$name\"."
         val t = ALL.firstOrNull { it.name == name } ?: return "There's no tool called \"$name\"."
         missing(name, args)?.let { return it }
-        return when (level(ctx, t)) {
+        val level = level(ctx, t)
+        // Don't ask for a yes to something the app can't do.
+        if (name == "app_write" && level != Level.NEVER) { val (ready, why) = Connect.prepare(ctx, args); args = ready ?: return why }
+        return when (level) {
             Level.NEVER -> "Refused: you've set \"$name\" to never."
             Level.ASK -> {
                 val id = queue(ctx, t, args)
@@ -115,7 +127,6 @@ object Tools {
     fun sentence(tool: String, a: JSONObject, summary: String): String = when (tool) {
         "set_alarm" -> "Set an alarm for ${alarmTime(a)?.let { Moment.clock(it) } ?: "a time you haven't said"}" + a.optString("label").let { if (it.isBlank()) "?" else ", \"$it\"?" }
         "add_goal" -> "Add a goal for this ${a.optString("level", "year")}: \"${a.optString("title")}\"?".replace("for this life", "for life")
-        "app_write" -> "Write to ${a.optString("app")}: ${a.optString("action").replace('_', ' ')} ${a.optString("details")}?"
         else -> summary.ifBlank { summary(ALL.first { it.name == tool }, a) }.replaceFirstChar { it.uppercase() } + "?"
     }
 
@@ -236,7 +247,7 @@ object Tools {
                 if (t.name == "plan_trip") (Moment.date(a.optString("said"), LocalDate.now()) ?: Moment.date(a.optString("date"), LocalDate.now()))?.let { a.put("date", it.toString()) }
                 val r = Bus.request(core.ctx, t.part, Msg.ACT, JSONObject().put("tool", t.name).put("args", a), 10_000)
                 val msg = r?.optString("message")?.takeIf { it.isNotBlank() } ?: "${Seeds.name(t.part)} didn't answer."
-                if (t.name == "log_sets" && r != null) offerToDailyLog(ctx, core, a)?.let { return "$msg $it" }
+                if (t.name == "log_sets" && r != null) offerToDailyLog(ctx, core, a, r.optString("exercise"))?.let { return "$msg $it" }
                 if (t.name == "log_find" && r != null) offerToRockGem(ctx, core, a)?.let { return "$msg $it" }
                 msg
             }
@@ -247,14 +258,14 @@ object Tools {
      * After a bodyweight session is logged, offer once a day to copy it into Daily Log, if Daily Log is
      * connected and has a workout action. It waits for your approval like any other write to your apps.
      */
-    private fun offerToDailyLog(ctx: Context, core: CoreBrain, a: JSONObject): String? {
+    private fun offerToDailyLog(ctx: Context, core: CoreBrain, a: JSONObject, exercise: String): String? {
         val action = Connect.actionLike(ctx, Mascot.DAILY_LOG, "workout") ?: return null
         val today = LocalDate.now().toString()
         if (core.store.get("dl:offered") == today) return null
         core.store.put("dl:offered", today)
         val t = ALL.first { it.name == "app_write" }
         val args = JSONObject().put("app", "Daily Log").put("action", action)
-            .put("details", JSONObject().put("kind", "bodyweight").put("text", "Bodyweight session (${a.optString("move")} ${a.optString("reps")})"))
+            .put("details", JSONObject().put("exercise", exercise.ifBlank { a.optString("move") }).put("reps", a.optString("reps")).put("date", today))
         val id = queue(ctx, t, args)
         return "I've also asked to add today's session to Daily Log (request #$id); approve it on the home screen if you want it there."
     }

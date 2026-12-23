@@ -165,14 +165,17 @@ class TodayTab(private val a: MainActivity) : Tab {
                 btnRow(Triple(no, Btn.QUIET) { act(false) }, Triple(yes, Btn.PRIMARY) { act(true) })
             }
         }
-        for (p in Tools.pending(a)) ask(Seeds.CORE, Tools.sentence(p.tool, p.args, p.summary), "", "Yes, do it", "No") { ok -> Tools.decide(a, p.id, ok).let { if (ok) a.tell(it) } }
+        for (p in Tools.pending(a)) {
+            val (what, note) = if (p.tool == "app_write") Connect.sentence(a, p.args) else Tools.sentence(p.tool, p.args, p.summary) to ""
+            ask(Seeds.CORE, what, note, "Yes, do it", "No") { ok -> Tools.decide(a, p.id, ok).let { if (ok) a.tell(it) } }
+        }
         for ((key, p) in a.core.governor.approvals()) {
             val t = p.optString("target")
             ask(t, "A new kind of ability for ${Seeds.name(t)}: ${Proposals.describe(p)}", p.optString("reason"), "Allow", "No") { ok ->
                 a.core.governor.decideApproval(key, ok).let { if (ok) a.tell(it) }
             }
         }
-        for ((app, why) in Connect.pendingApprovals(a)) ask(app.part, "${app.label} has changed", why, "Allow", "Not now") { ok -> Connect.approve(a, app, ok) }
+        for ((app, title, why) in Connect.pendingApprovals(a)) ask(app.part, title, why, "Allow", "Not now") { ok -> Connect.approve(a, app, ok) }
     }
 
     // ---- your day

@@ -322,8 +322,12 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
     /** Numbers your apps share (Daily Log's mood, habits, journal counts) join Mind's timeline. */
     private fun onAppData(p: JSONObject) {
         val app = p.optString("app")
+        if (p.optBoolean("forget")) {
+            db.writableDatabase.delete("metrics", "substr(key, 1, ?) = ?", arrayOf((app.length + 1).toString(), "${app}_"))
+            return
+        }
         val data = p.optJSONObject("data") ?: return
-        val today = LocalDate.now(zone).toString()
+        val today = p.optString("day").takeIf { it.isNotBlank() } ?: return // the day the figures date from
         for (k in data.keys()) {
             val v = data.opt(k)
             if (v is Number) {

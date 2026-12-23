@@ -100,6 +100,8 @@ Examples:
             name in THEIRS && !ORDER.containsMatchIn(t) && !theirs(a.optString(THEIRS.getValue(name)), t) -> return null
             // "I sold my first ring!" is news worth an answer, not an hour at the bench.
             name == "log_bench" && Moment.seconds(t) == null && !BENCH.containsMatchIn(t) && around.projects.none { it.lowercase() in t.lowercase() } -> return null
+            // Their other apps are only written to when they name one.
+            name == "app_write" && a.optString("app").let { app -> app.isBlank() || !re("\\b${Regex.escape(app.substringBefore(' '))}").containsMatchIn(t) } -> return null
             name == "remember" && !REMEMBER.containsMatchIn(t) -> return null
             name == "log_mood" && !MOOD.containsMatchIn(t) && Moment.numbers(t).none { it in 1.0..5.0 } -> return null
         }
@@ -181,7 +183,7 @@ Examples:
     /** The tool call this message asks for, checked, or null. Needs the thinking model. */
     suspend fun choose(ctx: Context, said: String, around: Around): JSONObject? {
         if (!worthAsking(said, around.quiz != null)) return null
-        val tools = Tools.ALL.filter { Tools.level(ctx, it) != Level.NEVER && (it.name != "grade_card" || around.quiz != null) }
+        val tools = Tools.offered(Tools.ALL.filter { Tools.level(ctx, it) != Level.NEVER && (it.name != "grade_card" || around.quiz != null) }, Connect.canWrite(ctx))
         val reply = Ai.generate(ctx, system(tools), prompt(Text.clip(said, 600), around), temperature = 0.0) ?: return null
         return parse(reply)?.let { vet(it, said, around) }
     }

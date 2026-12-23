@@ -53,7 +53,7 @@ class LiveModelTest {
 
     private fun choose(said: String, around: Picker.Around): Pair<String, JSONObject?> {
         if (!Picker.worthAsking(said, around.quiz != null)) return "(not asked)" to null
-        val raw = ask(Picker.system(Tools.ALL.filter { it.name != "grade_card" || around.quiz != null }), Picker.prompt(said, around), 0.0, 0)
+        val raw = ask(Picker.system(Tools.offered(Tools.ALL.filter { it.name != "grade_card" || around.quiz != null }, APPS)), Picker.prompt(said, around), 0.0, 0)
         return raw to Picker.parse(raw)?.let { Picker.vet(it, said, around) }
     }
 
@@ -103,6 +103,7 @@ class LiveModelTest {
 
     private companion object {
         val NOW: LocalDateTime = LocalDateTime.of(2026, 12, 23, 12, 40)
+        const val APPS = "Daily Log: log_water (add water (ml or glasses)), add_note (add a note), log_workout (log a bodyweight exercise (exercise, reps like 12,11,10)); Rock & Gem Guide: add_find (add a find (name, date, where, note))"
         const val STYLE = "Guiding style right now: be clear and measured. Keep answers short, with a line of reasoning. "
     }
 }

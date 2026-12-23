@@ -79,13 +79,17 @@ class ChatFactsTest {
     }
 
     @Test fun `a name is a whole word`() {
-        assertTrue(People.named("when did I last see Ann?", "Ann Smith"))
-        assertFalse(People.named("planning the week", "Ann Smith"))
+        assertTrue(Links.names("when did I last see Ann?", "Ann Smith"))
+        assertFalse(Links.names("planning the week", "Ann Smith"))
     }
 
     @Test fun `business figures include the zeros`() {
-        val l = Business.asked(JSONObject("""{"jobs_open":3,"jobs_overdue":0,"cash_warning":""}""")).joinToString("\n")
-        assertTrue("Workshop jobs overdue: 0." in l && "invoices overdue: none." in l)
-        assertTrue("not connected" in Business.asked(JSONObject()).single())
+        val today = now.toLocalDate()
+        val l = Business.asked(JSONObject("""{"jobs_open":3,"jobs_overdue":0,"cash_warning":""}"""), today, today).joinToString("\n")
+        assertTrue("Workshop jobs overdue: 0." in l && "invoices overdue: none." in l && "Workshop money amounts: Leaf isn't given these." in l && "last shared" !in l)
+        assertTrue("not connected" in Business.asked(JSONObject(), null, today).single())
+        val old = Business.asked(JSONObject("""{"jobs_open":3,"bas_quarter":"Oct to Dec 2026","bas_due":"2027-02-28","bas_gst_owed":439.09,"bas_sales":4830}"""), today.minusDays(3), today)
+        assertEquals("Workshop last shared its figures on Sunday, so they may have changed since.", old.first())
+        assertTrue(old.toString(), "Next BAS: Oct to Dec 2026, due 28 Feb 2027. GST to pay so far: $439.09. Sales in it, GST included: $4,830.00." in old)
     }
 }
