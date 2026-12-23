@@ -292,7 +292,7 @@ def search():
     tap("Find anything", wait=2); write("flux"); time.sleep(3); need("flux"); need("Workshop, ticked off"); shot("find-list")
     show("com.ancilla.core.SearchActivity"); write("jasper"); time.sleep(3)
     back(); need("Memories", 3); need("In the library", 5); shot("find")
-    tap("Banded jasper confirmed at the creek bend")
+    tap("Polishing jasper: cerium oxide on felt worked better than tin oxide")  # the last memory, so just above the library
     tap("See what it's linked to", wait=4); need("Forget this", 2); shot("find-memory")
     show("com.ancilla.core.SearchActivity"); need("Looked for lately"); shot("find-recent"); tap("jasper", wait=3); need("Memories", 3)
     show("com.ancilla.core.SearchActivity"); write("preform"); time.sleep(3)
