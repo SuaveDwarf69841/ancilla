@@ -88,7 +88,7 @@ class MainActivity : SeedActivity() {
     }
 
     private val askNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) { awaken() }
-    private val takePhoto = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) photo?.let { talk.askAboutPhoto(it) } }
+    private val takePhoto = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok -> photo?.let { if (ok) talk.askAboutPhoto(it) else it.delete() } }
     private val pickPhoto = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) lifecycleScope.launch { withContext(Dispatchers.IO) { copyPhoto(uri) }?.let { talk.askAboutPhoto(it) } }
     }
@@ -209,7 +209,7 @@ class MainActivity : SeedActivity() {
     }
 
     fun snap() {
-        val f = File(cacheDir, "photos/leaf-${System.currentTimeMillis()}.jpg").apply { parentFile?.mkdirs() }
+        val f = Photos.fresh(this)
         photo = f
         takePhoto.launch(FileProvider.getUriForFile(this, "$packageName.photos", f))
     }
@@ -217,7 +217,7 @@ class MainActivity : SeedActivity() {
     fun choosePhoto() = pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
 
     private fun copyPhoto(uri: Uri): File? = try {
-        val f = File(cacheDir, "photos/leaf-${System.currentTimeMillis()}.jpg").apply { parentFile?.mkdirs() }
+        val f = Photos.fresh(this)
         contentResolver.openInputStream(uri)?.use { i -> f.outputStream().use { i.copyTo(it) } }
         f
     } catch (e: Exception) { null }
