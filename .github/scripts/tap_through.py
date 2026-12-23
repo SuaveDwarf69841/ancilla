@@ -123,6 +123,18 @@ def bench():
     tap("Log progress", wait=3); need("3 h 55 min at the bench", 2); shot("bench")
 
 
+def web():
+    """From a memory to one it is linked to, then the whole web, moved by hand."""
+    show("com.ancilla.memory.MainActivity")
+    tap("Search your memories"); write("jasper"); tap("Search", wait=3)
+    hit = next((n["text"] for n in nodes() if "jasper" in n["text"].lower() and len(n["text"]) > 20), None)
+    if not hit: raise AssertionError("no memory found for jasper")
+    tap(hit); need("Linked to"); shot("memory-linked")
+    show("com.ancilla.memory.MainActivity")
+    tap("Explore the web", 4, wait=3); need("Your web")
+    adb("shell", "input", "swipe", "540", "1200", "300", "900", "400"); shot("web-moved")
+
+
 def tabs():
     show("com.ancilla.core.MainActivity")
     for t in ("Talk", "Life", "Leaf", "Today"): tap(t, wait=1)
@@ -130,7 +142,7 @@ def tabs():
 
 
 adb("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "1")
-for flow in (sets, habits, today, talk, focus, person, bench, tabs):
+for flow in (sets, habits, today, talk, focus, person, bench, web, tabs):
     try:
         flow(); print(f"TAPS {flow.__name__}: ok", flush=True)
     except Exception as e:

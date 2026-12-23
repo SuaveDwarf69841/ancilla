@@ -497,6 +497,16 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
         out
     }
 
+    /** The memories most strongly linked to this one. */
+    fun linked(id: Long, n: Int): List<Hit> = db.readableDatabase.rawQuery(
+        "SELECT n.id, n.kind, n.text, n.created, n.tier FROM edges e JOIN nodes n ON n.id = CASE WHEN e.a = $id THEN e.b ELSE e.a END " +
+            "WHERE (e.a = $id OR e.b = $id) AND n.kind != '$SET_ASIDE' ORDER BY e.w DESC LIMIT $n", arrayOf<String>()
+    ).use { c ->
+        val out = ArrayList<Hit>()
+        while (c.moveToNext()) out.add(Hit(c.getLong(0), c.getString(1), c.getString(2), c.getLong(3), 0.0, c.getInt(4)))
+        out
+    }
+
     /** The newest memories and the strongest links between them, for drawing the web. */
     fun web(n: Int): Pair<List<Hit>, List<Triple<Long, Long, Double>>> {
         val nodes = recent(n)

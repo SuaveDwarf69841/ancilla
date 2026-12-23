@@ -163,6 +163,8 @@ class DemoActivity : Activity() {
             "Pendant bails: silver tube works best for small stones", "Silver tube order arrives Thursday",
             "Prase and jasper both show conchoidal fracture", "Early market means bed by ten the night before",
         )) m.remember("note", t, if (t.startsWith("Remember")) 0.9 else 0.5, "You")
+        for ((kind, t) in listOf("insight" to "Sleep runs shorter on days with coffee after lunch", "body" to "Slept 7.2 hours, resting heart rate 52",
+            "find" to "Banded jasper confirmed at the creek bend", "knowledge" to "Jasper is a fine-grained quartz, hardness 6.5 to 7")) m.remember(kind, t, 0.5, "Leaf")
         m.query("jasper polishing", 5); m.query("sleep and coffee", 5)
 
         // Searches against the real database: by day, newest first, other word forms, a long memory's last words, nothing to find.
