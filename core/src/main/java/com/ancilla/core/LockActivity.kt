@@ -44,7 +44,7 @@ class LockActivity : ComponentActivity() {
         root.label("Open it with your fingerprint, face or phone PIN.", 15f, pal.muted).gravity = Gravity.CENTER
         note = root.label("", 14.5f, pal.muted).apply { gravity = Gravity.CENTER; setPadding(0, dp(12), 0, 0); visibility = View.GONE; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         root.addView(View(this), lp(1, 0, 1f))
-        root.btn("Unlock", Btn.PRIMARY) { ask() }
+        root.btn("Unlock", Btn.PRIMARY) { asking = false; ask() } // always asks again, even if Android never answered the last time
         setContentView(root)
         onBackPressedDispatcher.addCallback(this) { moveTaskToBack(true) }
     }
@@ -53,6 +53,11 @@ class LockActivity : ComponentActivity() {
         super.onResume()
         if (!AppLock.locked(this)) { finish(); return }
         if (!asked) ask()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!asking) asked = false // ask straight away the next time you come back
     }
 
     private fun ask() {
