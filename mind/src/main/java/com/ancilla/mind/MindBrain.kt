@@ -96,6 +96,17 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
                 else -> ", about the same as last week."
             }
         }
+        /** "Your mood tends to be best on Saturdays and lowest on Mondays." Needs 20 logged days, 2 of each weekday, and a 0.5 gap. */
+        fun moodWeekdayLine(days: Map<LocalDate, Double>): String? {
+            if (days.size < 20) return null
+            val by = days.entries.groupBy { it.key.dayOfWeek }.mapValues { e -> e.value.map { it.value } }
+            if (by.size < 7 || by.values.any { it.size < 2 }) return null
+            val avg = by.mapValues { it.value.average() }
+            val hi = avg.maxByOrNull { it.value }!!; val lo = avg.minByOrNull { it.value }!!
+            if (hi.value - lo.value < 0.5) return null
+            val name = { d: java.time.DayOfWeek -> d.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH) + "s" }
+            return "Over the last two months your mood tends to be best on ${name(hi.key)} and lowest on ${name(lo.key)}."
+        }
         const val MIN_PAIRS = 7 // locked: never claim a pattern from less than a week of data
         val BODY_METRICS = setOf("sleep_h", "steps", "hr_avg", "rhr", "kcal", "protein_g", "exercise_min")
         private val KEY = Regex("^[a-z_]{2,30}$")
@@ -351,6 +362,7 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
                 out.add(focusWeekLine(f, prev))
                 moodWeekLine((0..6).mapNotNull { metric("mood", today.minusDays(it.toLong())) },
                     (7..13).mapNotNull { metric("mood", today.minusDays(it.toLong())) })?.let { out.add(it) }
+                if (today.dayOfMonth <= 7) moodWeekdayLine((0..59).mapNotNull { i -> val d = today.minusDays(i.toLong()); metric("mood", d)?.let { d to it } }.toMap())?.let { out.add(it) }
                 screenWeekLine((1..7).mapNotNull { metric("screen_min", today.minusDays(it.toLong())) },
                     (8..14).mapNotNull { metric("screen_min", today.minusDays(it.toLong())) })?.let { out.add(it) }
                 recentInsights(1).firstOrNull()?.let { out.add("Pattern: ${it.second}") }
