@@ -187,11 +187,11 @@ object Daily {
     }
 
     suspend fun weeklyReview(ctx: Context, core: CoreBrain) {
-        val f = StringBuilder(facts(core, "week"))
+        val f = StringBuilder(facts(core, "review")) // the kind every part answers its weekly lines to
         val weekAgo = System.currentTimeMillis() - 7 * 86_400_000L
         f.append("\n- Goal steps done this week: ").append(core.db.doneSince(weekAgo))
-        val growth = try { GrowthReport.build(ctx, core) } catch (e: Exception) { "" }
-        if (growth.isNotBlank()) { core.store.put("growthReport", growth); f.append("\n- How Leaf changed itself:\n").append(growth) }
+        val week = try { WeekBrief.read(ctx, core) } catch (e: Exception) { null }
+        if (week != null && !week.quiet) f.append("\n- How Leaf changed itself:\n").append(WeekBrief.text(week))
         val gains = Stats.log(ctx, 40).filter { it.first > weekAgo }
         if (gains.isNotEmpty()) f.append("\n- Stat gains: ").append(gains.joinToString("; ") { "${it.second} ${it.third}" })
         val text = Chat.compose(

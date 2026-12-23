@@ -112,6 +112,11 @@ class Skills(private val store: SeedStore) {
         return ids
     }
 
+    /** Switch a learned skill off but keep it on record, so it isn't grown again. */
+    fun retire(id: String) {
+        store.writableDatabase.execSQL("UPDATE skills SET active = 0 WHERE id = ? AND builtin = 0", arrayOf<Any>(id))
+    }
+
     fun clearLearned() {
         store.writableDatabase.delete("skills", "builtin = 0", arrayOf<String>())
     }

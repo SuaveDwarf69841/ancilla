@@ -8,9 +8,10 @@ import com.ancilla.seed.Seeds
 import com.ancilla.seed.Text
 
 /**
- * A short, plain account of how Leaf changed itself this week: what it tried, what it kept
- * because it helped, what it undid, and how your Helpful / Not helpful went for each part.
- * Built from Leaf's own records on the phone; no model needed.
+ * The full account of how Leaf changed itself this week, in its own words: what it tried, what it
+ * kept, what it undid, and how your Helpful / Not helpful went for each part.
+ * Built from Leaf's own records on the phone; no model needed. It can quote topics from your notes,
+ * so [WeekBrief] is the version meant for sharing.
  */
 object GrowthReport {
     suspend fun build(ctx: Context, core: CoreBrain, days: Int = 7): String {
@@ -24,7 +25,7 @@ object GrowthReport {
 
         val sb = StringBuilder("How Leaf grew in the last $days days\n")
         sb.append("\nTried (${tried.size}):\n").append(tried.take(8).joinToString("\n") { "• $it" }.ifBlank { "• nothing" })
-        sb.append("\n\nKept because it helped (${kept.size}):\n").append(kept.take(8).joinToString("\n") { "• $it" }.ifBlank { "• nothing yet" })
+        sb.append("\n\nKept (${kept.size}):\n").append(kept.take(8).joinToString("\n") { "• $it" }.ifBlank { "• nothing yet" })
         sb.append("\n\nUndone (${undone.size}):\n").append(undone.take(8).joinToString("\n") { "• $it" }.ifBlank { "• nothing" })
         sb.append("\n\nTurned down by the council: $declined")
 
