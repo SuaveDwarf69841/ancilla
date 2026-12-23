@@ -2,10 +2,22 @@
 <!--
     The shared seed library. The five parts talk to each other inside the one Leaf app,
     so there is no shared permission: nothing outside the app can reach them.
-    The receivers are not exported; only Leaf's own notification buttons can call them.
+    The receivers are not exported: only Leaf's own notification buttons and alarms, and Android itself, can call them.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Reminders and focus timers at the minute you asked for, even while the phone sleeps. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- Android forgets alarms when it restarts, so Leaf sets them again. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <application>
+        <receiver android:name="com.ancilla.seed.LaterReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <receiver android:name="com.ancilla.seed.NudgeFeedbackReceiver" android:exported="false" />
         <receiver android:name="com.ancilla.seed.OfferReceiver" android:exported="false" />
     </application>

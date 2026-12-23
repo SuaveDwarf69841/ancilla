@@ -43,13 +43,20 @@ done
 python3 .github/scripts/tap_through.py "$OUT" "$T" | tee "$OUT/taps.txt"
 # The same key screens for someone who uses large text.
 adb shell settings put system font_scale 1.3
-grep -E "^(today|talk|life|body|mind|learn|goals|people|rhythm|actions|widget|training|log-sets)\|" .github/scripts/screens.txt | while IFS='|' read -r NAME CLS EXTRA _; do
+grep -E "^(today|talk|life|body|mind|learn|goals|people|rhythm|actions|widget|training|log-sets|growth)\|" .github/scripts/screens.txt | while IFS='|' read -r NAME CLS EXTRA _; do
   adb shell am force-stop $PKG </dev/null
   adb shell "am start -W -n $PKG/$CLS $EXTRA" </dev/null >/dev/null; sleep 4
   shot "$T-big-$NAME"
 done
 adb shell settings put system font_scale 1.0
 python3 .github/scripts/scroll_break.py "$OUT" "$T" || true
+# Today is laid out differently in the morning and at night.
+adb shell settings put global auto_time 0
+for AT in 0800 2030; do
+  adb shell am force-stop $PKG; adb shell date "$(date +%m%d)$AT" >/dev/null
+  adb shell am start -W -n $PKG/com.ancilla.core.MainActivity >/dev/null; sleep 5; shot "$T-at$AT"
+  adb shell input swipe 540 1700 540 400 400; sleep 1.5; shot "$T-at$AT-1"
+done
 adb shell am start -W -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:$PKG >/dev/null; sleep 3; shot "${T:-light}-icon"
 adb logcat -d | grep -E "LeafDemo|AndroidRuntime|FATAL|E Seed|W Seed" | tail -80 > "$OUT/log.txt"
 cat "$OUT/taps.txt" >> "$OUT/log.txt"

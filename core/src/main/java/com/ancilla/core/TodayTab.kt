@@ -92,13 +92,12 @@ class TodayTab(private val a: MainActivity) : Tab {
         setup(s)
         if (!s.started) return
         waiting()
-        today(s)
-        mood(s)
-        habits(s)
-        steps()
-        next(s)
-        question()
-        briefing()
+        // The day has a shape: the briefing and the plan come first in the morning, looking back comes first at night.
+        when (now.hour) {
+            in 5..11 -> { briefing(); today(s, first = false); steps(); habits(s); next(s); mood(s); question() }
+            in 12..17 -> { today(s); steps(); habits(s); next(s); mood(s); question(); briefing() }
+            else -> { mood(s); habits(s); question(); steps(); today(s, first = false); next(s); briefing() }
+        }
     }
 
     /** One sentence, from the parts' own numbers. */
@@ -182,18 +181,20 @@ class TodayTab(private val a: MainActivity) : Tab {
 
     // ---- your day
 
-    private fun today(s: Snapshot) {
+    private fun today(s: Snapshot, first: Boolean = true) {
         if (s.loading) return
+        if (!first) body.section("Your body today")
+        val top = if (first) 14 else 0
         val d = s.detail(Seeds.BODY)
         val t = d.optJSONObject("today") ?: JSONObject()
         val hue = Look.part(a, Seeds.BODY)
         val open = { a.openPart("com.ancilla.body.MainActivity") }
         val r = d.optJSONObject("readiness")
         if (r == null && t.length() == 0) {
-            body.card(pad = 8, top = 14) { navRow(S.drawable.i_body, "No health data yet", "Open Body to connect your sleep, steps and heart rate.", hue) { open() } }
+            body.card(pad = 8, top = top) { navRow(S.drawable.i_body, "No health data yet", "Open Body to connect your sleep, steps and heart rate.", hue) { open() } }
             return
         }
-        if (r != null) body.card(onClick = open, top = 14) {
+        if (r != null) body.card(onClick = open, top = top) {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             addView(Ring(a, hue).apply { value = r.optInt("score") / 100f; big = r.optInt("score").toString(); small = "Readiness" }, lp(a.dp(104), a.dp(104), end = a.dp(16)))
             val words = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }

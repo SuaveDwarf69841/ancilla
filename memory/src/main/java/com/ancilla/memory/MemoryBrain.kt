@@ -16,6 +16,8 @@ import com.ancilla.seed.Seeds
 import com.ancilla.seed.SkillDef
 import com.ancilla.seed.Text
 import com.ancilla.seed.Topics
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDateTime
@@ -463,9 +465,19 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
     /** While the phone charges at night: tidy the web and catch up on meaning links. */
     override suspend fun overnight() {
         maintain(System.currentTimeMillis())
-        val n = backfillMeaning(400)
-        dropVectors()
-        if (n > 0) journal("Linked $n older memories by meaning overnight.")
+        var n = 0
+        try {
+            // Small batches, so it can stop when Android asks. What's linked stays linked.
+            repeat(20) {
+                currentCoroutineContext().ensureActive()
+                val linked = backfillMeaning(20)
+                n += linked
+                if (linked == 0) return
+            }
+        } finally {
+            dropVectors()
+            if (n > 0) journal("Linked $n older memories by meaning overnight.")
+        }
     }
 
     /** Remove one memory completely (you asked to forget it). */

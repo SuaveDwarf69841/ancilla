@@ -6,12 +6,10 @@ import android.app.usage.UsageStatsManager
 import android.content.ContentValues
 import android.content.Context
 import androidx.work.CoroutineWorker
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import androidx.work.workDataOf
 import com.ancilla.seed.Bus
 import com.ancilla.seed.Dnd
+import com.ancilla.seed.Later
 import com.ancilla.seed.Msg
 import com.ancilla.seed.Policy
 import com.ancilla.seed.SeedRuntime
@@ -21,10 +19,11 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
-import java.util.concurrent.TimeUnit
 
 /** Focus blocks: a timer, optional Do Not Disturb, and Focus points when you finish. */
 object Focus {
+    const val KIND = "focus"
+
     fun useDnd(ctx: Context) = Policy.store(ctx).get("focus:dnd") == "1"
     fun setUseDnd(ctx: Context, on: Boolean) = Policy.store(ctx).put("focus:dnd", if (on) "1" else "0")
 
@@ -45,18 +44,31 @@ object Focus {
             put("id", id); put("start", now); put("minutes", m); put("topic", topic.take(80)); put("done", 0)
         })
         val dnd = useDnd(ctx) && Dnd.on(ctx, "focus")
-        WorkManager.getInstance(ctx).enqueue(
-            OneTimeWorkRequestBuilder<FocusEndWorker>().setInitialDelay(m.toLong(), TimeUnit.MINUTES)
-                .setInputData(workDataOf("id" to id)).addTag("leaf-focus").build()
-        )
+        Later.add(ctx, KIND, now + m * 60_000L, KIND, JSONObject().put("id", id))
         return "Focus block started: $m minutes" + (if (topic.isNotBlank()) " on $topic" else "") + (if (dnd) ", Do Not Disturb on." else ".")
     }
 
     fun stop(ctx: Context, completed: Boolean) {
         val a = Policy.store(ctx).get("focus:active")?.let { JSONObject(it) } ?: return
         Policy.store(ctx).delete("focus:active")
-        WorkManager.getInstance(ctx).cancelAllWorkByTag("leaf-focus")
+        Later.cancel(ctx, KIND)
         finish(ctx, a.optLong("id"), completed, a)
+    }
+
+    /** Time's up for block [id]. Does nothing if you ended it early or started another. */
+    fun end(ctx: Context, id: Long) {
+        val st = Policy.store(ctx)
+        val a = synchronized(this) {
+            val o = st.get("focus:active")?.let { JSONObject(it) }
+            if (o == null || o.optLong("id") != id) return
+            st.delete("focus:active")
+            o
+        }
+        val mind = SeedRuntime.seedContext(ctx, Seeds.MIND) // messages must come from a part
+        finish(mind, id, true, a)
+        val text = "Focus block done: ${a.optInt("minutes")} minutes. Take five."
+        // Core shows it and, if your Buds are in, says it.
+        Bus.send(mind, Seeds.CORE, Msg.INSIGHT, JSONObject().put("text", text).put("kind", "focus").put("urgent", true))
     }
 
     internal fun finish(ctx: Context, id: Long, completed: Boolean, a: JSONObject?) {
@@ -83,17 +95,10 @@ object Focus {
     }
 }
 
+/** Ends a focus block that was started before an update, when these were still background jobs. */
 class FocusEndWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
-        val id = inputData.getLong("id", 0)
-        val st = Policy.store(applicationContext)
-        val a = st.get("focus:active")?.let { JSONObject(it) }
-        if (a == null || a.optLong("id") != id) return Result.success()
-        st.delete("focus:active")
-        Focus.finish(applicationContext, id, true, a)
-        val text = "Focus block done: ${a.optInt("minutes")} minutes. Take five."
-        // Core shows it and, if your Buds are in, says it.
-        Bus.send(applicationContext, Seeds.CORE, Msg.INSIGHT, JSONObject().put("text", text).put("kind", "focus").put("urgent", true))
+        Focus.end(applicationContext, inputData.getLong("id", 0))
         return Result.success()
     }
 }
