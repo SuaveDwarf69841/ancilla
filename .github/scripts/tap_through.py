@@ -106,6 +106,17 @@ def talk():
     show("com.ancilla.memory.MainActivity"); need("Newest", 6); shot("talk-kept")
 
 
+def records():
+    """With no AI model on this phone, Leaf answers with the records it found, so they can be checked word for word."""
+    for q, want in (("How did I sleep last night?", "Sleep last night: 7.2 h"), ("How much water have I had?", "Water today: 5 glasses"),
+                    ("What do I weigh?", "Weight: not recorded"), ("Is my stretch habit done today?", "Done today")):
+        show("com.ancilla.core.MainActivity")
+        tap("Ask Leaf anything", 3, wait=2); write(q); back(); tap("Send", wait=8)
+        text = " ".join(s for n in nodes() for s in says(n) if s)
+        if want not in text: shot("records"); raise AssertionError(f"asked '{q}', '{want}' isn't in the reply: {text[-600:]}")
+    shot("records")
+
+
 def focus():
     show("com.ancilla.mind.MainActivity")
     tap("Start", wait=4); need("left" if find("left") else "End early"); shot("focus")
@@ -353,6 +364,7 @@ for flow in (
     step,
     goal,
     talk,
+    records,
     focus,
     person,
     bench,

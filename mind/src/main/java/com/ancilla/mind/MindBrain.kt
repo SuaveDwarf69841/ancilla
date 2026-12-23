@@ -68,6 +68,34 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
             thisWeek <= lastWeek * 0.85 -> ", down from $lastWeek."
             else -> ", about the same as last week."
         }
+        /** "Mood this week: 3.6 out of 5 over 5 days, up from 3.1." Needs 3 logged days. */
+        fun moodWeekLine(thisWeek: List<Double>, lastWeek: List<Double>): String? {
+            if (thisWeek.size < 3) return null
+            val now = thisWeek.average()
+            val f = { d: Double -> String.format(java.util.Locale.ROOT, "%.1f", d) }
+            val head = "Mood this week: ${f(now)} out of 5 over ${thisWeek.size} days"
+            if (lastWeek.size < 3) return "$head."
+            val was = lastWeek.average()
+            return head + when {
+                now - was >= 0.3 -> ", up from ${f(was)}."
+                was - now >= 0.3 -> ", down from ${f(was)}."
+                else -> ", about the same as last week."
+            }
+        }
+        /** "Screen time this week: 2 h 10 min a day, down from 2 h 45 min." Needs 3 days. */
+        fun screenWeekLine(thisWeek: List<Double>, lastWeek: List<Double>): String? {
+            if (thisWeek.size < 3) return null
+            val hm = { m: Double -> val t = Math.round(m).toInt(); if (t >= 60) "${t / 60} h ${t % 60} min" else "$t min" }
+            val now = thisWeek.average()
+            val head = "Screen time this week: ${hm(now)} a day"
+            if (lastWeek.size < 3) return "$head."
+            val was = lastWeek.average()
+            return head + when {
+                now <= was * 0.9 -> ", down from ${hm(was)}."
+                now >= was * 1.1 -> ", up from ${hm(was)}."
+                else -> ", about the same as last week."
+            }
+        }
         const val MIN_PAIRS = 7 // locked: never claim a pattern from less than a week of data
         val BODY_METRICS = setOf("sleep_h", "steps", "hr_avg", "rhr", "kcal", "protein_g", "exercise_min")
         private val KEY = Regex("^[a-z_]{2,30}$")
@@ -94,7 +122,7 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
     override suspend fun handle(msg: SeedMessage): JSONObject? {
         when (msg.type) {
             Msg.ACT -> return act(msg.payload.optString("tool"), msg.payload.optJSONObject("args") ?: JSONObject())
-            Msg.BRIEF -> return JSONObject().put("lines", org.json.JSONArray(briefLines(msg.payload.optString("kind"))))
+            Msg.BRIEF -> return JSONObject().put("lines", JSONArray(if (msg.payload.optString("kind") == "ask") Asked.lines(this, msg.payload) else briefLines(msg.payload.optString("kind"))))
         }
         if (msg.type != Msg.METRIC) return null
         if (msg.payload.has("app")) { onAppData(msg.payload); return SeedRuntime.ok() }
@@ -148,6 +176,12 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
     fun todayMood(): Pair<Int, String>? =
         db.readableDatabase.rawQuery("SELECT score, word FROM mood WHERE date = ?", arrayOf(LocalDate.now(zone).toString())).use { c ->
             if (c.moveToFirst()) c.getInt(0) to (c.getString(1) ?: "") else null
+        }
+
+    /** "4/5 (calm)", or null if no mood was logged that day. */
+    fun moodOn(date: LocalDate): String? =
+        db.readableDatabase.rawQuery("SELECT score, word FROM mood WHERE date = ?", arrayOf(date.toString())).use { c ->
+            if (c.moveToFirst()) "${c.getInt(0)}/5" + (c.getString(1)?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: "") else null
         }
 
     fun recentInsights(n: Int): List<Pair<Long, String>> =
@@ -315,6 +349,10 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
                 var prev = 0
                 for (i in 7..13) prev += Focus.minutesOn(ctx, today.minusDays(i.toLong()))
                 out.add(focusWeekLine(f, prev))
+                moodWeekLine((0..6).mapNotNull { metric("mood", today.minusDays(it.toLong())) },
+                    (7..13).mapNotNull { metric("mood", today.minusDays(it.toLong())) })?.let { out.add(it) }
+                screenWeekLine((1..7).mapNotNull { metric("screen_min", today.minusDays(it.toLong())) },
+                    (8..14).mapNotNull { metric("screen_min", today.minusDays(it.toLong())) })?.let { out.add(it) }
                 recentInsights(1).firstOrNull()?.let { out.add("Pattern: ${it.second}") }
                 out.addAll(Routines.weekLines(this))
                 Breaks.weekLine(this)?.let { out.add(it) }

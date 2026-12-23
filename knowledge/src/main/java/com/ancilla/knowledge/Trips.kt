@@ -24,15 +24,15 @@ object Trips {
     private fun save(kb: KnowledgeBrain, a: JSONArray) = kb.store.put("trips", a.toString())
 
     fun plan(kb: KnowledgeBrain, place: String, date: String): String {
-        if (place.isBlank()) return "Where are they going?"
+        if (place.isBlank()) return "Where are you going?"
         val d = try { LocalDate.parse(date.trim()) } catch (e: DateTimeParseException) { null }
-            ?: return "Which day? Please give it as a date, like ${LocalDate.now().plusDays(7)}."
+            ?: return "Which day is the trip to ${place.trim()}?"
         val a = load(kb)
         a.put(JSONObject().put("place", place.trim().take(80)).put("date", d.toString()).put("reminded", false))
         save(kb, a)
         kb.journal("Planned a field trip to $place on $d.")
         val summer = d.monthValue in listOf(11, 12, 1, 2, 3)
-        return "Trip to $place on $d saved. I'll send the kit list the day before." +
+        return "Trip saved: $place, ${com.ancilla.seed.Days.ahead(d, LocalDate.now())}. I'll send the kit list the day before." +
             (if (summer) " It's the hot season, so start early and carry extra water." else "") +
             " Check the tenement map for who holds the ground, and tell someone your route and return time."
     }
@@ -78,7 +78,7 @@ object Trips {
     }
 
     fun logFind(kb: KnowledgeBrain, what: String, where: String, note: String): String {
-        if (what.isBlank()) return "What did they find?"
+        if (what.isBlank()) return "What did you find?"
         val place = where.ifBlank { upcoming(kb).firstOrNull { it.optString("date") == LocalDate.now().toString() }?.optString("place") ?: "" }
         val text = "Find: $what" + (if (place.isNotBlank()) " at $place" else "") + " on ${LocalDate.now()}." + (if (note.isNotBlank()) " $note" else "")
         Bus.send(kb.ctx, Seeds.MEMORY, Msg.STORE, JSONObject().put("kind", "find").put("importance", 0.6).put("text", text))

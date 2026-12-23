@@ -7,7 +7,6 @@ import android.util.Log
 import com.ancilla.core.Chat
 import com.ancilla.core.CoreBrain
 import com.ancilla.core.Persona
-import com.ancilla.core.Tools
 import com.ancilla.seed.Ai
 import com.ancilla.seed.SeedRuntime
 import com.ancilla.seed.Seeds
@@ -53,7 +52,7 @@ class PerfModelActivity : Activity() {
             // Telling the model what a tool did: carrying on in the same exchange, or asking everything again.
             "follow" -> {
                 val core = SeedRuntime.brain(this, Seeds.CORE) as CoreBrain
-                val system = Persona.system(this, core, Persona.MODE_GUIDE, Tools.describe(this))
+                val system = Persona.system(this, core, Persona.MODE_GUIDE, emptySet())
                 val said = "I had two glasses of water"
                 val prompt = Chat.gather(this, said) + "\n\nThey say: $said /no_think"
                 val told = "You used the tool log_water. Result: Logged 2 glasses.\nNow reply to them in one or two sentences. Do not use another tool. /no_think"

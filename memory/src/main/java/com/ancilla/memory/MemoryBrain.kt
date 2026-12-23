@@ -82,13 +82,13 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
             Msg.QUERY -> {
                 val ask = Recall.read(p.optString("text"), LocalDateTime.now(), p.optString("before"))
                 val hits = search(ask, p.optInt("k", 6), counts = ask.question)
-                JSONObject().put("results", JSONArray(hits.map { it.toJson() })).put("newestFirst", ask.newest)
+                JSONObject().put("results", JSONArray(hits.map { it.toJson().put("onlyAsked", Recall.onlyAsked(it.kind, it.text)) })).put("newestFirst", ask.newest)
                     .put("askedAbout", ask.span?.label ?: "")
             }
             Msg.ACT -> if (p.optString("tool") == "remember") {
                 val t = p.optJSONObject("args")?.optString("text")?.trim().orEmpty()
                 if (t.isBlank()) JSONObject().put("message", "What should I remember?")
-                else { remember("note", t, 0.8, "You"); JSONObject().put("message", "I'll remember that.") }
+                else { remember("note", t, 0.8, "You"); JSONObject().put("message", "Saved to memory: ${Text.clip(t, 120).trimEnd('.')}.") }
             } else null
             Msg.BRIEF -> JSONObject().put("lines", JSONArray(briefLines(p.optString("kind"))))
             else -> null

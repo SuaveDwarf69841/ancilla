@@ -213,7 +213,9 @@ object Ai {
             return try {
                 val config = ConversationConfig(
                     systemInstruction = Contents.of(system),
-                    samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = temperature, seed = 0),
+                    // 0 means the single likeliest word every time, which is how a choice should be made.
+                    samplerConfig = if (temperature <= 0.0) SamplerConfig(topK = 1, topP = 1.0, temperature = 1.0, seed = 0)
+                        else SamplerConfig(topK = 40, topP = 0.95, temperature = temperature, seed = 0),
                 )
                 val conv = e.createConversation(config)
                 var keep = false

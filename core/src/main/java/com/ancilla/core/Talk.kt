@@ -293,7 +293,7 @@ object Talk {
         }.await()
         guide(ctx).let { if (it != before) guiding = it != null }
         val text = r?.text ?: "I couldn't think just now. Check that a model is loaded in Settings."
-        state.update { it.copy(leaf = text + (r?.toolResult?.let { t -> "\n\n$t" } ?: "")) }
+        state.update { it.copy(leaf = text) }
         return text
     }
 

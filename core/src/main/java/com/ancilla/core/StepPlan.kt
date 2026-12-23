@@ -1,6 +1,7 @@
 package com.ancilla.core
 
 import com.ancilla.core.CoreDb.Goal
+import com.ancilla.seed.About
 import com.ancilla.seed.Text
 import java.time.DayOfWeek
 import java.time.Instant
@@ -170,6 +171,33 @@ object StepPlan {
         return tree.roots.flatMap { tree.ready(it) }.filter { it.moved >= STUCK && it.day == null }.sortedByDescending { it.moved }
     }
 
+    /** A goal their question names, as a plain answer to "what's next for the markets?". */
+    fun named(open: List<Goal>, question: String, today: LocalDate): List<String> {
+        val tree = Tree(open)
+        return open.filter { !isStep(it) && About.names(question, it.title) }.take(2).map { g ->
+            "What's next for their goal \"${g.title.trimEnd('.', ' ')}\": " + (tree.next(g)?.let { s -> s.title.trimEnd('.', ' ') + (s.day?.let { " (${dayPhrase(maxOf(it, today), today)})" } ?: "") } ?: "no step chosen yet") + "."
+        }
+    }
+
+    /** What Talk may say about the goals: today's steps ([on]), what's finished, then each goal with the step that comes next. */
+    fun facts(open: List<Goal>, on: List<Goal>, done: List<Goal>, today: LocalDate): List<String> {
+        val tree = Tree(open)
+        if (tree.roots.isEmpty() && done.isEmpty()) return listOf("Goals: none set.")
+        fun t(g: Goal) = g.title.trimEnd('.', ' ')
+        fun at(g: Goal) = g.day?.let { " (${dayPhrase(maxOf(it, today), today)})" } ?: ""
+        val (own, goals) = tree.roots.partition { isStep(it) }
+        val shown = on.map { it.id }.toSet()
+        val other = own.filter { it.id !in shown }.sortedBy { it.day ?: LocalDate.MAX }
+        return listOfNotNull(
+            // The number first: asked for "the steps", a small model otherwise gives the first and stops.
+            if (on.isEmpty()) "Steps for today: none." else "${on.size} step${if (on.size == 1) "" else "s"} for today: ${on.joinToString("; ") { t(it) }}.",
+            if (done.isEmpty()) null else "${done.size} step${if (done.size == 1) "" else "s"} finished today: ${done.joinToString("; ") { t(it) }}.",
+        ) + goals.take(5).map { g ->
+            "Goal${when (g.level) { "month" -> " for this month"; "year" -> " for this year"; "life" -> " for life"; else -> "" }}: ${t(g)}. " +
+                (tree.next(g)?.let { "Next step: ${t(it)}${at(it)}." } ?: "It has no next step yet.")
+        } + listOfNotNull(if (other.isEmpty()) null else "Other steps: ${other.take(5).joinToString("; ") { t(it) + at(it) }}.")
+    }
+
     // ---- days and times in words
 
     fun dayWord(day: LocalDate, today: LocalDate): String = when (val n = java.time.temporal.ChronoUnit.DAYS.between(today, day)) {
@@ -265,15 +293,16 @@ object StepPlan {
     // ---- finding a step by what was said
 
     /** The step they mean. More than one means it isn't clear; none means nothing fits. */
-    fun match(open: List<Goal>, said: String): List<Goal> {
+    fun match(open: List<Goal>, said: String): List<Goal> = match(open.filter { isStep(it) }, said) { it.title }
+
+    fun <T> match(steps: List<T>, said: String, title: (T) -> String): List<T> {
         val s = said.trim().trim('"', '.').lowercase()
         if (s.isEmpty()) return emptyList()
-        val steps = open.filter { isStep(it) }
-        steps.filter { it.title.lowercase() == s }.takeIf { it.isNotEmpty() }?.let { return it.take(1) }
-        steps.filter { it.title.lowercase().contains(s) }.takeIf { it.isNotEmpty() }?.let { return it }
+        steps.filter { title(it).lowercase() == s }.takeIf { it.isNotEmpty() }?.let { return it.take(1) }
+        steps.filter { title(it).lowercase().contains(s) }.takeIf { it.isNotEmpty() }?.let { return it }
         val want = Text.terms(s).map { Text.stem(it) }.toSet()
         if (want.isEmpty()) return emptyList()
-        val scored = steps.map { g -> g to Text.terms(g.title).map { Text.stem(it) }.toSet().let { t -> t.count { it in want } / want.size.toDouble() } }
+        val scored = steps.map { g -> g to Text.terms(title(g)).map { Text.stem(it) }.toSet().let { t -> t.count { it in want } / want.size.toDouble() } }
         val best = scored.maxOfOrNull { it.second } ?: 0.0
         return if (best < 0.5) emptyList() else scored.filter { it.second == best }.map { it.first }
     }

@@ -165,7 +165,10 @@ class TodayTab(private val a: MainActivity) : Tab {
                 btnRow(Triple(no, Btn.QUIET) { act(false) }, Triple(yes, Btn.PRIMARY) { act(true) })
             }
         }
-        for (p in Tools.pending(a)) ask(Seeds.CORE, sentence(p), if (p.tool == "app_write") Connect.sentence(a, p.args).second else "", "Yes, do it", "No") { ok -> Tools.decide(a, p.id, ok).let { if (ok) a.tell(it) } }
+        for (p in Tools.pending(a)) {
+            val (what, note) = if (p.tool == "app_write") Connect.sentence(a, p.args) else Tools.sentence(p.tool, p.args, p.summary) to ""
+            ask(Seeds.CORE, what, note, "Yes, do it", "No") { ok -> Tools.decide(a, p.id, ok).let { if (ok) a.tell(it) } }
+        }
         for ((key, p) in a.core.governor.approvals()) {
             val t = p.optString("target")
             ask(t, "A new kind of ability for ${Seeds.name(t)}: ${Proposals.describe(p)}", p.optString("reason"), "Allow", "No") { ok ->
@@ -173,16 +176,6 @@ class TodayTab(private val a: MainActivity) : Tab {
             }
         }
         for ((app, title, why) in Connect.pendingApprovals(a)) ask(app.part, title, why, "Allow", "Not now") { ok -> Connect.approve(a, app, ok) }
-    }
-
-    private fun sentence(p: Tools.Pending): String {
-        val g = p.args
-        return when (p.tool) {
-            "set_alarm" -> "Set an alarm for %02d:%02d".format(g.optInt("hour"), g.optInt("minute")) + g.optString("label").let { if (it.isBlank()) "?" else ", \"$it\"?" }
-            "add_goal" -> "Add a goal for this ${g.optString("level", "year")}: \"${g.optString("title")}\"?"
-            "app_write" -> Connect.sentence(a, g).first
-            else -> p.summary.replaceFirstChar { it.uppercase() } + "?"
-        }
     }
 
     // ---- your day

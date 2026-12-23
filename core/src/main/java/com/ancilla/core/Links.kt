@@ -1,5 +1,8 @@
 package com.ancilla.core
 
+import com.ancilla.seed.About
+import com.ancilla.seed.Days
+import org.json.JSONObject
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -115,17 +118,50 @@ object Links {
         return AT.replace(s) { m -> try { LocalDateTime.parse(m.value).format(DAY_TIME) } catch (e: Exception) { m.value } }
     }
 
-    // ------------------------------------------------------------------ what a question is about
+    // ------------------------------------------------------------------ what an app shared, as records Leaf answers from
 
-    private val ABOUT = linkedMapOf(
-        "nightwise" to Regex("(?i)\\b(nightwise|sleep|slept|bed|bedtime|sleep debt|tired)\\b"),
-        "dailylog" to Regex("(?i)\\b(daily ?log|calories|kcal|protein|water|weigh|weight|habits?|workouts?)\\b"),
-        "rockgem" to Regex("(?i)\\b(rock (and|&) gem|finds?|found|collection|trip|prospecting)\\b"),
-        "workshop" to Regex("(?i)\\b(workshop|business|jobs?|invoices?|stock|sales?|sold|customers?|approvals?|bas|gst)\\b"),
+    /** "today", "yesterday", "on Monday", "on 3 Dec", or "on a day Leaf can't tell". */
+    fun on(day: LocalDate?, today: LocalDate): String =
+        if (day == null) "on a day Leaf can't tell" else Days.past(day, today).let { if (it == "today" || it == "yesterday") it else "on $it" }
+
+    private fun num(d: JSONObject, key: String): Double? = d.optDouble(key).takeIf { !it.isNaN() }
+
+    /** Water, weight and food by the day come from Body, which keeps them; this is Daily Log's own line for the day. */
+    fun dailyLog(d: JSONObject, about: Set<String>, day: LocalDate?, today: LocalDate): List<String> = listOfNotNull(
+        if (about.any { it in setOf(About.FOOD, About.WATER, About.BODY) }) d.optString("today").ifBlank { null }?.let { "Daily Log ${on(day, today)}: ${it.trimEnd('.')}." } else null,
+        if (About.TRAINING in about) num(d, "workouts_today")?.let { "Workouts in Daily Log ${on(day, today)}: ${plain(it)}." } else null,
+        if (About.HABITS in about) num(d, "habits_pct")?.let { "Habits done in Daily Log ${on(day, today)}: ${plain(it)}%." } else null,
     )
 
-    /** Which apps' news bears on a question. */
-    fun about(question: String): List<String> = ABOUT.filter { it.value.containsMatchIn(question) }.keys.toList()
+    fun nightwise(d: JSONObject, about: Set<String>, day: LocalDate?, today: LocalDate): List<String> = if (About.SLEEP !in about) emptyList() else listOfNotNull(
+        d.optString("sleep_debt").ifBlank { null }?.let { "Sleep debt, from Nightwise${if (day == today) "" else " ${on(day, today)}"}: ${it.trimEnd('.')}." },
+        num(d, "last_mood")?.let { "How they rated their last morning in Nightwise: ${plain(it)} out of 5." },
+    )
+
+    fun rockGem(d: JSONObject, about: Set<String>, now: LocalDateTime): List<String> {
+        if (About.TRIPS !in about) return emptyList()
+        val finds = d.optJSONArray("recent_finds")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
+        return listOfNotNull(
+            trip(d.optString("next_trip"), now)?.let { "Next trip in Rock & Gem Guide: $it." },
+            num(d, "finds_total")?.let { "Finds logged in Rock & Gem Guide: ${plain(it)}." },
+            finds.take(6).map { f -> listOf(f.optString("name"), f.optString("where"), day(f.optString("date"))).filter { it.isNotBlank() }.joinToString(", ") }
+                .filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }?.let { "Latest finds in Rock & Gem Guide: ${it.joinToString("; ")}." },
+        )
+    }
+
+    // ------------------------------------------------------------------ who or what a message names
+
+    /** Whether they name an app: "daily log", "dailylog", "rock and gem". Leaf also has a workshop list, so Workshop alone counts only as "workshop app" or "in Workshop". */
+    fun named(said: String, app: String): Boolean {
+        val s = said.lowercase(Locale.ENGLISH).replace("&", "and")
+        return when (app.lowercase(Locale.ENGLISH).replace("&", "and").substringBefore(' ')) {
+            "daily", "dailylog" -> Regex("\\bdaily ?log\\b").containsMatchIn(s)
+            "rock", "rockgem" -> Regex("\\brock( and |-?)?gem\\b").containsMatchIn(s)
+            "nightwise" -> "nightwise" in s
+            "workshop" -> Regex("\\bworkshop app\\b").containsMatchIn(s) || Regex("\\b(in|into|to) Workshop\\b(?! list)").containsMatchIn(said)
+            else -> false
+        }
+    }
 
     /** First names that are also ordinary words, plenty of them stones: on their own they don't mean the person. */
     private val WORDS = ("will may june april august grace hope faith joy rose ruby jade opal pearl amber gem jasper garnet coral crystal " +

@@ -151,6 +151,18 @@ class StepPlanTest {
         assertEquals(listOf(4L), hit("dopping the jasper"))
     }
 
+    @Test fun `Talk gets each goal with the step that comes next`() {
+        val all = ladder.with(3) { it.copy(day = today) } + Goal(7, null, "day", "Ring the dentist.", day = today.plusDays(1))
+        assertEquals(listOf("1 step for today: Sort the rough into cut and keep.",
+            "Goal for this year: Cut and set my first faceted stone. Next step: Sort the rough into cut and keep (today).",
+            "Goal for this year: Sell at three new markets. Next step: Ring the market organiser.",
+            "Other steps: Ring the dentist (tomorrow)."), StepPlan.facts(all, StepPlan.on(all, today), emptyList(), today))
+        assertEquals(listOf("What's next for their goal \"Sell at three new markets\": Ring the market organiser."), StepPlan.named(all, "what's next for selling at the markets?", today))
+        assertEquals(emptyList<String>(), StepPlan.named(all, "how did I sleep?", today))
+        assertEquals("said outright", listOf("Goals: none set."), StepPlan.facts(emptyList(), emptyList(), emptyList(), today))
+        assertEquals(listOf("Steps for today: none.", "Goal for life: Learn to weld. It has no next step yet."), StepPlan.facts(listOf(Goal(1, null, "life", "Learn to weld")), emptyList(), emptyList(), today))
+    }
+
     @Test fun `the briefing leads with the step and what it's for`() {
         val all = ladder.with(3) { it.copy(day = today) }
         assertEquals(listOf("Today's step is \"Sort the rough into cut and keep\", about 10 minutes, toward \"Finish three practice cabochons\"."),
