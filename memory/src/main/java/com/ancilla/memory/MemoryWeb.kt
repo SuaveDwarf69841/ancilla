@@ -4,7 +4,12 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.text.Spannable
+import android.text.SpannableStringBuilder
+import android.text.style.ForegroundColorSpan
+import android.view.GestureDetector
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.View
 import com.ancilla.seed.Look
 import com.ancilla.seed.Seeds
@@ -18,9 +23,10 @@ import kotlin.math.sqrt
 
 /**
  * The web of memories, drawn: a dot for each memory and a line for each link. Memories that
- * belong together pull close. Bright dots are vivid, faint ones are compressed. Tap one to read it.
+ * belong together pull close. Bright dots are vivid, faint ones are compressed, and the colour is the
+ * part of Leaf it came from. Tap one to read it. With [explore] you can also drag and pinch.
  */
-class MemoryWeb(ctx: Context, private val nodes: List<MemoryBrain.Hit>, private val links: List<Triple<Long, Long, Double>>, private val onPick: (MemoryBrain.Hit) -> Unit) : View(ctx) {
+class MemoryWeb(ctx: Context, private val nodes: List<MemoryBrain.Hit>, private val links: List<Triple<Long, Long, Double>>, private val explore: Boolean = false, private val onPick: (MemoryBrain.Hit) -> Unit) : View(ctx) {
     private val d = resources.displayMetrics.density
     private val pal = Look.p(ctx)
     private val hue = Look.part(ctx, Seeds.MEMORY)
@@ -72,14 +78,43 @@ class MemoryWeb(ctx: Context, private val nodes: List<MemoryBrain.Hit>, private 
         for (i in v.indices) v[i] = (from + to) / 2 + (v[i] - (lo + hi) / 2) * scale
     }
 
-    /** Up to five short names for the best-connected memories, using the words that set each one apart. */
-    private val names: List<Pair<Int, String>> = run {
-        val terms = nodes.map { Text.terms(it.text).distinct() }
-        val common = terms.flatten().groupingBy { it }.eachCount()
-        nodes.indices.filter { degree[it] > 0 }.sortedByDescending { degree[it] }.mapNotNull { i ->
-            val keep = terms[i].sortedBy { common[it] ?: 0 }.take(2).toSet()
-            terms[i].filter { it in keep }.joinToString(" ").takeIf { it.isNotBlank() }?.let { i to it }
-        }.distinctBy { it.second }
+    /** Groups of linked memories, each named by the word its members share. */
+    private val topics = Topics.of(nodes.map { Text.terms(it.text) }, pairs)
+
+    private val hues = nodes.map { Look.part(ctx, source(it.kind)) }
+
+    // Where the page is looking, when you can move around in it.
+    private var zoom = 1f
+    private var panX = 0f
+    private var panY = 0f
+    private fun sx(i: Int) = (x[i] - width / 2f) * zoom + width / 2f + panX
+    private fun sy(i: Int) = (y[i] - height / 2f) * zoom + height / 2f + panY
+
+    private fun look(z: Float, px: Float, py: Float) {
+        zoom = z.coerceIn(1f, 6f)
+        val mx = width * (zoom - 0.4f) / 2; val my = height * (zoom - 0.4f) / 2
+        panX = px.coerceIn(-mx, mx); panY = py.coerceIn(-my, my)
+        invalidate()
+    }
+
+    private val pinch = ScaleGestureDetector(ctx, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+        override fun onScale(g: ScaleGestureDetector): Boolean {
+            val z = (zoom * g.scaleFactor).coerceIn(1f, 6f); val by = z / zoom
+            // Keep whatever is under the fingers in place.
+            val fx = g.focusX - width / 2f; val fy = g.focusY - height / 2f
+            look(z, fx - (fx - panX) * by, fy - (fy - panY) * by)
+            return true
+        }
+    })
+    private val hands = GestureDetector(ctx, object : GestureDetector.SimpleOnGestureListener() {
+        override fun onDown(e: MotionEvent) = true
+        override fun onSingleTapUp(e: MotionEvent): Boolean { pick(e.x, e.y); return true }
+        override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean { if (explore) look(zoom, panX - dx, panY - dy); return explore }
+    })
+
+    private fun pick(px: Float, py: Float) {
+        val i = nodes.indices.minByOrNull { hypot(sx(it) - px, sy(it) - py) } ?: return
+        if (hypot(sx(i) - px, sy(i) - py) < 32 * d) onPick(nodes[i])
     }
 
     private fun size(i: Int) = (4f + 1.7f * sqrt(degree[i].toFloat())) * d
@@ -89,35 +124,56 @@ class MemoryWeb(ctx: Context, private val nodes: List<MemoryBrain.Hit>, private 
         for ((i, j, w) in pairs) {
             line.strokeWidth = (0.8f + 1.6f * w.coerceAtMost(1f)) * d
             line.color = Look.fade(hue, (0.16f + 0.4f * w).coerceAtMost(0.55f))
-            c.drawLine(x[i], y[i], x[j], y[j], line)
+            c.drawLine(sx(i), sy(i), sx(j), sy(j), line)
         }
         for (i in nodes.indices) {
             val s = size(i)
-            if (dark) { dot.color = Look.fade(hue, 0.14f); c.drawCircle(x[i], y[i], s * 2.1f, dot) }
-            dot.color = Look.wash(hue, pal.surface, when (nodes[i].tier) { 0 -> 1f; 1 -> 0.6f; else -> 0.32f })
-            c.drawCircle(x[i], y[i], s, dot)
+            if (dark) { dot.color = Look.fade(hues[i], 0.14f); c.drawCircle(sx(i), sy(i), s * 2.1f, dot) }
+            dot.color = Look.wash(hues[i], pal.surface, when (nodes[i].tier) { 0 -> 1f; 1 -> 0.6f; else -> 0.32f })
+            c.drawCircle(sx(i), sy(i), s, dot)
         }
         // Name only a few, and never one on top of another, so the web stays readable.
         val taken = ArrayList<RectF>()
-        for ((i, name) in names) {
-            if (taken.size == 5) break
+        for (t in topics) {
+            if (taken.size >= 5 * zoom) break
+            val i = t.hub; val name = t.name.replaceFirstChar { it.uppercase() }
+            if (sx(i) < 0 || sx(i) > width || sy(i) < 0 || sy(i) > height) continue
             val half = txt.measureText(name) / 2
-            val cx = x[i].coerceIn(half + 8 * d, max(half + 8 * d, width - half - 8 * d)); val base = y[i] + size(i) + 14 * d
+            val cx = sx(i).coerceIn(half + 8 * d, max(half + 8 * d, width - half - 8 * d)); val base = sy(i) + size(i) + 14 * d
             val r = RectF(cx - half - 4 * d, base - 13 * d, cx + half + 4 * d, base + 5 * d)
-            if (taken.any { RectF.intersects(it, r) } || nodes.indices.any { it != i && r.contains(x[it], y[it]) }) continue
+            if (taken.any { RectF.intersects(it, r) } ) continue
             taken.add(r)
-            txt.style = Paint.Style.STROKE; txt.strokeWidth = 4 * d; txt.color = pal.surface; c.drawText(name, cx, base, txt)
+            txt.style = Paint.Style.STROKE; txt.strokeWidth = 4 * d; txt.color = if (explore) pal.bg else pal.surface; c.drawText(name, cx, base, txt)
             txt.style = Paint.Style.FILL; txt.color = pal.ink; c.drawText(name, cx, base, txt)
         }
     }
 
     @Suppress("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        if (e.action == MotionEvent.ACTION_DOWN) return true
-        if (e.action == MotionEvent.ACTION_UP) {
-            val i = nodes.indices.minByOrNull { hypot(x[it] - e.x, y[it] - e.y) } ?: return true
-            if (hypot(x[i] - e.x, y[i] - e.y) < 32 * d) onPick(nodes[i])
-        }
+        if (explore) pinch.onTouchEvent(e)
+        if (!pinch.isInProgress) hands.onTouchEvent(e)
         return true
+    }
+
+    companion object {
+        /** The part of Leaf a memory came from, which gives it its colour. */
+        private fun source(kind: String) = when (kind) {
+            "body", "bodyweight", "fuel" -> Seeds.BODY
+            "mood", "insight", "habit", "focus", "journal", "winddown", "doomscroll" -> Seeds.MIND
+            "knowledge", "find", "field", "trip", "project", "tutor" -> Seeds.KNOWLEDGE
+            else -> Seeds.MEMORY
+        }
+
+        /** What the colours mean, or null while there is only one. */
+        fun legend(ctx: Context, nodes: List<MemoryBrain.Hit>): CharSequence? {
+            val here = nodes.map { source(it.kind) }.toSet()
+            if (here.size < 2) return null
+            val out = SpannableStringBuilder()
+            for ((part, name) in listOf(Seeds.MEMORY to "Notes and chats", Seeds.BODY to "Body", Seeds.MIND to "Mind", Seeds.KNOWLEDGE to "Learning and finds")) if (part in here) {
+                if (out.isNotEmpty()) out.append("   ")
+                out.append("\u25CF", ForegroundColorSpan(Look.part(ctx, part)), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE).append("\u00A0").append(name.replace(' ', '\u00A0'))
+            }
+            return out
+        }
     }
 }
