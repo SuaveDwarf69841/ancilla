@@ -239,6 +239,15 @@ def rest_day():
     show("com.ancilla.body.TrainingActivity"); need("Today's session")
 
 
+def skills():
+    """Tapping a branch of the tree goes to that skill's card."""
+    show("com.ancilla.core.StatsActivity"); time.sleep(1)
+    b = next(n["bounds"] for n in nodes() if n["content-desc"].startswith("Your skills: Rest "))
+    l, t, r, _ = map(int, re.findall(r"\d+", b))
+    adb("shell", "input", "tap", str(l + (r - l) * 3 // 4), str(t + 150)); time.sleep(2)  # Trade, the top branch on the right
+    need("Trade"); need("At 30: cash-flow forecast in the business sidekick"); shot("skills")
+
+
 def widget():
     """Ticks the next step off from the home screen widget, and checks Leaf agrees."""
     show(".WidgetPreviewActivity".replace(".", PKG + ".", 1))
@@ -313,6 +322,7 @@ for flow in (
     welcome,
     steps,
     rest_day,
+    skills,
     widget,
     tabs,
     lock,
