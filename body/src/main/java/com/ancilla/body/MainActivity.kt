@@ -127,7 +127,7 @@ class MainActivity : SeedActivity() {
         }
     }
 
-    private class Facts(val today: Map<String, Double>, val nights: List<Pair<LocalDate, Double?>>, val ready: Coach.Readiness?, val water: Double, val last: Long, val connected: Boolean, val session: Program.Session?)
+    private class Facts(val today: Map<String, Double>, val nights: List<Pair<LocalDate, Double?>>, val ready: Coach.Readiness?, val water: Double, val last: Long, val connected: Boolean, val session: Program.Session?, val steps: Int?)
 
     override fun onRefreshed() {
         lifecycleScope.launch {
@@ -135,7 +135,7 @@ class MainActivity : SeedActivity() {
             suspend fun gather(granted: Boolean) = withContext(Dispatchers.IO) {
                 val d = LocalDate.now()
                 val nights = (6 downTo 0).map { i -> d.minusDays(i.toLong()).let { it to body.day(it.toString())["sleep_h"] } }
-                Facts(body.day(d.toString()), nights, body.coach.readiness(), Logs.total(body, "water", d), body.store.getLong("lastSync"), granted, Program.session(body))
+                Facts(body.day(d.toString()), nights, body.coach.readiness(), Logs.total(body, "water", d), body.store.getLong("lastSync"), granted, Program.session(body), Steps.target(body))
             }
             if (!drawn) { drawn = true; draw(gather(granted = true)) }
             val granted = withContext(Dispatchers.IO) {
@@ -170,7 +170,7 @@ class MainActivity : SeedActivity() {
         }
         fun num(k: String, fmt: String) = f.today[k]?.let { fmt.format(it) } ?: "–"
         facts.tiles(
-            { stat(S.drawable.i_steps, hue, num("steps", "%,.0f"), "", "Steps") },
+            { stat(S.drawable.i_steps, hue, num("steps", "%,.0f"), "", f.steps?.let { "Steps, aim %,d".format(it) } ?: "Steps") },
             { stat(S.drawable.i_heart, hue, num("rhr", "%.0f"), "bpm", "Resting heart") },
         )
         facts.tiles(
@@ -197,7 +197,7 @@ class MainActivity : SeedActivity() {
         training.card(pad = 8, top = 0) {
             val s = f.session
             val left = s?.items?.count { it.done == null } ?: 0
-            navRow(S.drawable.i_workout, when { s == null -> "Rest day"; left == 0 -> "All done for today"; s.light -> "A light session"; s.deload -> "A lighter week"; else -> "Today's session" },
+            navRow(S.drawable.i_workout, when { s == null -> "Rest day"; left == 0 -> "All done for today"; s.returning > 0 -> "Welcome back, an easy one"; s.light -> "A light session"; s.deload -> "A lighter week"; else -> "Today's session" },
                 s?.items?.joinToString(", ") { it.rung.name }?.replaceFirstChar { it.uppercase() } ?: "You're low on rest, so let today be easy", hue) {
                 startActivity(Intent(this@MainActivity, TrainingActivity::class.java))
             }
