@@ -36,10 +36,13 @@ class CoreDb(ctx: Context) : SecureDb(ctx, "core.db", 3) {
         }
         if (oldVersion < 3) {
             // The day a step is planned for (none: it waits its turn), its rough size, and how often it has moved on.
-            db.execSQL("ALTER TABLE goals ADD COLUMN day TEXT")
-            db.execSQL("ALTER TABLE goals ADD COLUMN minutes INTEGER NOT NULL DEFAULT 0")
-            db.execSQL("ALTER TABLE goals ADD COLUMN moved INTEGER NOT NULL DEFAULT 0")
-            db.execSQL("UPDATE goals SET day = date(created / 1000, 'unixepoch', 'localtime') WHERE level = 'day' AND status = 'open'")
+            // The oldest backups don't say which version they hold, so look before adding.
+            val has = db.rawQuery("SELECT name FROM pragma_table_info('goals')", arrayOf<String>()).use { c -> HashSet<String>().apply { while (c.moveToNext()) add(c.getString(0)) } }
+            if ("day" !in has) {
+                db.execSQL("ALTER TABLE goals ADD COLUMN day TEXT")
+                db.execSQL("UPDATE goals SET day = date(created / 1000, 'unixepoch', 'localtime') WHERE level = 'day' AND status = 'open'")
+            }
+            for (n in listOf("minutes", "moved")) if (n !in has) db.execSQL("ALTER TABLE goals ADD COLUMN $n INTEGER NOT NULL DEFAULT 0")
         }
     }
 
