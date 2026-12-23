@@ -164,13 +164,16 @@ def lock():
         need(title); adb("shell", "input", "text", PIN); adb("shell", "input", "keyevent", "ENTER"); time.sleep(3)
 
     def shut(where, secret):
-        need("Unlock Leaf")  # Android's own prompt, straight away
-        back(); need("Leaf is locked")
+        need("Unlock Leaf")  # Android's own prompt, straight away; its pictures come out black
+        for _ in range(3):  # the first Back only closes the keyboard
+            back()
+            if find("Leaf is locked"): break
+        need("Leaf is locked")
         if find(secret): raise AssertionError(f"'{secret}' shows on {where} while Leaf is locked")
 
     adb("shell", "locksettings", "set-pin", PIN)
     try:
-        show(*PRIVACY); tap("Lock Leaf", wait=3); shot("lock-asks"); pin("Lock Leaf"); need("Keep Leaf off the lock screen"); shot("lock-on")
+        show(*PRIVACY); tap("Lock Leaf", wait=3); pin("Lock Leaf"); need("Keep Leaf off the lock screen"); shot("lock-on")
         adb("shell", "input", "keyevent", "HOME"); time.sleep(1.5)
         adb("shell", "am", "start", "-W", "-n", f"{PKG}/com.ancilla.core.MainActivity"); time.sleep(3)
         need("Talk")  # back within a minute: no need to ask again
