@@ -82,12 +82,14 @@ object Tools {
         return call to reply.removeRange(m.range).trim()
     }
 
-    /** The part of a half-written reply that can be shown: no tool call, not even the start of one. */
+    /**
+     * The part of a half-written reply that can be shown: no tool call, not even the start of one.
+     * After a real call nothing more shows, because Leaf answers again once the tool has run.
+     */
     fun visible(soFar: String): String {
-        val at = soFar.indexOf('<')
-        if (at < 0) return soFar.trim()
-        val rest = soFar.substring(at)
-        return (if (rest.startsWith("<tool>") || "<tool>".startsWith(rest)) soFar.substring(0, at) else soFar).trim()
+        val words = TAG.find(soFar)?.let { soFar.substring(0, it.range.first) } ?: soFar.replace(BROKEN, "")
+        val at = words.lastIndexOf('<')
+        return (if (at >= 0 && "<tool>".startsWith(words.substring(at))) words.substring(0, at) else words).trim()
     }
 
     /** Run or queue a tool call. Returns a short, plain result for Leaf to report. */
