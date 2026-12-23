@@ -12,6 +12,7 @@ import com.ancilla.knowledge.KnowledgeDb
 import com.ancilla.knowledge.Packs
 import com.ancilla.knowledge.Projects
 import com.ancilla.memory.MemoryBrain
+import com.ancilla.memory.MemoryDb
 import com.ancilla.mind.MindBrain
 import com.ancilla.mind.MindDb
 import com.ancilla.seed.LeafDb
@@ -130,6 +131,18 @@ class DemoActivity : Activity() {
             "Prase and jasper both show conchoidal fracture", "Early market means bed by ten the night before",
         )) m.remember("note", t, if (t.startsWith("Remember")) 0.9 else 0.5, "You")
         m.query("jasper polishing", 5); m.query("sleep and coffee", 5)
+
+        // Searches against the real database: by day, newest first, other word forms, a long memory's last words, nothing to find.
+        val db: MemoryDb = field(m, "db")
+        val long = m.remember("journal", (1..60).joinToString(" ") { "filler" + ('a' + it / 26) + ('a' + it % 26) } + " tourmaline", 0.2, "You")
+        val old = m.remember("find", "Found a nugget while detecting near Coolgardie", 0.4, "You")
+        db.writableDatabase.execSQL("UPDATE nodes SET created = created - ${DAY} WHERE id = $old")
+        fun check(q: String, want: Long?) = m.query(q, 5, dryRun = true).map { it.id }.let { got ->
+            if (got.firstOrNull() == want) Log.i("LeafDemo", "search ok: $q") else Log.e("LeafDemo", "SEARCH WRONG: $q gave $got, wanted $want")
+        }
+        check("What did I do yesterday?", old); check("When did I last go prospecting?", old); check("any nuggets?", old)
+        check("tourmaline", long); check("What did I say about sourdough?", null)
+        m.forget(long); m.forget(old)
     }
 
     private fun beats() {

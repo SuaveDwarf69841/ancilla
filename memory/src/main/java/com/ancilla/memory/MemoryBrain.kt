@@ -1,7 +1,9 @@
 package com.ancilla.memory
 
+import android.content.ComponentCallbacks2
 import android.content.ContentValues
 import android.content.Context
+import android.content.res.Configuration
 import net.zetetic.database.sqlcipher.SQLiteDatabase
 import com.ancilla.seed.Ai
 import com.ancilla.seed.Gene
@@ -13,10 +15,12 @@ import com.ancilla.seed.SeedRuntime
 import com.ancilla.seed.Seeds
 import com.ancilla.seed.SkillDef
 import com.ancilla.seed.Text
+import com.ancilla.seed.Topics
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.LocalDateTime
 import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
@@ -76,13 +80,10 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
                 SeedRuntime.ok().put("id", id)
             }
             Msg.QUERY -> {
-                val text = p.optString("text")
-                val k = p.optInt("k", 6)
-                // "When did I last…?" wants the most recent matching memory first, so look wider and sort by date.
-                val recency = RECENT.containsMatchIn(text)
-                val hits = query(RECENT.replace(text, " "), if (recency) k * 3 else k)
-                    .let { h -> if (recency) h.sortedByDescending { it.created }.take(k) else h }
-                JSONObject().put("results", JSONArray(hits.map { it.toJson() })).put("newestFirst", recency)
+                val ask = Recall.read(p.optString("text"), LocalDateTime.now(), p.optString("before"))
+                val hits = search(ask, p.optInt("k", 6), counts = ask.question)
+                JSONObject().put("results", JSONArray(hits.map { it.toJson() })).put("newestFirst", ask.newest)
+                    .put("askedAbout", ask.span?.label ?: "")
             }
             Msg.ACT -> if (p.optString("tool") == "remember") {
                 val t = p.optJSONObject("args")?.optString("text")?.trim().orEmpty()
@@ -102,7 +103,7 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
     fun remember(kind: String, text: String, importance: Double, source: String): Long {
         val clean = text.trim().take(4000)
         if (clean.isEmpty()) return -1
-        val toks = Text.terms(clean).distinct().take(40)
+        val toks = Text.terms(clean).distinct().take(MAX_WORDS)
         var imp = if (importance.isNaN()) 0.3 else importance.coerceIn(0.0, 1.0)
         val guards = guardWords()
         if (toks.any { it in guards }) {
@@ -120,7 +121,7 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
             }
             id = w.insert("nodes", null, cv)
             for (t in toks) w.execSQL("INSERT INTO terms(term, node) VALUES (?, ?)", arrayOf<Any>(t, id))
-            if (toks.isNotEmpty()) link(w, id, toks, now)
+            if (toks.isNotEmpty()) link(w, id, toks.take(40), now)
             w.setTransactionSuccessful()
         } finally {
             w.endTransaction()
@@ -131,12 +132,27 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
 
     // ------------------------------------------------------------------ meaning
 
-    private fun vectors(r: SQLiteDatabase, limit: Int = 4000): List<Pair<Long, FloatArray>> =
-        r.rawQuery("SELECT node, v FROM vecs ORDER BY node DESC LIMIT ?", arrayOf(limit.toString())).use { c ->
+    /** Meaning vectors kept in memory between questions, because reading them all back is slow. Dropped when Leaf is off screen. */
+    private var vecCache: List<Pair<Long, FloatArray>>? = null
+    private val vecLock = Any()
+
+    private fun dropVectors() = synchronized(vecLock) { vecCache = null }
+
+    init {
+        ctx.registerComponentCallbacks(object : ComponentCallbacks2 {
+            override fun onTrimMemory(level: Int) { if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) dropVectors() }
+            override fun onConfigurationChanged(newConfig: Configuration) {}
+            @Deprecated("Deprecated in Java") override fun onLowMemory() = dropVectors()
+        })
+    }
+
+    private fun vectors(r: SQLiteDatabase, limit: Int = 4000): List<Pair<Long, FloatArray>> = synchronized(vecLock) {
+        vecCache ?: r.rawQuery("SELECT node, v FROM vecs ORDER BY node DESC LIMIT ?", arrayOf(limit.toString())).use { c ->
             val out = ArrayList<Pair<Long, FloatArray>>()
             while (c.moveToNext()) out.add(c.getLong(0) to Ai.fromBytes(c.getBlob(1)))
             out
-        }
+        }.also { vecCache = it }
+    }
 
     /** Give a memory its meaning vector and link it to the memories closest in meaning. */
     fun linkByMeaning(id: Long, text: String): Boolean {
@@ -156,6 +172,7 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
         } finally {
             w.endTransaction()
         }
+        synchronized(vecLock) { vecCache = vecCache?.takeIf { it.size < 4000 }?.let { old -> listOf(id to v) + old.filter { it.first != id } } }
         return true
     }
 
@@ -211,52 +228,107 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
 
     // ------------------------------------------------------------------ recalling
 
-    /** Spreading activation through the graph. dryRun = look without learning from it. */
-    fun query(text: String, k: Int, dryRun: Boolean = false): List<Hit> {
-        val toks = Text.terms(text).distinct().take(20)
+    /** Search for some words. dryRun = look without learning from it. */
+    fun query(text: String, k: Int, dryRun: Boolean = false): List<Hit> =
+        search(typed(text), k, dryRun)
+
+    /** Words typed into the search box are always looked for, even ones that would be small talk in a chat. */
+    private fun typed(text: String): Recall.Ask = Recall.read(text, LocalDateTime.now())
+        .let { if (it.empty) it.copy(terms = Text.terms(text).distinct().take(20)) else it }
+
+    /**
+     * Find where the question lands in the web (its words, its meaning, its days), then let
+     * activation spread along the links. [counts] is false when it wasn't really a question,
+     * so finding nothing says nothing about how well Memory works.
+     */
+    private fun search(ask: Recall.Ask, k: Int, dryRun: Boolean = false, counts: Boolean = true): List<Hit> {
+        if (ask.empty && !ask.question) return emptyList()
         val r = db.writableDatabase
+        val limit = k.coerceIn(1, 30)
         val act = HashMap<Long, Double>()
-        if (toks.isNotEmpty()) {
-            val sql = "SELECT t.node, COUNT(*) AS c, n.tier FROM terms t JOIN nodes n ON n.id = t.node " +
-                "WHERE t.term IN (${placeholders(toks.size)}) GROUP BY t.node ORDER BY c DESC LIMIT 40"
-            r.rawQuery(sql, toks.toTypedArray()).use { c ->
-                while (c.moveToNext()) {
-                    val tierFactor = when (c.getInt(2)) { 0 -> 1.0; 1 -> 0.75; else -> 0.5 }
-                    act[c.getLong(0)] = c.getInt(1).toDouble() / toks.size * tierFactor
-                }
-            }
-            // Word forms: "running" finds "run", "runs", "runner"; counted at a little under an exact match.
-            val stems = toks.map { Text.stem(it) }.filter { it.length >= 4 }.distinct().take(8)
-            if (stems.isNotEmpty()) {
-                val like = stems.joinToString(" OR ") { "t.term LIKE ?" }
-                val sql2 = "SELECT t.node, COUNT(DISTINCT t.term) AS c, n.tier FROM terms t JOIN nodes n ON n.id = t.node " +
-                    "WHERE ($like) GROUP BY t.node ORDER BY c DESC LIMIT 40"
-                r.rawQuery(sql2, stems.map { "$it%" }.toTypedArray()).use { c ->
-                    while (c.moveToNext()) {
-                        val tierFactor = when (c.getInt(2)) { 0 -> 1.0; 1 -> 0.75; else -> 0.5 }
-                        val v = min(c.getInt(1), toks.size).toDouble() / toks.size * tierFactor * 0.8
-                        val id = c.getLong(0)
-                        act[id] = max(act[id] ?: 0.0, v)
-                    }
-                }
-            }
+        val rows = HashMap<Long, Recall.Row>()
+        val aside = setAside(r)
+        if (ask.terms.isNotEmpty()) {
+            val stored = Recall.group(words(r))
+            val matches = ask.terms.map { Recall.match(it, stored) }
+            val found = rows(r, matches.flatMap { it.keys }.distinct())
+            for (row in found) rows[row.node] = row
+            Recall.score(ask.terms, matches, found, count("SELECT COUNT(*) FROM nodes"))
+                .entries.sortedByDescending { it.value }.take(60).forEach { act[it.key] = it.value }
         }
         // Memories that mean the same thing light up too, even with no words in common.
-        if (Ai.canEmbed(ctx)) {
-            val qv = Ai.embed(ctx, text)
-            if (qv != null) {
-                val weight = g("meaningWeight")
-                vectors(r).map { it.first to Ai.cosine(qv, it.second) }
-                    .filter { it.second > 0.3 }
-                    .sortedByDescending { it.second }.take(20)
-                    .forEach { (node, sim) -> act[node] = (act[node] ?: 0.0) + sim * weight }
-            }
-        }
-        if (act.isEmpty()) {
-            if (!dryRun) recordQuery(false)
-            return emptyList()
-        }
+        if (ask.span == null || ask.terms.isNotEmpty()) meaning(r, ask.meaning, aside).forEach { (node, v) -> act[node] = (act[node] ?: 0.0) + v }
 
+        val top: List<Pair<Long, Double>> = when {
+            ask.span != null -> inSpan(r, ask.span, act, limit)
+            ask.newest -> {
+                // The newest of the good matches. Asking the same thing before isn't the last time it happened.
+                val told = act.filterKeys { id -> rows[id]?.let { Recall.onlyAsked(it.kind, it.text) } != true }.ifEmpty { act }
+                val best = told.values.maxOrNull() ?: 0.0
+                val good = told.filterValues { it >= best * 0.4 }
+                val dates = created(r, good.keys)
+                good.entries.sortedByDescending { dates[it.key] ?: 0L }.take(limit).map { it.key to it.value }
+            }
+            else -> spread(r, act).filterKeys { it !in aside }.entries.sortedByDescending { it.value }.take(limit).map { it.key to it.value }
+        }
+        val hits = top.mapNotNull { (id, score) -> load(r, id, score) }
+        if (!dryRun) {
+            touch(hits)
+            if (counts && !ask.empty) recordQuery(hits.isNotEmpty(), ask.terms)
+        }
+        return hits
+    }
+
+    /** Every different word in memory. */
+    private fun words(r: SQLiteDatabase): List<String> = r.rawQuery("SELECT DISTINCT term FROM terms", arrayOf<String>()).use { c ->
+        val out = ArrayList<String>()
+        while (c.moveToNext()) out.add(c.getString(0))
+        out
+    }
+
+    private fun rows(r: SQLiteDatabase, words: List<String>): List<Recall.Row> {
+        val out = ArrayList<Recall.Row>()
+        for (part in words.chunked(400)) r.rawQuery(
+            "SELECT t.term, t.node, n.tier, n.kind, CASE WHEN n.kind = 'chat' THEN substr(n.text, 1, 400) ELSE '' END " +
+                "FROM terms t JOIN nodes n ON n.id = t.node WHERE t.term IN (${placeholders(part.size)}) AND n.kind != '$SET_ASIDE'", part.toTypedArray()
+        ).use { c -> while (c.moveToNext()) out.add(Recall.Row(c.getString(0), c.getLong(1), c.getInt(2), c.getString(3), c.getString(4))) }
+        return out
+    }
+
+    private fun meaning(r: SQLiteDatabase, text: String, aside: Set<Long>): List<Pair<Long, Double>> {
+        if (!Ai.canEmbed(ctx)) return emptyList()
+        val qv = Ai.embed(ctx, text) ?: return emptyList()
+        val weight = g("meaningWeight")
+        return vectors(r).filter { it.first !in aside }.map { it.first to Ai.cosine(qv, it.second) }
+            .filter { it.second > 0.3 }
+            .sortedByDescending { it.second }.take(20)
+            .map { (node, sim) -> node to sim * weight }
+    }
+
+    private fun created(r: SQLiteDatabase, ids: Collection<Long>): Map<Long, Long> {
+        val out = HashMap<Long, Long>()
+        if (ids.isNotEmpty()) r.rawQuery("SELECT id, created FROM nodes WHERE id IN (${ids.joinToString(",")})", arrayOf<String>())
+            .use { c -> while (c.moveToNext()) out[c.getLong(0)] = c.getLong(1) }
+        return out
+    }
+
+    /** Matches from those days first, then other matches, then whatever else was kept on those days. */
+    private fun inSpan(r: SQLiteDatabase, span: Recall.Span, act: Map<Long, Double>, limit: Int): List<Pair<Long, Double>> {
+        val zone = java.time.ZoneId.systemDefault()
+        val from = span.from.atZone(zone).toInstant().toEpochMilli()
+        val to = span.to.atZone(zone).toInstant().toEpochMilli()
+        val dates = created(r, act.keys)
+        val (inside, outside) = act.entries.sortedByDescending { it.value }.map { it.key to it.value }
+            .partition { (dates[it.first] ?: 0L) in from until to }
+        if (inside.isNotEmpty()) return (inside.map { it.first to it.second + 1 } + outside).take(limit)
+        val kept = ids(r, "SELECT id FROM nodes WHERE created >= ? AND created < ? AND kind != '$SET_ASIDE' ORDER BY kind = 'chat', importance DESC, created DESC LIMIT ?",
+            from.toString(), to.toString(), limit.toString())
+        return (outside.take(limit / 2) + kept.filter { it !in act }.map { it to 0.1 }).take(limit)
+    }
+
+    /** Spreading activation: each memory passes some of its light along its links, for two hops. */
+    private fun spread(r: SQLiteDatabase, start: Map<Long, Double>): Map<Long, Double> {
+        val act = HashMap(start)
         val decay = g("spreadDecay")
         var frontier: Map<Long, Double> = HashMap(act)
         repeat(2) {
@@ -270,14 +342,26 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
             for ((n, v) in next) act[n] = (act[n] ?: 0.0) + v
             frontier = next.entries.sortedByDescending { it.value }.take(40).associate { it.key to it.value }
         }
+        return act
+   }
 
-        val top = act.entries.sortedByDescending { it.value }.take(k.coerceIn(1, 30))
-        val hits = top.mapNotNull { (id, score) -> load(r, id, score) }
-        if (!dryRun) {
-            touch(hits)
-            recordQuery(hits.isNotEmpty())
+    private fun setAside(r: SQLiteDatabase): Set<Long> = ids(r, "SELECT id FROM nodes WHERE kind = '$SET_ASIDE'").toSet()
+
+    /**
+     * Library passages copied in for a topic too general to watch ("set", "data") crowd out real
+     * memories. They stay stored, and the library still has them, but recall skips them.
+     */
+    private fun setAsideGeneralTopics(w: SQLiteDatabase) {
+        val found = w.rawQuery("SELECT id, text FROM nodes WHERE kind = 'knowledge' AND text LIKE 'From your library on ''%'", arrayOf<String>()).use { c ->
+            val out = ArrayList<Long>()
+            while (c.moveToNext()) {
+                val topic = c.getString(1).substringAfter('\'').substringBefore('\'')
+                if (Text.generic(topic)) out.add(c.getLong(0))
+            }
+            out
         }
-        return hits
+        for (id in found) w.execSQL("UPDATE nodes SET kind = '$SET_ASIDE' WHERE id = ?", arrayOf<Any>(id))
+        if (found.isNotEmpty()) journal("Set aside ${found.size} library passages saved under everyday words, so your own memories come up first.")
     }
 
     private fun neighbors(r: SQLiteDatabase, node: Long): List<Pair<Long, Double>> =
@@ -329,16 +413,53 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
         w.execSQL("DELETE FROM archive WHERE node = ?", arrayOf<Any>(id))
     }
 
-    private fun recordQuery(hit: Boolean) {
-        store.ema("hitRate", if (hit) 1.0 else 0.0)
-        store.putNum("queries", store.getLong("queries") + 1)
+    /**
+     * How often a question finds something. Kept under new names because the old figure also
+     * counted small talk and requests as searches. The first few weigh evenly, then newer ones count more.
+     */
+    private fun recordQuery(hit: Boolean, terms: List<String>) {
+        val n = store.getLong("lookups") + 1
+        store.putNum("lookups", n)
+        store.ema("foundRate", if (hit) 1.0 else 0.0, max(0.05, 1.0 / n))
+        if (!hit && terms.isNotEmpty()) {
+            val what = terms.take(4).joinToString(" ")
+            store.put("missed", (listOf(what) + missed().filter { it != what }).take(5).joinToString("\n"))
+        }
     }
+
+    /** The latest things asked about that Memory knew nothing of. */
+    private fun missed(): List<String> = store.get("missed").orEmpty().split('\n').filter { it.isNotBlank() }
 
     // ------------------------------------------------------------------ upkeep
 
     override suspend fun tick() {
         val now = System.currentTimeMillis()
+        if (store.getLong("allWords") == 0L) { indexLongMemories(); store.putNum("allWords", 1) }
         if (now - store.getLong("lastMaintain") > 6 * 60 * 60 * 1000L) maintain(now)
+    }
+
+    /** Once, after updating: long memories used to be findable only by their first 40 words. Adds the rest. */
+    private fun indexLongMemories() {
+        val w = db.writableDatabase
+        val long = w.rawQuery(
+            "SELECT n.id, COALESCE(a.text, n.text) FROM nodes n LEFT JOIN archive a ON a.node = n.id WHERE n.nterms >= 40", arrayOf<String>()
+        ).use { c ->
+            val out = ArrayList<Pair<Long, String>>()
+            while (c.moveToNext()) out.add(c.getLong(0) to c.getString(1))
+            out
+        }
+        w.beginTransaction()
+        try {
+            for ((id, text) in long) {
+                val toks = Text.terms(text).distinct().take(MAX_WORDS)
+                for (t in toks.drop(40)) w.execSQL(
+                    "INSERT INTO terms(term, node) SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM terms WHERE node = ? AND term = ?)", arrayOf<Any>(t, id, id, t))
+                w.execSQL("UPDATE nodes SET nterms = ? WHERE id = ?", arrayOf<Any>(toks.size, id))
+            }
+            w.setTransactionSuccessful()
+        } finally {
+            w.endTransaction()
+        }
     }
 
     /** While the phone charges at night: tidy the web and catch up on meaning links. */
@@ -354,6 +475,7 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
                 if (linked == 0) return
             }
         } finally {
+            dropVectors()
             if (n > 0) journal("Linked $n older memories by meaning overnight.")
         }
     }
@@ -364,10 +486,11 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
         for (t in listOf("terms" to "node", "archive" to "node", "vecs" to "node")) w.delete(t.first, "${t.second} = ?", arrayOf(id.toString()))
         w.delete("edges", "a = ? OR b = ?", arrayOf(id.toString(), id.toString()))
         w.delete("nodes", "id = ?", arrayOf(id.toString()))
+        dropVectors()
     }
 
     fun recent(n: Int): List<Hit> = db.readableDatabase.rawQuery(
-        "SELECT id, kind, text, created, tier FROM nodes ORDER BY id DESC LIMIT ?", arrayOf(n.toString())
+        "SELECT id, kind, text, created, tier FROM nodes WHERE kind != '$SET_ASIDE' ORDER BY id DESC LIMIT ?", arrayOf(n.toString())
     ).use { c ->
         val out = ArrayList<Hit>()
         while (c.moveToNext()) out.add(Hit(c.getLong(0), c.getString(1), c.getString(2), c.getLong(3), 0.0, c.getInt(4)))
@@ -432,6 +555,7 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
         } finally {
             w.endTransaction()
         }
+        setAsideGeneralTopics(w)
         if (compressed > 0) journal("Compressed $compressed unused memories (originals kept in the archive).")
     }
 
@@ -461,8 +585,8 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
     )
 
     override fun fitness(): Double {
-        val q = store.getLong("queries")
-        val hit = if (q < 5) 0.5 else store.getDouble("hitRate", 0.5)
+        val q = store.getLong("lookups")
+        val hit = if (q < 5) 0.5 else store.getDouble("foundRate", 0.5)
         val hot = tierCounts().first
         val pressure = min(1.0, hot / 5000.0)
         return 0.8 * hit + 0.2 * (1 - pressure)
@@ -473,9 +597,9 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
         if (genome.values().values.any { it.isNaN() }) return false
         if (g("coldDays") <= g("warmDays")) return false
         val probe = db.readableDatabase.rawQuery(
-            "SELECT text FROM nodes WHERE tier = 0 ORDER BY id DESC LIMIT 1", arrayOf<String>()
+            "SELECT text FROM nodes WHERE tier = 0 AND kind != '$SET_ASIDE' ORDER BY id DESC LIMIT 1", arrayOf<String>()
         ).use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: return true
-        if (Text.terms(probe).isEmpty()) return true
+        if (typed(probe).terms.isEmpty()) return true
         return query(probe, 5, dryRun = true).isNotEmpty()
     }
 
@@ -483,6 +607,7 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
         if (type != "guard") return "Memory only grows 'guard' skills"
         val word = spec.optString("word")
         if (Text.terms(word) != listOf(word) || word.length > 30) return "guard word must be one meaningful lowercase word"
+        if (Text.generic(word)) return "'$word' is too general to guard"
         return null
     }
 
@@ -503,7 +628,7 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
             "review" -> {
                 val since = System.currentTimeMillis() - 7L * 86_400_000L
                 db.readableDatabase.rawQuery(
-                    "SELECT text FROM nodes WHERE created >= ? ORDER BY importance DESC, created DESC LIMIT 2", arrayOf(since.toString())
+                    "SELECT text FROM nodes WHERE created >= ? AND kind NOT IN ('knowledge', 'review', '$SET_ASIDE') ORDER BY importance DESC, created DESC LIMIT 2", arrayOf(since.toString())
                 ).use { c -> while (c.moveToNext()) out.add("Kept this week: " + com.ancilla.seed.Text.clip(c.getString(0), 160)) }
             }
         }
@@ -530,25 +655,15 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
         val (hot, warm, cold) = tierCounts()
         return JSONObject().put("hot", hot).put("warm", warm).put("cold", cold)
             .put("edges", count("SELECT COUNT(*) FROM edges"))
-            .put("queries", store.getLong("queries"))
-            .put("hitRate", store.getDouble("hitRate", 0.0))
+            .put("queries", store.getLong("lookups"))
+            .put("hitRate", store.getDouble("foundRate", 0.0))
+            .put("missed", missed().joinToString("; "))
     }
 
     // ------------------------------------------------------------------ growth
 
     override suspend fun reflect(): List<JSONObject> {
         val out = mutableListOf<JSONObject>()
-        val queries = store.getLong("queries")
-        val hit = store.getDouble("hitRate", 0.5)
-        if (queries >= 20 && hit < 0.5) {
-            genome.nudge("linkThreshold", -0.03)?.let {
-                out.add(Proposals.param(Seeds.MEMORY, "linkThreshold", it,
-                    "Only ${(hit * 100).toInt()}% of searches find something; denser links should help."))
-            }
-            genome.nudge("spreadDecay", 0.05)?.let {
-                out.add(Proposals.param(Seeds.MEMORY, "spreadDecay", it, "Let activation travel further through the web."))
-            }
-        }
         if (tierCounts().first > 3000) {
             genome.nudge("coldDays", -5.0)?.let {
                 out.add(Proposals.param(Seeds.MEMORY, "coldDays", it, "Over 3,000 memories are fully active; compress sooner."))
@@ -556,21 +671,25 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
         }
 
         // Capability growth for a sibling: topics you keep coming back to → Knowledge watches them.
-        val since = System.currentTimeMillis() - 7 * DAY
-        val frequent = ArrayList<Pair<String, Int>>()
-        db.readableDatabase.rawQuery(
-            "SELECT t.term, COUNT(DISTINCT t.node) AS c FROM terms t JOIN nodes n ON n.id = t.node " +
-                "WHERE n.created > ? AND n.kind IN ('note', 'chat', 'mood') " +
-                "GROUP BY t.term HAVING c >= 5 ORDER BY c DESC LIMIT 12",
-            arrayOf(since.toString())
-        ).use { c -> while (c.moveToNext()) frequent.add(c.getString(0) to c.getInt(1)) }
-        for ((term, c) in frequent.filter { Text.watchable(it.first) }.take(3)) {
+        val zone = java.time.ZoneId.systemDefault()
+        val said = db.readableDatabase.rawQuery(
+            "SELECT created, kind, text FROM nodes WHERE created > ? AND kind IN ('note', 'chat', 'journal') ORDER BY id DESC LIMIT 1000",
+            arrayOf((System.currentTimeMillis() - 14 * DAY).toString())
+        ).use { c ->
+            val rows = ArrayList<Pair<String, String>>()
+            while (c.moveToNext()) {
+                val day = java.time.Instant.ofEpochMilli(c.getLong(0)).atZone(zone).toLocalDate().toString()
+                rows.add(day to Topics.theirWords(c.getString(1), c.getString(2)))
+            }
+            rows
+        }
+        for (t in Topics.pick(said).take(2)) {
             proposeOnce(
-                "watch:$term",
+                "watch:${t.word}",
                 Proposals.skill(
                     Seeds.KNOWLEDGE,
-                    SkillDef("watch:$term", "watch", JSONObject().put("topic", term)),
-                    "'$term' came up in $c of your memories this week."
+                    SkillDef("watch:${t.word}", "watch", JSONObject().put("topic", t.word)),
+                    "You brought up '${t.word}' on ${t.days} different days in the last two weeks."
                 ),
                 out
             )
@@ -580,8 +699,11 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
 
     companion object {
         const val DAY = 86_400_000L
-        private val RECENT = Regex("(?i)\\b(when did i last|last time i|most recent(ly)?|latest|how long since|how long ago)\\b")
+        /** Kept, but left out of recall. */
+        private const val SET_ASIDE = "set-aside"
 
+        /** How many different words of one memory can be searched for. */
+        private const val MAX_WORDS = 400
         /** Locked: memories containing these words are never compressed. */
         val GUARDS = setOf(
             "allergy", "allergic", "allergies", "anaphylaxis", "medication", "medications", "medicine",

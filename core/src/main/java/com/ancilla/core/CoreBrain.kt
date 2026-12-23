@@ -5,6 +5,7 @@ import com.ancilla.seed.Ai
 import com.ancilla.seed.Bus
 import com.ancilla.seed.Feedback
 import com.ancilla.seed.Gene
+import com.ancilla.seed.Lessons
 import com.ancilla.seed.Msg
 import com.ancilla.seed.Nudge
 import com.ancilla.seed.Playbook
@@ -237,12 +238,12 @@ class Governor(private val core: CoreBrain) {
      * it changes nothing, it's already queued, approved or on trial, or the same change
      * was tried in the last 30 days (whether it was kept or rolled back).
      */
-    private fun redundant(p: JSONObject): String? {
+    private fun redundant(p: JSONObject, queued: Boolean = true): String? {
         val sig = signature(p)
         val now = System.currentTimeMillis()
         val last = store.getLong("tried:$sig")
         if (last > 0 && now - last < 30L * 86_400_000L) return "tried recently"
-        val pending = store.withPrefix("council:") + store.withPrefix("approved:") + store.withPrefix("approval:")
+        val pending = if (!queued) emptyList() else store.withPrefix("council:") + store.withPrefix("approved:") + store.withPrefix("approval:")
         if (pending.any { (_, v) -> try { signature(JSONObject(v)) == sig } catch (e: Exception) { false } }) return "already queued"
         if (store.withPrefix("trial:").any { (_, v) -> try { JSONObject(v).optString("sig") == sig } catch (e: Exception) { false } }) return "on trial"
         val brain = SeedRuntime.brain(core.ctx, p.optString("target"))
@@ -255,16 +256,13 @@ class Governor(private val core: CoreBrain) {
                 val id = p.optJSONObject("skill")?.optString("id") ?: return "no skill"
                 if (brain.skills.exists(id)) return "already has it"
                 val sk = p.optJSONObject("skill")
-                if (sk?.optString("type") == "watch" && !Text.watchable(sk.optJSONObject("spec")?.optString("topic") ?: "")) return "too general to watch"
+                val spec = sk?.optJSONObject("spec") ?: JSONObject()
+                val type = sk?.optString("type") ?: ""
+                (brain.validateSkill(type, spec) ?: brain.worthGrowing(type, spec))?.let { return it }
             }
             "playbook" -> {
                 val e = p.optJSONObject("edit") ?: return "no edit"
-                val line = e.optString("line")
-                val lines = Playbook.lines(brain)
-                if (e.optString("op") != "remove") {
-                    if (Playbook.unsuitable(line)) return "not guidance for the person"
-                    if (lines.withIndex().any { (i, l) -> i != e.optInt("index", -1) && Playbook.similar(l, line) }) return "already in the playbook"
-                }
+                return Lessons.editProblem(brain.seedId, Playbook.lines(brain), brain.starters(), e.optString("op"), e.optString("line"), e.optInt("index", -1), e.optString("was"))
             }
         }
         return null
@@ -316,7 +314,8 @@ class Governor(private val core: CoreBrain) {
                 val p = try { JSONObject(v) } catch (e: Exception) { store.delete(k); continue }
                 val sig = signature(p)
                 // The same change queued twice gets one vote, and one that was already decided isn't voted on again.
-                if (!passed.add(sig) || now - store.getLong("tried:$sig") < 30L * 86_400_000L) { store.delete(k); continue }
+                // Nor is one that was queued before the rules it no longer meets.
+                if (!passed.add(sig) || redundant(p, queued = false) != null) { store.delete(k); continue }
                 if (!go()) return false
                 val votes = Seeds.ALL.map { voter -> currentCoroutineContext().ensureActive(); voter to vote(voter, p) }
                 currentCoroutineContext().ensureActive()
@@ -443,7 +442,7 @@ class Governor(private val core: CoreBrain) {
             val kind = t.optString("kind")
             val improved = now > base + GAIN
             val used = t.optString("skillId").takeIf { it.isNotBlank() }?.let { id ->
-                try { (SeedRuntime.brain(ctx, target).skills.get(id)?.uses ?: 0) > 0 } catch (e: Exception) { false }
+                try { SeedRuntime.brain(ctx, target).skills.get(id)?.let { it.active && it.uses > 0 } ?: false } catch (e: Exception) { false }
             } ?: false
             // A setting that changed nothing, or a skill that was never used, is rolled back.
             // A playbook line stays unless things got worse: its effect is slower to show.
@@ -477,37 +476,65 @@ class Governor(private val core: CoreBrain) {
     }
 }
 
-/** Overnight, each part's playbook gets one considered edit, based on your feedback and its journal. */
+/**
+ * Overnight, each part's playbook gets at most one considered edit. It must rest on something that
+ * really happened: the model sees numbered facts about the person and has to name the one it used.
+ * No facts, no lesson.
+ */
 object Playbooks {
     /** One suggested edit to part [id]'s playbook, or null if there's nothing worth changing. */
-    fun propose(core: CoreBrain, id: String): JSONObject? {
+    suspend fun propose(core: CoreBrain, id: String): JSONObject? {
         if (!Ai.canThink(core.ctx)) return null
         val b = SeedRuntime.brain(core.ctx, id)
+        val facts = facts(core, id)
+        if (facts.isEmpty()) return null
         val lines = Playbook.lines(b)
-        val journal = b.store.journalList(15).joinToString("\n") { it.second }
-        val liked = Feedback.score(core.ctx, id)
         val prompt = buildString {
-            append("You maintain the ${b.displayName} part's playbook for Leaf, a private guide.\n")
+            append("You maintain the ${b.displayName} part's playbook for Leaf, a private guide for one person. ")
+            append("${b.displayName} looks after ${Lessons.role(id)}.\n")
             append("Current playbook:\n")
             lines.forEachIndexed { i, l -> append(i + 1).append(". ").append(l).append("\n") }
-            append("Recent journal:\n").append(journal).append("\n")
-            if (liked != null) append(String.format("Share of thumbs-up lately: %.0f%%\n", liked * 100))
-            append("Playbook lines are plain guidance on how to guide this one person (what to suggest, when, and how to say it). ")
-            append("They are not instructions for storing or tagging data, and they must not assume a job, boss or colleagues. ")
-            append("Don't repeat a line that's already there, and don't number lines. ")
-            append("Suggest at most ONE small edit that would make this part more useful to the person. ")
+            append("What happened lately:\n")
+            facts.forEachIndexed { i, f -> append("FACT ").append(i + 1).append(": ").append(f).append("\n") }
+            append("A playbook line says when it applies and what to do or say then, about ${Lessons.role(id)}, for this person. ")
+            append("Example of the style: \"After a late night, offer the short version of the plan first.\" ")
+            append("Don't write about storing data or about Leaf itself, don't assume a job, boss or colleagues, and don't repeat a line. ")
+            append("If one fact clearly calls for a small edit, suggest that ONE edit and name the fact. Most nights the right answer is NONE. ")
             append("Reply with exactly one line in one of these forms, or NONE:\n")
-            append("ADD: <new line>\nCHANGE <number>: <new line>\nREMOVE <number>")
+            append("ADD: <new line> | FACT <number>\nCHANGE <number>: <new line> | FACT <number>\nREMOVE <number> | FACT <number>")
         }
         val a = Ai.generate(core.ctx, "Reply with one line only.", prompt, temperature = 0.4)?.trim()?.lineSequence()?.firstOrNull() ?: return null
-        val raw = parse(a) ?: return null
+        val (said, fact) = Lessons.cited(a, facts.size) ?: return null
+        val raw = parse(said) ?: return null
         val edit = Triple(raw.first, Playbook.clean(raw.second), raw.third)
-        if (edit.first != "remove" && (edit.second.isBlank() || Playbook.unsuitable(edit.second) ||
-                lines.withIndex().any { (i, l) -> i != edit.third && Playbook.similar(l, edit.second) })) return null
-        val p = Proposals.playbook(id, edit.first, edit.second, edit.third, "Overnight review of ${b.displayName}'s journal and your feedback.")
+        if (Lessons.editProblem(id, lines, b.starters(), edit.first, edit.second, edit.third, lines.getOrNull(edit.third) ?: "") != null) return null
+        val p = Proposals.playbook(id, edit.first, edit.second, edit.third, "Because: ${facts[fact]}")
+        lines.getOrNull(edit.third)?.let { p.getJSONObject("edit").put("was", it) }
         val out = mutableListOf<JSONObject>()
         core.proposeOnce("playbook:${Seeds.short(id)}:${edit.first}:${Text.terms(edit.second).sorted().joinToString(" ").hashCode()}", p, out, cooldownDays = 30)
         return out.firstOrNull()
+    }
+
+    /** What a part can learn from: what you found helpful or not, and its own look at your week. */
+    private suspend fun facts(core: CoreBrain, id: String): List<String> {
+        val out = ArrayList<String>()
+        for ((good, kind, ref) in Feedback.recent(core.ctx, id, 6)) {
+            val verdict = if (good) "helpful" else "not helpful"
+            when (kind) {
+                "nudge" -> if (ref.isNotBlank()) out.add("They marked this notification $verdict: \"${Text.clip(ref, 140)}\"")
+                "action" -> out.add("They ${if (good) "accepted" else "turned down"} the offer to ${ref.replace('_', ' ')}.")
+                "proposal" -> {} // about Leaf's own changes, not about them
+                else -> ref.removePrefix("chat:").toLongOrNull()?.let { core.db.askedBefore(it) }
+                    ?.let { q -> out.add("They marked Leaf's reply $verdict when they said: \"${Text.clip(q.replace('\n', ' '), 140)}\"") }
+            }
+        }
+        if (id == Seeds.CORE) {
+            core.db.goals().filter { it.parent == null }.take(3).forEach { out.add("They are working toward: ${Text.clip(it.title, 120)}") }
+        } else {
+            val arr = Bus.request(core.ctx, id, Msg.BRIEF, JSONObject().put("kind", "review"))?.optJSONArray("lines")
+            for (i in 0 until (arr?.length() ?: 0)) out.add(Text.clip(arr!!.optString(i).replace('\n', ' '), 200))
+        }
+        return out.filter { Lessons.tellsSomething(it) }.distinct().take(10)
     }
 
     private fun parse(a: String): Triple<String, String, Int>? {

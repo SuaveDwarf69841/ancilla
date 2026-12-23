@@ -161,6 +161,8 @@ object SeedRuntime {
                 val edit = p.optJSONObject("edit") ?: return err("missing edit")
                 if (edit.has("line")) edit.put("line", Playbook.clean(edit.optString("line")))
                 val cur = Playbook.lines(b)
+                Lessons.editProblem(b.seedId, cur, b.starters(), edit.optString("op"), edit.optString("line"), edit.optInt("index", -1), edit.optString("was"))
+                    ?.let { return err(it) }
                 val next = Playbook.applyEdit(cur, edit) ?: return err("edit doesn't fit the playbook")
                 Playbook.check(next)?.let { return err("locked test failed: $it") }
                 val prev = JSONObject().put("lines", org.json.JSONArray(cur))
@@ -180,6 +182,10 @@ object SeedRuntime {
         if (p.has("playbookPrev")) {
             val prev = try { JSONObject(p.getString("playbookPrev")) } catch (e: Exception) { null }
             if (prev != null) {
+                // The earlier version may predate a clean-up; don't bring poor lines back with it.
+                prev.optJSONArray("lines")?.let { a ->
+                    prev.put("lines", JSONArray(Lessons.sweep(b.seedId, (0 until a.length()).map { a.optString(it) }, b.starters())))
+                }
                 b.skills.update(Playbook.id(b.seedId), prev, "rolled back by Core")
                 b.journal("Core rolled back a playbook edit (it made things worse).")
             }
