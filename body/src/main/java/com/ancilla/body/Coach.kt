@@ -37,7 +37,7 @@ class Coach(private val b: BodyBrain) {
             val debt = (need - sleep).coerceAtLeast(0.0)
             score -= debt * 12
             if (sleep >= need) score += 10
-            why.add(String.format("%.1f h sleep vs your %.1f h need", sleep, need))
+            why.add(String.format(java.util.Locale.ROOT, "%.1f h sleep vs your %.1f h need", sleep, need))
             if (sleepHist.size >= 5) {
                 val mean = sleepHist.average()
                 if (sleep < mean - 1) { score -= 5; why.add("well under your usual") }
@@ -125,7 +125,7 @@ class Coach(private val b: BodyBrain) {
         val need = b.sleepNeed()
         if (sleep < need - 0.25) return
         Bus.send(b.ctx, Seeds.CORE, Msg.AWARD, JSONObject().put("stat", "rest")
-            .put("base", (0.4 + (sleep - need).coerceIn(0.0, 1.0) * 0.3)).put("why", String.format("%.1f h of sleep", sleep)))
+            .put("base", (0.4 + (sleep - need).coerceIn(0.0, 1.0) * 0.3)).put("why", String.format(java.util.Locale.ROOT, "%.1f h of sleep", sleep)))
     }
 }
 

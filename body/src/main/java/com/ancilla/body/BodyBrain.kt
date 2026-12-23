@@ -119,7 +119,7 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
         }
     }
 
-    private fun fmtNum(d: Double) = if (d == d.toLong().toDouble()) d.toLong().toString() else String.format("%.1f", d)
+    private fun fmtNum(d: Double) = if (d == d.toLong().toDouble()) d.toLong().toString() else String.format(java.util.Locale.ROOT, "%.1f", d)
 
     private fun briefLines(kind: String): List<String> {
         val out = ArrayList<String>()
@@ -143,7 +143,7 @@ class BodyBrain(ctx: Context) : SeedBrain(ctx) {
             }
             "review" -> {
                 val nights = (0..6).mapNotNull { day(today.minusDays(it.toLong()).toString())["sleep_h"] }
-                if (nights.isNotEmpty()) out.add(String.format("Sleep this week: %.1f h average over %d nights.", nights.average(), nights.size))
+                if (nights.isNotEmpty()) out.add(String.format(java.util.Locale.ROOT, "Sleep this week: %.1f h average over %d nights.", nights.average(), nights.size))
                 out.add("Training this week: ${recentWorkoutMinutes(7)} minutes.")
                 Steps.weekLine((1..7).mapNotNull { day(today.minusDays(it.toLong()).toString())["steps"] }, Steps.target(this))?.let { out.add(it) }
                 Steps.bestDayLine((1..7).mapNotNull { i -> val d = today.minusDays(i.toLong()); day(d.toString())["steps"]?.let { d to it } }.toMap())?.let { out.add(it) }
