@@ -6,9 +6,12 @@ import com.ancilla.core.Backup
 import com.ancilla.core.CoreBrain
 import com.ancilla.core.MainActivity
 import com.ancilla.core.NightWorker
+import com.ancilla.core.Reminders
 import com.ancilla.knowledge.KnowledgeBrain
 import com.ancilla.memory.MemoryBrain
+import com.ancilla.mind.Focus
 import com.ancilla.mind.MindBrain
+import com.ancilla.seed.Later
 import com.ancilla.seed.SeedBrain
 import com.ancilla.seed.SeedContext
 import com.ancilla.seed.SeedHost
@@ -21,12 +24,18 @@ class LeafApp : Application(), SeedHost {
 
     override fun onCreate() {
         super.onCreate()
-        // A restore you chose last time is swapped in before any database opens.
-        try { Backup.finishPendingRestore(this) } catch (e: Exception) { }
+        // The moment between closing and reopening Leaf after a restore: no part may open its data here.
+        if (getProcessName() != packageName) return
+        // A restore you confirmed is swapped in before any database opens.
+        try { if (!Backup.atStart(this)) synchronized(brains) { brains.clear() } } catch (e: Exception) { }
         Nudge.openActivity = MainActivity::class.java
         try {
             if (brain(Seeds.CORE).store.get("started") != null) NightWorker.schedule(this)
         } catch (e: Exception) { }
+        // Reminders and focus timers: set their alarm again, and run any that were missed.
+        Later.on(Reminders.KIND) { ctx, item -> Reminders.fire(ctx, item) }
+        Later.on(Focus.KIND) { ctx, item -> Focus.end(ctx, item.data.optLong("id")); true }
+        Thread { try { Later.check(this) } catch (e: Exception) { } }.start()
     }
 
     override fun brain(seedId: String): SeedBrain = synchronized(brains) {

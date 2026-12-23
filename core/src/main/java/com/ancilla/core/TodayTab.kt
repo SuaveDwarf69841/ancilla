@@ -142,6 +142,7 @@ class TodayTab(private val a: MainActivity) : Tab {
             label(next.title, 20f, face = Look.medium(a)).setPadding(0, a.dp(8), 0, a.dp(2))
             label(next.why, 14.5f, pal.muted)
             btn(next.action, Btn.PRIMARY) { next.go() }
+            if (!s.started) btn("Restore from a backup", Btn.QUIET) { a.open(SettingsActivity::class.java, "backup") }
             if (s.started) btn("Hide these steps", Btn.QUIET) { st.put("setup:hidden", "1"); a.refresh() }
         }
     }

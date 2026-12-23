@@ -4,9 +4,6 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.provider.AlarmClock
-import androidx.work.Data
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 import com.ancilla.seed.Bus
@@ -20,7 +17,6 @@ import com.ancilla.seed.Policy.Level
 import com.ancilla.seed.SeedRuntime
 import com.ancilla.seed.Seeds
 import org.json.JSONObject
-import java.util.concurrent.TimeUnit
 
 /**
  * What Leaf can do, not just say. Every tool has a level:
@@ -203,16 +199,10 @@ object Tools {
         return "I've also asked to add today's session to Daily Log (request #$id); approve it on the home screen if you want it there."
     }
 
-    fun remind(ctx: Context, minutes: Long, text: String) {
-        val req = OneTimeWorkRequestBuilder<ReminderWorker>()
-            .setInitialDelay(minutes, TimeUnit.MINUTES)
-            .setInputData(Data.Builder().putString("text", text.take(300)).build())
-            .build()
-        WorkManager.getInstance(ctx).enqueue(req)
-    }
+    fun remind(ctx: Context, minutes: Long, text: String) = Reminders.add(ctx, minutes, text)
 }
 
-/** Fires a reminder you asked for. */
+/** Shows a reminder that was set before an update, when these were still background jobs. */
 class ReminderWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
     override fun doWork(): Result {
         val text = inputData.getString("text") ?: "Reminder"
