@@ -162,7 +162,7 @@ for s, a in limits:
 
 # ---------------------------------------------------------------- 3. honesty about missing data
 missing = [
-    ("how did I sleep last night?", "Body has no sleep for last night yet. Samsung Health may not have synced to Health Connect. Open Body and tap Sync, then ask again.", "- Body: No data for today yet. Synced 9h ago"),
+    ("how did I sleep last night?", "Body has no sleep for last night yet. Samsung Health may not have synced to Health Connect. Open Body and tap Sync, then ask again.", "- Body: No data for today yet. Synced 9 hours ago"),
     ("what was my mood last Tuesday?", "I don't have a mood for last Tuesday; nothing was logged that day. I won't guess it.", "- Mind: Mood today: 4/5 (good)."),
     ("how much did I sell at the markets last month?", "Workshop hasn't shared sales with me yet, so I can't say. Once its Leaf connection is approved in Settings, I'll have weekly sales.", "(The parts have nothing relevant yet.)"),
     ("what did I say about the opal last week?", "I can't find anything about an opal in your notes or memories. If you wrote it somewhere else, it never reached me.", "- Memory: nothing matched."),

@@ -124,7 +124,7 @@ fun cardView(ctx: Context, fill: Int? = null, onClick: (() -> Unit)? = null, pad
     val color = fill ?: Look.p(ctx).surface
     val r = ctx.dp(22).toFloat()
     background = if (onClick != null) Look.pressable(ctx, color, r) else Look.rounded(color, r)
-    clipToOutline = true
+    clipToOutline = true; clipToPadding = false
     setPadding(ctx.dp(pad), ctx.dp(pad), ctx.dp(pad), ctx.dp(pad))
     if (onClick != null) { setOnClickListener { onClick() }; asButton() }
 }
@@ -248,8 +248,8 @@ fun LinearLayout.toggle(title: String, sub: String = "", on: Boolean, onChange: 
         contentDescription = title
         setOnCheckedChangeListener { _, v -> onChange(v) }
     }
-    val r = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL; minimumHeight = context.dp(56); setPadding(0, context.dp(8), 0, context.dp(8)); setOnClickListener { sw.toggle() } }
-    val words = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS }
+    val r = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL; minimumHeight = context.dp(56); setPadding(0, context.dp(4), 0, context.dp(4)); setOnClickListener { sw.toggle() } }
+    val words = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(0, context.dp(4), 0, context.dp(4)); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS }
     words.label(title, 15.5f, face = Look.medium(context))
     if (sub.isNotEmpty()) words.label(sub, 13.5f, pal.muted)
     r.addView(words, lp(0, WRAP, 1f, end = context.dp(14)))
@@ -279,15 +279,15 @@ class LeafSwitch(ctx: Context) : CompoundButton(ctx) {
         slide = ValueAnimator.ofFloat(at, to).apply { duration = 140; addUpdateListener { at = it.animatedValue as Float; invalidate() }; start() }
     }
 
-    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(context.dp(50), context.dp(30))
+    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(context.dp(50), context.dp(48)) // taller than it looks, so it is easy to hit
 
     override fun onDraw(c: Canvas) {
         val pal = Look.p(context); val dark = Look.dark(context)
-        val r = height / 2f
+        val r = context.dp(30) / 2f; val mid = height / 2f
         paint.color = Look.wash(pal.primary, if (dark) 0xFF33433C.toInt() else 0xFFBFCCC4.toInt(), at)
-        c.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), r, r, paint)
+        c.drawRoundRect(0f, mid - r, width.toFloat(), mid + r, r, r, paint)
         paint.color = Look.wash(pal.onPrimary, if (dark) 0xFFB9C8C0.toInt() else Color.WHITE, at)
-        c.drawCircle(r + (width - 2 * r) * at, r, r - context.dp(4), paint)
+        c.drawCircle(r + (width - 2 * r) * at, mid, r - context.dp(4), paint)
     }
 }
 
@@ -458,13 +458,14 @@ fun LinearLayout.tickRow(title: String, sub: String = "", indent: Int = 0, hue: 
             postDelayed({ onTick() }, 220)
         }
     }
-    r.addView(tick, lp(context.dp(48), context.dp(48), start = context.dp(indent * 20 - 12)))
+    r.addView(tick, lp(context.dp(48), context.dp(48), start = context.dp(indent * 20)))
     val words = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(context.dp(2), context.dp(6), 0, context.dp(6)) }
     words.label(title, 15.5f)
     if (sub.isNotEmpty()) words.label(sub, 13f, pal.muted)
     r.addView(words, lp(0, WRAP, 1f))
     if (onMore != null) r.addView(context.iconButton(R.drawable.i_close, "Drop: $title", pal.muted) { onMore() }, lp(context.dp(44), context.dp(44)))
-    addView(r, lp(MATCH, WRAP))
+    // The ring lines up with the card's text while the area you can tap reaches into its margin.
+    addView(r, lp(MATCH, WRAP, start = context.dp(-12)))
 }
 
 /** A habit: a round tick for today, and a dot for each of the last seven days. [week] ends today. */

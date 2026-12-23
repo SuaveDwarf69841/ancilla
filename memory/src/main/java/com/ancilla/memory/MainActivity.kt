@@ -1,5 +1,6 @@
 package com.ancilla.memory
 
+import android.content.Intent
 import android.widget.LinearLayout
 import androidx.lifecycle.lifecycleScope
 import com.ancilla.seed.Btn
@@ -11,13 +12,11 @@ import com.ancilla.seed.addField
 import com.ancilla.seed.box
 import com.ancilla.seed.btn
 import com.ancilla.seed.card
-import com.ancilla.seed.confirm
 import com.ancilla.seed.dp
 import com.ancilla.seed.hideKeyboard
 import com.ancilla.seed.label
 import com.ancilla.seed.lp
 import com.ancilla.seed.section
-import com.ancilla.seed.sheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -64,20 +63,9 @@ class MainActivity : SeedActivity() {
         label(about(h), 13f, Look.p(context).muted).setPadding(0, dp(6), 0, 0)
     }
 
-    private fun about(h: MemoryBrain.Hit): String =
-        (KINDS[h.kind] ?: h.kind).replaceFirstChar { it.uppercase() } + ", " + Text.ago(h.created) + when (h.tier) { 0 -> ""; 1 -> ", fading"; else -> ", compressed" }
+    private fun about(h: MemoryBrain.Hit) = "${h.kindName()}, ${h.age()}"
 
-    private fun read(h: MemoryBrain.Hit) {
-        sheet((KINDS[h.kind] ?: h.kind).replaceFirstChar { it.uppercase() }, about(h).substringAfter(", ").replaceFirstChar { it.uppercase() }) { d ->
-            label(h.text, 17f).apply { setPadding(0, dp(10), 0, dp(10)); setTextIsSelectable(true) }
-            btn("Forget this", Btn.DANGER, S.drawable.i_trash) {
-                d.dismiss()
-                confirm("Forget this for good?", "It's removed from the web and the archive. This can't be undone.", "Forget", danger = true) {
-                    lifecycleScope.launch { withContext(Dispatchers.IO) { mem.forget(h.id) }; found.removeAllViews(); refresh() }
-                }
-            }
-        }
-    }
+    private fun read(h: MemoryBrain.Hit) = readMemory(mem, h) { found.removeAllViews(); refresh() }
 
     override fun onRefreshed() {
         lifecycleScope.launch {
@@ -90,15 +78,14 @@ class MainActivity : SeedActivity() {
             }
             web.card(pad = 0, top = 14) {
                 addView(MemoryWeb(context, nodes, links) { read(it) }, lp(-1, dp(340)))
-                label("${hot + warm + cold} memories: $hot vivid, $warm fading, $cold compressed. Tap a dot to read it.", 13.5f, Look.p(context).muted).setPadding(dp(18), dp(4), dp(18), dp(16))
+                MemoryWeb.legend(context, nodes)?.let { label(it, 13.5f, Look.p(context).muted).setPadding(dp(18), dp(4), dp(18), 0) }
+                val all = hot + warm + cold
+                val state = listOf(hot to "vivid", warm to "fading", cold to "compressed").filter { it.first > 0 }.joinToString(", ") { "${it.first} ${it.second}" }
+                label("$all ${if (all == 1L) "memory" else "memories"}: $state. Tap a dot to read it.", 13.5f, Look.p(context).muted).setPadding(dp(18), dp(4), dp(18), dp(12))
+                if (nodes.size > 8) box().apply { setPadding(dp(18), 0, dp(18), dp(16)); btn("Explore the web", Btn.TONAL) { startActivity(Intent(this@MainActivity, WebActivity::class.java)) } }
             }
             recent.section("Newest")
             for (h in nodes.take(5)) recent.memory(h)
         }
-    }
-
-    private companion object {
-        val KINDS = mapOf("note" to "note", "chat" to "from a conversation", "mood" to "mood", "body" to "from Body", "insight" to "pattern", "journal" to "journal",
-            "knowledge" to "from your library", "find" to "field find", "field" to "field find")
     }
 }

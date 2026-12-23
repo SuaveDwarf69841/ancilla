@@ -8,5 +8,9 @@
             android:exported="false"
             android:label="Memory"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".WebActivity"
+            android:exported="false"
+            android:label="Your web" />
     </application>
 </manifest>
