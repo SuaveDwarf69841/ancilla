@@ -55,7 +55,7 @@ class LifeTab(private val a: MainActivity) : Tab {
             { area(S.drawable.i_mind, Look.part(a, Seeds.MIND), "Mind and focus", if (focus > 0) "$focus min focused today" else "Mood, focus and patterns") { a.openPart("com.ancilla.mind.MainActivity") } },
         )
         body.tiles(
-            { area(S.drawable.i_learn, Look.part(a, Seeds.KNOWLEDGE), "Learn", when { due > 0 -> "$due cards ready"; cards > 0 -> "All caught up"; else -> "Cards, paths and projects" }) { a.openPart("com.ancilla.knowledge.LearnActivity") } },
+            { area(S.drawable.i_learn, Look.part(a, Seeds.KNOWLEDGE), "Learn", when { due > 0 -> "$due card${if (due == 1) "" else "s"} ready"; k.optJSONObject("lesson") != null -> "Next: ${k.getJSONObject("lesson").optString("title")}"; cards > 0 -> "All caught up"; else -> "Lessons, cards and projects" }) { a.openPart("com.ancilla.knowledge.LearnActivity") } },
             { area(S.drawable.i_goals, pal.primary, "Goals", if (goals.isEmpty()) "From this year down to today" else Goals.current(a.core)?.let { "Next: ${Text.clip(it.title, 48)}" } ?: "Ready for a first step") { a.open(GuideActivity::class.java) } },
         )
         body.card(pad = 8, top = 16) {
