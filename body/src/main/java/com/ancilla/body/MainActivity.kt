@@ -170,13 +170,14 @@ class MainActivity : SeedActivity() {
         }
         fun num(k: String, fmt: String) = f.today[k]?.let { fmt.format(it) } ?: "–"
         facts.tiles(
-            { stat(S.drawable.i_steps, hue, num("steps", "%,.0f"), "", f.steps?.let { "Steps, aim %,d".format(it) } ?: "Steps") },
-            { stat(S.drawable.i_heart, hue, num("rhr", "%.0f"), "bpm", "Resting heart") },
+            { stat(S.drawable.i_steps, hue, num("steps", "%,.0f"), "", f.steps?.let { "Steps, aim %,d".format(it) } ?: "Steps") { showWeek(Week.Kind.STEPS, f.steps) } },
+            { stat(S.drawable.i_heart, hue, num("rhr", "%.0f"), "bpm", "Resting heart") { showWeek(Week.Kind.HEART) } },
         )
         facts.tiles(
-            { stat(S.drawable.i_workout, hue, num("exercise_min", "%.0f"), "min", "Exercise") },
-            { stat(S.drawable.i_water, hue, "%.0f".format(f.water), if (f.water == 1.0) "glass" else "glasses", "Water") },
+            { stat(S.drawable.i_workout, hue, num("exercise_min", "%.0f"), "min", "Exercise") { showWeek(Week.Kind.EXERCISE) } },
+            { stat(S.drawable.i_water, hue, "%.0f".format(f.water), if (f.water == 1.0) "glass" else "glasses", "Water") { showWeek(Week.Kind.WATER) } },
         )
+        facts.label("Tap a number to see its week.", 13.5f, pal.muted).setPadding(dp(4), dp(8), dp(4), 0)
         if (f.nights.any { it.second != null }) {
             facts.section("Sleep this week")
             facts.card(top = 0) {
@@ -215,6 +216,25 @@ class MainActivity : SeedActivity() {
                 if (on && !Dnd.canUse(this@MainActivity)) { toast("Allow Leaf in the list that opens."); startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }
             }
             addView(pads)
+        }
+    }
+
+    /** The last seven days of one number, and how they compare with your usual. */
+    private fun showWeek(kind: Week.Kind, aim: Int? = null) {
+        lifecycleScope.launch {
+            val w = withContext(Dispatchers.IO) { Week.of(body, kind) }
+            if (w.days.all { it.second == null }) { toast("Nothing recorded this week."); return@launch }
+            sheet(kind.title, "The last seven days") {
+                val pal = Look.p(context)
+                w.average?.let { label(kind.headline(it), 26f, face = Look.light(context)).apply { letterSpacing = -0.02f; setPadding(0, dp(4), 0, 0) } }
+                val lines = listOfNotNull(
+                    Week.compare(kind, w.average, w.before),
+                    if (kind.soFar && w.average != null) "Today isn't in the average yet." else null,
+                    if (aim != null) "The dashed line is your aim, %,d.".format(aim) else if (w.before != null) "The dashed line is your usual." else null)
+                if (lines.isNotEmpty()) label(lines.joinToString(" "), 14.5f, pal.muted).setPadding(0, dp(2), 0, 0)
+                addView(Bars(context, hue, w.days.map { it.second }, w.days.map { it.first.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()) }, aim?.toDouble() ?: w.before) { kind.short(it) },
+                    lp(-1, dp(190), top = dp(14)))
+            }
         }
     }
 

@@ -166,6 +166,39 @@ def lists():
     need("salt and vinegar"); shot("lists"); back()
     tap("Done: salt and vinegar", 3, wait=2); need("Put back: salt and vinegar", 3)
     tap("Put back: salt and vinegar", wait=2); need("Done: salt and vinegar", 2)
+    show("com.ancilla.core.ListsActivity")
+    tap("New list"); tap('Name, like "camping"'); write("camping"); shot("lists-new"); tap("Start the list", wait=2)
+    need("Nothing here yet."); tap("Add an item"); write("tent pegs"); tap("Add"); need("Done: tent pegs")
+    show("com.ancilla.core.ListsActivity"); tap("Camping"); need("Done: tent pegs")  # still there after Leaf is closed
+    tap("Delete this list", 3); need("Delete the camping list?"); shot("lists-delete"); tap("Cancel"); need("Done: tent pegs")
+    tap("Delete this list", 3); tap("Delete", wait=2)
+    for again in (False, True):  # straight away, and after Leaf is closed
+        if again: show("com.ancilla.core.ListsActivity")
+        if find("Camping"): raise AssertionError("the deleted list is still there")
+        tap("Workshop"); need("Done: salt and vinegar", 2); tap("Shopping"); need("Done: oats", 2)
+
+
+def week():
+    show("com.ancilla.body.MainActivity")
+    tap("Resting heart", 3, wait=2); need("The last seven days"); shot("week-heart"); back()
+    tap("Steps, aim 10,500", wait=2); need("The last seven days"); shot("week-steps"); back()
+
+
+def rest():
+    show("com.ancilla.body.TrainingActivity", "--es", "log", "legs")
+    tap("Rest 1 min", 2, wait=2); need("Skip"); shot("rest"); tap("Skip"); need("Rest 1 min")
+    tap("Rest 1 min", wait=60); need("Next set"); time.sleep(8); need("Rest 1 min")
+
+
+def welcome():
+    """What training says after twelve days off."""
+    try:
+        adb("shell", "am", "start", "-W", "-n", f"{PKG}/.DemoActivity", "--ei", "away", "12"); time.sleep(3)
+        show("com.ancilla.body.TrainingActivity"); need("Welcome back"); shot("welcome")
+        show("com.ancilla.body.MainActivity"); need("Welcome back, an easy one", 8); shot("welcome-body")
+    finally:
+        adb("shell", "am", "start", "-W", "-n", f"{PKG}/.DemoActivity", "--ei", "away", "0"); time.sleep(3)
+    show("com.ancilla.body.TrainingActivity"); need("Today's session")
 
 
 def widget():
@@ -224,7 +257,7 @@ def lock():
 
 
 adb("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "1")
-for flow in (sets, habits, today, talk, focus, person, bench, lesson, learned, web, lists, widget, tabs, lock):
+for flow in (sets, habits, today, talk, focus, person, bench, lesson, learned, web, lists, week, rest, welcome, widget, tabs, lock):
     try:
         flow(); print(f"TAPS {flow.__name__}: ok", flush=True)
     except Exception as e:

@@ -50,3 +50,10 @@ class SleepConsistencyTest {
         assertTrue(WindDown.consistencyLine(listOf(200, 280, 330, 390, 250))!!.endsWith("tends to help."))
     }
 }
+
+class CaffeineTest {
+    @Test fun cutoff() {
+        assertEquals(LocalTime.of(14, 30), WindDown.caffeineCutoff(LocalTime.of(22, 30), null))
+        assertEquals(LocalTime.of(13, 30), WindDown.caffeineCutoff(LocalTime.of(22, 30), 45))
+    }
+}

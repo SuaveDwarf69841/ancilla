@@ -8,6 +8,9 @@ adb root >/dev/null; sleep 3; adb wait-for-device
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put secure immersive_mode_confirmations confirmed
+# On a busy runner the emulator's own launcher can stall, and Android's notice about it then covers Leaf in every
+# picture and tap. A crash or stall in Leaf itself still shows: the taps fail, and it is in log.txt.
+adb shell settings put global hide_error_dialogs 1
 adb shell wm size 1080x2340; adb shell wm density 450
 adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 adb logcat -c
@@ -59,6 +62,6 @@ for AT in 0800 2030; do
   adb shell input swipe 540 1700 540 400 400; sleep 1.5; shot "$T-at$AT-1"
 done
 adb shell am start -W -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:$PKG >/dev/null; sleep 3; shot "${T:-light}-icon"
-adb logcat -d | grep -E "LeafDemo|AndroidRuntime|FATAL|E Seed|W Seed" | tail -80 > "$OUT/log.txt"
+adb logcat -d | grep -E "LeafDemo|AndroidRuntime|FATAL|E Seed|W Seed|ANR in com.seedling" | tail -80 > "$OUT/log.txt"
 cat "$OUT/taps.txt" "$OUT/audit.txt" >> "$OUT/log.txt"
 exit 0

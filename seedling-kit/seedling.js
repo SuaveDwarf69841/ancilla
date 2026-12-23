@@ -5,20 +5,34 @@
 (function () {
   var N = window.SeedlingNative;
   if (!N) return;
-  try { if (!N.leafInstalled()) return; } catch (e) { return; }
+  /* Asked again each time, because Leaf may be installed while this app is open. */
+  function leaf() { try { return N.leafInstalled(); } catch (e) { return false; } }
   function A() { return window.SeedlingAdapter; }
 
+  function done() { try { return JSON.parse(N.done() || '[]'); } catch (e) { return []; } }
+
+  /* summary() returns null while the app is still loading its records: then nothing is published yet. */
   function publish() {
-    var a = A(); if (!a) return;
-    try { N.publish(JSON.stringify(a.contract()), JSON.stringify(a.summary())); } catch (e) { }
+    var a = A(); if (!a || !leaf()) return;
+    try {
+      var s = a.summary(); if (!s) return;
+      s._at = Date.now(); // so Leaf knows how old these figures are
+      var d = done(); if (d.length) s._done = d;
+      N.publish(JSON.stringify(a.contract()), JSON.stringify(s));
+    } catch (e) { }
   }
+
+  /* The day you approved an action, which may be before the day the app was opened. */
+  function dayOf(ms) { var d = new Date(ms || Date.now()); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
 
   function runActions() {
     var a = A(); if (!a || !a.actions) return;
+    try { if (!a.summary()) return; } catch (e) { return; } // still loading: leave them for the next look
     var list = []; try { list = JSON.parse(N.takeActions() || '[]'); } catch (e) { }
     list.forEach(function (x) {
       var f = a.actions[x.action], msg;
-      try { msg = f ? f(x.details || {}) : 'not available'; } catch (e) { msg = 'failed'; }
+      try { msg = f ? f(x.details || {}, dayOf(x.id)) : 'not available'; } catch (e) { msg = 'failed'; }
+      try { N.setDone(JSON.stringify(done().concat([{ id: x.id, said: String(msg || 'done') }]).slice(-10))); } catch (e) { }
       if (msg) bubble({ text: 'Leaf: ' + msg, mood: 'bright' });
     });
     if (list.length) publish();
@@ -65,7 +79,10 @@
     list.forEach(bubble);
   }
 
-  function tick() { publish(); runActions(); poll(); }
+  /* While the app is still loading, look again soon; after that, once a minute. */
+  var tries = 0;
+  function ready() { try { return !!A().summary(); } catch (e) { return true; } }
+  function tick() { if (!leaf()) return; publish(); runActions(); poll(); if (!ready() && tries++ < 15) setTimeout(tick, 2000); }
   function start() { setTimeout(tick, 2500); setInterval(tick, 60000); }
   document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(tick, 800); });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();

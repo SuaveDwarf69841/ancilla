@@ -36,3 +36,12 @@ class ProgramReturnTest {
         assertEquals(0, Program.daysOff(listOf(today.minusDays(30)), today)) // too little history to call it a return
     }
 }
+
+class VolumeTest {
+    @Test fun lines() {
+        assertEquals(null, Program.volumeLine(0, 0))
+        assertEquals("Volume this week: 300 reps, up 20% on last week.", Program.volumeLine(300, 250))
+        assertEquals("Volume this week: 400 reps, up 60% on last week. A big jump; watch your joints.", Program.volumeLine(400, 250))
+        assertEquals("Volume this week: 250 reps, about the same as last week.", Program.volumeLine(250, 245))
+    }
+}
