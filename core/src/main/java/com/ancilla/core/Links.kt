@@ -41,14 +41,14 @@ object Links {
     /** How the link stands, and what to do about it. [ago] is when the app last had news, in words. */
     fun words(app: String, s: State, part: String, ago: String): Pair<String, String> = when (s) {
         State.NOT_INSTALLED -> "Not on this phone" to "Leaf will find it once it's installed."
-        State.NO_DOOR -> "Installed, not linked yet" to "This copy of $app was built without Leaf's link. Add the link kit to its project and install the new build over this one."
+        State.NO_DOOR -> "Installed, not linked yet" to "This copy of $app was built without Leaf's link. Add the link, then install the new build over this one."
         State.STRANGER -> "Something else is answering" to "Another app is using $app's link address, so Leaf won't read from it or send it anything. Remove any app you don't recognise, then check again."
-        State.LOCKED -> "The link doesn't recognise Leaf" to "$app's link was made for a different copy of Leaf. Build $app again with the current link kit."
+        State.LOCKED -> "The link doesn't recognise Leaf" to "$app's link was made for a different copy of Leaf. It needs the current link, then a new build."
         State.OFF -> "Not connected" to "Leaf isn't reading anything from it."
         State.ASKING -> "Waiting for your OK" to "Nothing is read until you allow it."
         State.SILENT -> "Linked, but nothing shared yet" to "Open $app and leave it on screen for a few seconds. It shares its news while it's open."
         State.READ_OFF -> "Connected, but reading is off" to "$part isn't allowed to read your apps."
-        State.EMPTY -> "Connected, but sharing nothing" to "Open $app once. If this stays, its link is an older one that can't read its records, so add the current link kit."
+        State.EMPTY -> "Connected, but sharing nothing" to "Open $app once. If this stays, its link is an older one that can't read its records, so it needs the current link."
         State.OLD -> "Connected, last news $ago" to "Open $app so it can share what's new. Leaf doesn't use figures this old."
         State.CONNECTED -> (if (ago.isBlank()) "Connected" else "Connected, last news $ago") to ""
     }

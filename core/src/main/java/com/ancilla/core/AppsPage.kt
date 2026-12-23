@@ -70,9 +70,9 @@ internal object AppsPage {
                 Links.State.SILENT, Links.State.EMPTY, Links.State.OLD -> btn("Open ${l.app.label}", Btn.PRIMARY) { launch(a, l.app) }
                 Links.State.OFF -> btn("Connect", Btn.PRIMARY) { work(a, redraw) { Connect.reconsider(a, l.app) } }
                 Links.State.READ_OFF -> btn("What each part may read", Btn.PRIMARY) { a.startActivity(android.content.Intent(a, SettingsActivity::class.java).putExtra(SettingsActivity.SECTION, "reads")) }
-                Links.State.NO_DOOR, Links.State.LOCKED -> btn("How to link it") { how(a, l.app) }
                 else -> {}
             }
+            if (l.state in setOf(Links.State.NO_DOOR, Links.State.LOCKED, Links.State.EMPTY)) btn("How to link it") { how(a, l.app) }
             if (l.shares.isNotEmpty()) btn("What it shares") { shares(a, l, redraw) }
             if (works) toggle("Show Leaf inside it", "", Mascot.enabled(context, l.app.id)) { Mascot.setEnabled(context, l.app.id, it) }
         }
@@ -101,8 +101,8 @@ internal object AppsPage {
 
     private fun how(a: ComponentActivity, app: Connect.App) = a.sheet("Link ${app.label}", "Its data stays where it is.") { d ->
         for ((i, s) in listOf(
-            "Get ${app.label}'s link kit from your Seedling project and add it to ${app.label}'s own project, as its guide shows.",
-            "Build ${app.label} there and install the new build over the one you have. If Android refuses, don't uninstall: that would delete the app's data. Ask in your Seedling project first.",
+            "In your Seedling project, ask for Leaf's link to be added to ${app.label}. It only adds Leaf's own pieces to the version you have.",
+            "Install the new build over the one on your phone. If Android refuses, don't uninstall: that would delete ${app.label}'s data. Ask in your Seedling project first.",
             "Open ${app.label} for a few seconds, then come back here and tap Connect.",
         ).withIndex()) label("${i + 1}. $s", 15f).setPadding(0, context.dp(8), 0, 0)
         btn("OK", Btn.PRIMARY) { d.dismiss() }
