@@ -131,7 +131,13 @@ internal class Session(private val a: ComponentActivity, private val kb: Knowled
         val reworded: Deferred<List<Ask>> = a.lifecycleScope.async(Dispatchers.Default) { Courses.asks(kb, c, l, think = true) }
         box.card(top = 8, pad = 22) {
             label(l.title, 24f, face = Look.medium(context)).apply { letterSpacing = -0.01f; if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true }
-            for (p in paragraphs(l.text)) label(p, 16.5f).apply { setLineSpacing(0f, 1.32f); setPadding(0, dp(12), 0, 0); setTextIsSelectable(true) }
+            for (block in l.text.split(Regex("\n\\s*\n"))) {
+                // Parts that share a lesson keep their own headings.
+                val head = l.heads.firstOrNull { l.heads.size > 1 && block.startsWith("$it. ") }
+                if (head != null) label(head, 17f, face = Look.semibold(context)).setPadding(0, dp(18), 0, 0)
+                for ((i, p) in paragraphs(if (head == null) block else block.substring(head.length + 2)).withIndex())
+                    label(p, 16.5f).apply { setLineSpacing(0f, 1.32f); setPadding(0, dp(if (head != null && i == 0) 4 else 12), 0, 0); setTextIsSelectable(true) }
+            }
             if (c.intro.isNotBlank() && l == c.lessons.first()) label(c.intro, 13.5f, pal.muted).setPadding(0, dp(16), 0, 0)
         }
         box.btn("Ask me about it", Btn.PRIMARY) {
@@ -151,11 +157,10 @@ internal class Session(private val a: ComponentActivity, private val kb: Knowled
     }
 
     /** Two or three sentences at a time read more easily on a phone than one long block. */
-    private fun paragraphs(text: String): List<String> = text.split(Regex("\n\\s*\n")).flatMap { p ->
+    private fun paragraphs(p: String): List<String> =
         if (p.length < 260 || p.contains('\n')) listOf(p) else Words.sentences(p).fold(ArrayList<String>()) { out, s ->
             if (out.isEmpty() || out.last().length > 170) out.add(s) else out[out.size - 1] = out.last() + " " + s; out
         }
-    }
 
     // ---- picking the answer
 
@@ -196,11 +201,10 @@ internal class Session(private val a: ComponentActivity, private val kb: Knowled
         lateinit var answer: TextView
         lateinit var below: LinearLayout
         box.card(top = 8, pad = 22) {
-            minimumHeight = dp(240)
-            addView(View(context), lp(1, 0, 1f))
+            // Centred by gravity, not by empty views above and below: on a tall phone those took the whole page and pushed the buttons off it.
+            minimumHeight = dp(240); gravity = Gravity.CENTER_VERTICAL
             label(card.front, if (card.front.length > 120) 20f else 24f, face = Look.medium(context)).apply { gravity = Gravity.CENTER; letterSpacing = -0.01f }
             answer = label("", 17f, hue).apply { gravity = Gravity.CENTER; visibility = View.GONE; setPadding(0, dp(16), 0, 0); accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
-            addView(View(context), lp(1, 0, 1f))
         }
         below = box.box()
         var level = 0

@@ -117,13 +117,13 @@ object CourseText {
         val lessons = if (parts.isEmpty()) plain(intro).also { intro.clear() } else {
             // A long opening is worth reading in its own right; a line or two is only a note.
             if (intro.sumOf(::count) > 2 * SHORT) parts.add(0, Part("Introduction", ArrayList(intro))).also { intro.clear() }
-            join(parts)
+            join(parts, Regex("(?<![\\p{L}'’-])\\p{Ll}[\\p{L}'’]*").findAll(text).map { it.value }.toSet())
         }
         return Course(guide, intro.joinToString("\n\n"), unique(lessons))
     }
 
     /** Short neighbours become one lesson, each keeping its heading; long ones are cut. */
-    private fun join(parts: List<Part>): List<Lesson> {
+    private fun join(parts: List<Part>, small: Set<String>): List<Lesson> {
         val out = ArrayList<Lesson>()
         var i = 0
         while (i < parts.size) {
@@ -131,7 +131,7 @@ object CourseText {
             while (i < parts.size && run.size < 3 && run.last().words() < SHORT && parts[i].words() < SHORT && run.sumOf { it.words() } + parts[i].words() <= TOGETHER) run.add(parts[i++])
             if (run.size > 1) {
                 val heads = run.map { it.head }
-                out.add(Lesson(heads.dropLast(1).joinToString(", ") + " and " + heads.last(), run.joinToString("\n\n") { it.head + ". " + it.paras.joinToString("\n\n") }, heads))
+                out.add(Lesson(heads.first() + heads.drop(1).joinToString("") { ", " + soft(it, small) }, run.joinToString("\n\n") { it.head + ". " + it.paras.joinToString("\n\n") }, heads))
                 continue
             }
             val p = run[0]
@@ -139,6 +139,12 @@ object CourseText {
             cut.forEachIndexed { n, t -> out.add(Lesson(if (cut.size == 1) p.head else "${p.head}, part ${n + 1}", t, listOf(p.head))) }
         }
         return out
+    }
+
+    /** A heading in the middle of a title starts small, unless its first word is a name: one the guide never writes small. */
+    private fun soft(head: String, small: Set<String>): String {
+        val first = head.takeWhile { it.isLetter() || it in "'’" }
+        return if (first.isNotEmpty() && first.lowercase() in small && first.drop(1).none { it.isUpperCase() }) first.lowercase() + head.substring(first.length) else head
     }
 
     /** Text without headings: lessons of a page or so, each named by how it begins. */

@@ -41,6 +41,7 @@ class LearnedActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         body = page("What you've learned", null, hue).box()
+        body.label("Adding it up…", 15f, pal.muted) // replaced as soon as the cards are read
     }
 
     override fun onResume() {
