@@ -296,6 +296,7 @@ class TodayTab(private val a: MainActivity) : Tab {
         body.section("Pick something good")
         body.card(pad = 8, top = 0) {
             if (due > 0) navRow(S.drawable.i_learn, "Review $due card${if (due == 1) "" else "s"}", "About ${maxOf(1, due / 3)} min", Look.part(a, Seeds.KNOWLEDGE)) { a.openPart("com.ancilla.knowledge.LearnActivity", "review") }
+            k.optJSONObject("lesson")?.let { l -> navRow(S.drawable.i_library, l.optString("title"), "A ${l.optInt("minutes")} minute lesson from ${l.optString("guide")}", Look.part(a, Seeds.KNOWLEDGE)) { a.openPart("com.ancilla.knowledge.LearnActivity", "lesson") } }
             k.optString("step").takeIf { it.isNotBlank() }?.let { navRow(S.drawable.i_journal, it, "Next on your learning path", Look.part(a, Seeds.KNOWLEDGE)) { a.openPart("com.ancilla.knowledge.LearnActivity") } }
             s.detail(Seeds.BODY).optString("training").takeIf { it.isNotBlank() }?.let {
                 navRow(S.drawable.i_workout, "Train", it.replaceFirstChar { c -> c.uppercase() }, Look.part(a, Seeds.BODY)) { a.openPart("com.ancilla.body.TrainingActivity") }

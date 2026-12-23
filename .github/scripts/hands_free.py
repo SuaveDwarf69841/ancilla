@@ -105,6 +105,20 @@ def without_buds():
     tap("Hands-free")
 
 
+def large_text():
+    """With large text, the button for what's missing still fits on the screen."""
+    adb("shell", "settings", "put", "system", "font_scale", "1.3")
+    try:
+        adb("shell", "am", "force-stop", PKG); adb("shell", "am", "start", "-W", "-n", VOICE); time.sleep(4); shot("large-text")
+        for n in nodes():
+            if n["text"] == "Get the language pack":
+                l, t, r, b = map(int, re.findall(r"\d+", n["bounds"]))
+                if b - t < 120: raise AssertionError(f"the language pack button is cut off: {n['bounds']}")
+                return
+        raise AssertionError(f"no language pack button: {on_screen()[:30]}")
+    finally: adb("shell", "settings", "put", "system", "font_scale", "1.0"); time.sleep(2)
+
+
 def conversation():
     adb("shell", "am", "force-stop", PKG); adb("logcat", "-c")
     adb("shell", "am", "start", "-W", "-n", VOICE); time.sleep(3); do("on")
@@ -186,7 +200,7 @@ def probe():
         if "probe" in l: print("PROBE", l.split("probe", 1)[1].strip(), flush=True)
 
 
-for flow in (without_buds, conversation, screen_off, guide, stop_by_voice, stop_from_notification, turning_the_phone, app_lock, probe):
+for flow in (without_buds, large_text, conversation, screen_off, guide, stop_by_voice, stop_from_notification, turning_the_phone, app_lock, probe):
     try: flow(); print(f"TAPS hands_free.{flow.__name__}: ok", flush=True)
     except Exception as e:
         shot(f"failed-{flow.__name__}"); print(f"TAPS hands_free.{flow.__name__}: FAILED, {e}", flush=True)
