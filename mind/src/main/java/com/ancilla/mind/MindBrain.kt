@@ -82,6 +82,20 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
                 else -> ", about the same as last week."
             }
         }
+        /** "Screen time this week: 2 h 10 min a day, down from 2 h 45 min." Needs 3 days. */
+        fun screenWeekLine(thisWeek: List<Double>, lastWeek: List<Double>): String? {
+            if (thisWeek.size < 3) return null
+            val hm = { m: Double -> val t = Math.round(m).toInt(); if (t >= 60) "${t / 60} h ${t % 60} min" else "$t min" }
+            val now = thisWeek.average()
+            val head = "Screen time this week: ${hm(now)} a day"
+            if (lastWeek.size < 3) return "$head."
+            val was = lastWeek.average()
+            return head + when {
+                now <= was * 0.9 -> ", down from ${hm(was)}."
+                now >= was * 1.1 -> ", up from ${hm(was)}."
+                else -> ", about the same as last week."
+            }
+        }
         const val MIN_PAIRS = 7 // locked: never claim a pattern from less than a week of data
         val BODY_METRICS = setOf("sleep_h", "steps", "hr_avg", "rhr", "kcal", "protein_g", "exercise_min")
         private val KEY = Regex("^[a-z_]{2,30}$")
@@ -337,6 +351,8 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
                 out.add(focusWeekLine(f, prev))
                 moodWeekLine((0..6).mapNotNull { metric("mood", today.minusDays(it.toLong())) },
                     (7..13).mapNotNull { metric("mood", today.minusDays(it.toLong())) })?.let { out.add(it) }
+                screenWeekLine((1..7).mapNotNull { metric("screen_min", today.minusDays(it.toLong())) },
+                    (8..14).mapNotNull { metric("screen_min", today.minusDays(it.toLong())) })?.let { out.add(it) }
                 recentInsights(1).firstOrNull()?.let { out.add("Pattern: ${it.second}") }
                 out.addAll(Routines.weekLines(this))
                 Breaks.weekLine(this)?.let { out.add(it) }
