@@ -56,6 +56,7 @@ class LeafTab(private val a: MainActivity) : Tab {
         body.card(pad = 8, top = 14) {
             navRow(S.drawable.i_growth, "How Leaf is growing", "What it tried, kept and undid this week") { a.open(GrowthActivity::class.java) }
             navRow(S.drawable.i_eye, "What Leaf saw today", Seen.today(a).size.let { if (it == 0) "Nothing yet" else "$it readings, all kept on this phone" }) { a.open(SettingsActivity::class.java, "seen") }
+            navRow(S.drawable.i_apps, "Your apps", AppsPage.summary(a)) { a.open(SettingsActivity::class.java, "apps") }
             navRow(S.drawable.i_settings, "Settings", "Models, voice, limits, permissions and backup") { a.open(SettingsActivity::class.java) }
         }
         body.card(top = 14, pad = 14) {

@@ -339,6 +339,7 @@ class KnowledgeBrain(ctx: Context) : SeedBrain(ctx) {
             "evening" -> {
                 val n = tutor.reviewedToday()
                 if (n > 0) out.add("You reviewed $n card${if (n == 1) "" else "s"} today.")
+                Tutor.streakLine(Tutor.streak(tutor.reviewDays(), java.time.LocalDate.now()), n > 0)?.let { out.add(it) }
             }
             "review" -> {
                 out.add("Cards reviewed this week: ${tutor.reviewedSince(System.currentTimeMillis() - 7L * 86_400_000L)}; retention ${tutor.retentionText()}.")
