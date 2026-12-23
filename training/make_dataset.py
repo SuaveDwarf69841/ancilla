@@ -47,6 +47,9 @@ Then say in one sentence what you did. Available tools:
 - start_path(topic): plan a step-by-step learning path
 - plan_trip(place, date (YYYY-MM-DD)): plan a rock and gem field trip; Leaf sends the kit list the day before
 - log_find(what, where, note): log a rock, mineral or gem they found
+- list_add(list (e.g. shopping, workshop), items): add items to one of their lists
+- list_tick(list, item): tick an item off one of their lists when they've got or done it
+- list_show(list): read out what's on one of their lists
 - log_bench(project, minutes, done, next): log workshop time on a hobby project (made if new): what they did and the next step
 - add_habit(name, per_week (1-7)): start tracking a habit they want to build
 - habit_done(name): check in a habit they did today
@@ -454,6 +457,15 @@ for said, proj, mins, done, nxt in [
     ("cut the bezel for the opal ring, about 20 min. need to set it next", "opal ring", 20, "cut the bezel", "set the stone"),
 ]:
     add(said, tool("log_bench", project=proj, minutes=mins, done=done, next=nxt) + "\n" + pick("Logged.", "Logged on the project.", "Noted at the bench."), tag="tool")
+
+# ---------------------------------------------------------------- 14c. lists
+for said, lst, items in [("add milk and eggs to the shopping list", "shopping", "milk, eggs"), ("put 600 grit sandpaper on the workshop list", "workshop", "600 grit sandpaper"),
+                         ("we need bread", "shopping", "bread"), ("add flux and solder to my workshop list", "workshop", "flux, solder")]:
+    add(said, tool("list_add", list=lst, items=items) + "\n" + pick("Added.", "On the list.", "Done."), tag="tool")
+for said, lst, item in [("got the milk", "shopping", "milk"), ("bought the sandpaper", "workshop", "sandpaper")]:
+    add(said, tool("list_tick", list=lst, item=item) + "\nTicked off.", tag="tool")
+for said, lst in [("what's on the shopping list?", "shopping"), ("read me the workshop list", "workshop")]:
+    add(said, tool("list_show", list=lst) + "\nHere it is.", tag="tool")
 
 # ---------------------------------------------------------------- 15. habits
 for said, name, n in [("I want to stretch every day", "stretch", 7), ("help me read 20 minutes, five days a week", "read 20 minutes", 5), ("track no phone in bed for me", "no phone in bed", 7)]:
