@@ -7,7 +7,8 @@ import kotlin.math.roundToInt
 /** One short read, word for word from a guide in the library. [heads] are the headings it covers. */
 data class Lesson(val title: String, val text: String, val heads: List<String>) {
     val words get() = text.split(Regex("\\s+")).count { it.isNotBlank() }
-    val minutes get() = max(1, (words / 180.0).roundToInt())
+    /** Reading it and answering its questions. */
+    val minutes get() = max(1, (words / 180.0 + 0.75).roundToInt())
 }
 
 /** A guide cut into lessons, in the guide's own order. [intro] is what it says before the first heading. */

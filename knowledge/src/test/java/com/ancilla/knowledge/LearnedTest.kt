@@ -79,9 +79,26 @@ class LearnedTest {
 
     @Test fun forgettingIsRemembered() {
         // A card known for months, missed, then known a minute later must not jump back to months.
-        val old = Fsrs.State(120.0, 5.0)
-        val missed = Fsrs.next(old, 1, 120.0)
-        val again = Fsrs.next(missed, 3, 0.001)
-        assertTrue("${Fsrs.interval(again.stability)}", Fsrs.interval(again.stability) < 15)
+        val now = 1000 * day
+        val old = card(1).copy(stability = 120.0, difficulty = 5.0, reps = 6, last = now - 120 * day, due = now)
+        val miss = Marking.plan(old, 1, shown = false, now = now)
+        assertTrue(miss.counts); assertEquals(0L, miss.days)
+        val after = old.copy(stability = miss.state.stability, difficulty = miss.state.difficulty, reps = 7, last = now, due = miss.due)
+        val again = Marking.plan(after, 3, shown = false, now = now + 60_000)
+        assertTrue("${again.days}", again.days in 1..14)
+        assertTrue("known without a miss it goes further", Marking.plan(old, 3, false, now).days > 120)
+    }
+
+    @Test fun anAnswerJustShownProvesNothingYet() {
+        val now = 1000 * day
+        val new = Marking.plan(card(1), 4, shown = true, now = now)
+        assertTrue(new.counts); assertEquals("asked again tomorrow", 1L, new.days)
+        val overdue = card(2).copy(stability = 8.0, difficulty = 5.0, reps = 3, last = now - 9 * day, due = now - day)
+        val seen = Marking.plan(overdue, 3, shown = true, now = now)
+        assertFalse(seen.counts); assertEquals(now + day, seen.due)
+        val waiting = overdue.copy(due = now + 5 * day)
+        assertEquals("it keeps its day", waiting.due, Marking.plan(waiting, 3, shown = true, now = now).due)
+        assertEquals("not again in ten minutes", now + day, Marking.plan(overdue.copy(due = now + 600_000), 3, shown = true, now = now).due)
+        assertTrue("a miss always counts", Marking.plan(overdue, 1, shown = true, now = now).counts)
     }
 }

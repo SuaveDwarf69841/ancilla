@@ -59,6 +59,31 @@ object Fsrs {
     @Suppress("unused") fun halfLifeDays(s: Double) = s * ln(2.0)
 }
 
+/** What an answer does to a card. Plain Kotlin, tested. */
+object Marking {
+    private const val DAY = 86_400_000L
+
+    /** [counts] is false when the answer says nothing about memory, so the card's history stays as it was. */
+    data class Plan(val state: Fsrs.State, val due: Long, val days: Long, val counts: Boolean)
+
+    /**
+     * [shown] means the answer was in front of them a moment ago, in a lesson just read or among choices.
+     * Getting it right then proves nothing yet, so it's asked again tomorrow. Getting it wrong still counts.
+     */
+    fun plan(card: Tutor.Card, grade: Int, shown: Boolean, now: Long): Plan {
+        val prev = if (card.reps == 0) null else Fsrs.State(card.stability, card.difficulty)
+        if (shown && grade > 1 && prev != null) {
+            val due = max(card.due, now + DAY)
+            return Plan(prev, due, max(1L, (due - now + DAY / 2) / DAY), counts = false)
+        }
+        val elapsed = if (card.last > 0) max(0.0, (now - card.last) / DAY.toDouble()) else 0.0
+        val st = Fsrs.next(prev, grade, elapsed)
+        if (grade == 1) return Plan(st, now + 10 * 60_000L, 0L, counts = true)
+        val days = if (shown) 1L else Fsrs.interval(st.stability)
+        return Plan(st, now + days * DAY, days, counts = true)
+    }
+}
+
 class Tutor(private val kb: KnowledgeBrain) {
     data class Card(val id: Long, val front: String, val back: String, val topic: String, val due: Long,
                     val stability: Double, val difficulty: Double, val reps: Int, val lapses: Int, val last: Long, val source: String = "")
@@ -109,25 +134,21 @@ class Tutor(private val kb: KnowledgeBrain) {
 
     fun minutesFor(n: Int) = max(1, (n * 20 + 59) / 60)
 
-    /**
-     * Record a grade, reschedule the card, and return the days until it comes back. [justRead] is a first
-     * question straight after its lesson: right or not, it's asked again tomorrow, once it has had time to fade.
-     */
-    fun grade(asked: Card, grade: Int, justRead: Boolean = false): Long {
+    /** Record a grade, reschedule the card, and return the days until it comes back. [shown] is explained at [Marking.plan]. */
+    fun grade(asked: Card, grade: Int, shown: Boolean = false): Long {
         val now = System.currentTimeMillis()
         // The card as it is now: after a miss a minute ago, the copy on screen still has its old, longer memory.
         val card = get(asked.id) ?: return 0L
-        val elapsed = if (card.last > 0) (now - card.last) / 86_400_000.0 else 0.0
-        val prev = if (card.reps == 0) null else Fsrs.State(card.stability, card.difficulty)
-        val st = Fsrs.next(prev, grade, elapsed)
-        val days = if (grade == 1) 0L else Fsrs.interval(st.stability).let { if (justRead) 1L else it }
-        val due = if (grade == 1) now + 10 * 60_000L else now + days * 86_400_000L
+        val p = Marking.plan(card, grade, shown, now)
         db.writableDatabase.update("cards", ContentValues().apply {
-            put("stability", st.stability); put("difficulty", st.difficulty); put("due", due); put("last", now)
-            put("reps", card.reps + 1); put("lapses", card.lapses + if (grade == 1 && card.reps > 0) 1 else 0)
+            put("due", p.due)
+            if (p.counts) {
+                put("stability", p.state.stability); put("difficulty", p.state.difficulty); put("last", now)
+                put("reps", card.reps + 1); put("lapses", card.lapses + if (grade == 1 && card.reps > 0) 1 else 0)
+            }
         }, "id = ?", arrayOf(card.id.toString()))
-        db.writableDatabase.insert("reviews", null, ContentValues().apply { put("ts", now); put("card", card.id); put("grade", grade) })
-        return days
+        if (p.counts) db.writableDatabase.insert("reviews", null, ContentValues().apply { put("ts", now); put("card", card.id); put("grade", grade) })
+        return p.days
     }
 
     /** Every answer ever given, by card, oldest first. */
@@ -144,6 +165,15 @@ class Tutor(private val kb: KnowledgeBrain) {
         val missed = Learned.tricky(facts()).map { it.card.id }.toSet()
         return due(500).sortedBy { it.id !in missed }.take(most)
     }
+
+    /** Missed cards that haven't been practised yet today. */
+    fun toPractise(facts: List<Learned.Fact> = facts()): List<Learned.Fact> { val done = practisedToday(); return Learned.tricky(facts).filter { it.card.id !in done } }
+
+    private fun practisedToday(): Set<Long> = (kb.store.get("practised") ?: "").split(' ').let { p ->
+        if (p[0] == LocalDate.now().toString()) p.drop(1).mapNotNull { it.toLongOrNull() }.toSet() else emptySet()
+    }
+
+    fun practised(id: Long) = kb.store.put("practised", (listOf(LocalDate.now().toString()) + (practisedToday() + id)).joinToString(" "))
 
     fun remove(id: Long) {
         // Removing a card you made is your choice, made on screen; Leaf never removes cards on its own.

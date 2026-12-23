@@ -126,7 +126,7 @@ class LearnActivity : ComponentActivity() {
         lifecycleScope.launch {
             val n = withContext(Dispatchers.IO) {
                 val f = kb.tutor.facts()
-                Now(kb.tutor.dueCount(), f.size, Courses.following(kb), f.count { it.state == Learned.State.LEARNED }, Learned.tricky(f).size)
+                Now(kb.tutor.dueCount(), f.size, Courses.following(kb), f.count { it.state == Learned.State.LEARNED }, kb.tutor.toPractise(f).size)
             }
             val sit = minOf(n.due, Tutor.SITTING)
             val next = n.lesson.takeIf { n.due <= BACKLOG }
@@ -188,7 +188,7 @@ class LearnActivity : ComponentActivity() {
     }
 
     private fun startReview(most: Int) = begin { kb.tutor.sitting(most).map { Step.Recall(it) } }
-    private fun startPractice() = begin { Session.practice(kb.tutor.facts(), kb.tutor.all(5000)) }
+    private fun startPractice() = begin { Session.practice(kb.tutor.toPractise(), kb.tutor.all(5000)) }
     private fun startTopic(topic: String) = begin {
         val facts = Learned.topics(kb.tutor.facts()).firstOrNull { it.name == topic }?.facts.orEmpty()
         // What's shakiest first, then what has gone longest without being asked.

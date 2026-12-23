@@ -46,9 +46,9 @@ class LearnedActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         lifecycleScope.launch {
-            val facts = withContext(Dispatchers.IO) { kb.tutor.facts() }
+            val (facts, slipped) = withContext(Dispatchers.IO) { kb.tutor.facts().let { it to kb.tutor.toPractise(it).size } }
             body.removeAllViews()
-            render(facts)
+            render(facts, slipped)
         }
     }
 
@@ -69,7 +69,7 @@ class LearnedActivity : ComponentActivity() {
         State.NEW -> "Not asked yet"
     }
 
-    private fun render(facts: List<Learned.Fact>) {
+    private fun render(facts: List<Learned.Fact>, slipped: Int) {
         if (facts.isEmpty()) {
             body.card(top = 14) {
                 label("When you've read a lesson or added some cards, this shows what you still know a week later.", 15f, pal.muted)
@@ -78,7 +78,6 @@ class LearnedActivity : ComponentActivity() {
             return
         }
         val n = facts.count { it.state == State.LEARNED }
-        val shaky = facts.count { it.state == State.SHAKY }
         body.card(top = 14) {
             label("$n fact${if (n == 1) "" else "s"} learned", 30f, face = Look.light(context)).letterSpacing = -0.02f
             label(if (n > 0) "You still knew ${if (n == 1) "it" else "each of them"} after a week or more away." else "A fact counts once you still know it after a week away.", 14.5f, pal.muted)
@@ -92,7 +91,7 @@ class LearnedActivity : ComponentActivity() {
                 r.addView(android.widget.TextView(context).apply { text = "$k"; textSize = 15f; typeface = Look.semibold(context); setTextColor(pal.ink) })
                 addView(r)
             }
-            if (shaky > 0) btn("Practise what slipped", Btn.PRIMARY, S.drawable.i_focus) { learn("show", "practise") }
+            if (slipped > 0) btn("Practise what slipped", Btn.PRIMARY, S.drawable.i_focus) { learn("show", "practise") }
         }
 
         val fresh = facts.filter { it.state == State.LEARNED && it.since >= System.currentTimeMillis() - 7L * 86_400_000L }.sortedByDescending { it.since }

@@ -31,8 +31,8 @@ import kotlinx.coroutines.withContext
 
 /** One thing to do in a sitting. */
 internal sealed interface Step {
-    /** Remember the answer. [justRead] is the first question straight after its lesson. */
-    data class Recall(val card: Tutor.Card, val justRead: Boolean = false) : Step
+    /** Remember the answer. [shown] when it was just in front of them, in a lesson or among choices. */
+    data class Recall(val card: Tutor.Card, val shown: Boolean = false, val practice: Boolean = false) : Step
     /** Pick the answer out of a few: an easier way back in for a card that keeps slipping. It isn't marked. */
     data class Choose(val card: Tutor.Card, val options: List<String>) : Step
     /** Read a short lesson, then answer its questions. */
@@ -50,10 +50,12 @@ internal class Session(private val a: ComponentActivity, private val kb: Knowled
         /** Missed cards come back after a few others, not straight away. */
         const val GAP = 3
 
-        fun practice(facts: List<Learned.Fact>, all: List<Tutor.Card>, most: Int = 8): List<Step> {
-            val pick = Learned.tricky(facts).take(most)
+        /** [slipped] cards, the stubborn ones with choices first and from memory after. */
+        fun practice(slipped: List<Learned.Fact>, all: List<Tutor.Card>, most: Int = 8): List<Step> {
+            val pick = slipped.take(most)
             val choose = pick.filter { it.misses >= 2 }.mapNotNull { f -> Learned.choices(f.card, all).takeIf { it.size == 2 }?.let { Step.Choose(f.card, (it + f.card.back).shuffled()) } }
-            return choose + pick.map { Step.Recall(it.card) }
+            val seen = choose.map { it.card.id }.toSet()
+            return choose + pick.map { Step.Recall(it.card, shown = it.card.id in seen, practice = true) }
         }
     }
 
@@ -140,7 +142,7 @@ internal class Session(private val a: ComponentActivity, private val kb: Knowled
                 }
                 if (queue.firstOrNull() != s) return@launch // tapped twice
                 lessons++
-                queue.addAll(1, cards.take(CHECK).map { Step.Recall(it, justRead = it.reps == 0) })
+                queue.addAll(1, cards.take(CHECK).map { Step.Recall(it, shown = true) })
                 if (cards.isEmpty()) toast("Read. This one has no questions.")
                 step()
             }
@@ -239,11 +241,14 @@ internal class Session(private val a: ComponentActivity, private val kb: Knowled
                 if (!marked) {
                     marked = true
                     a.lifecycleScope.launch {
-                        val days = withContext(Dispatchers.IO) { kb.tutor.grade(card, g, s.justRead && card.id !in first) }
+                        val days = withContext(Dispatchers.IO) {
+                            if (s.practice && g > 1) kb.tutor.practised(card.id)
+                            kb.tutor.grade(card, g, s.shown)
+                        }
                         answers++
                         if (card.id !in first) first[card.id] = g > 1
                         toast(if (g == 1) "It'll come back in a moment." else "Next in $days day${if (days == 1L) "" else "s"}.")
-                        step(if (g == 1) s else null)
+                        step(if (g == 1) s.copy(shown = false) else null)
                     }
                 }
                 Unit
