@@ -19,5 +19,6 @@
             </intent-filter>
         </receiver>
         <receiver android:name="com.ancilla.seed.NudgeFeedbackReceiver" android:exported="false" />
+        <receiver android:name="com.ancilla.seed.OfferReceiver" android:exported="false" />
     </application>
 </manifest>

@@ -4,7 +4,7 @@ life|com.ancilla.core.MainActivity|--es tab life|0
 leaf|com.ancilla.core.MainActivity|--es tab leaf|1
 voice|com.ancilla.core.VoiceActivity||0
 body|com.ancilla.body.MainActivity||2
-mind|com.ancilla.mind.MainActivity||2
+mind|com.ancilla.mind.MainActivity||3
 learn|com.ancilla.knowledge.LearnActivity||2
 review|com.ancilla.knowledge.LearnActivity|--es show review|0
 library|com.ancilla.knowledge.MainActivity||0

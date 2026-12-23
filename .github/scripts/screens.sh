@@ -49,6 +49,7 @@ grep -E "^(today|talk|life|body|mind|learn|goals|people|rhythm|actions|widget|tr
   shot "$T-big-$NAME"
 done
 adb shell settings put system font_scale 1.0
+python3 .github/scripts/scroll_break.py "$OUT" "$T" || true
 # Today is laid out differently in the morning and at night.
 adb shell settings put global auto_time 0
 for AT in 0800 2030; do

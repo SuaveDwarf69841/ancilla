@@ -4,8 +4,10 @@ import android.content.ContentValues
 import com.ancilla.seed.Bus
 import com.ancilla.seed.Dnd
 import com.ancilla.seed.Msg
+import com.ancilla.seed.Offer
 import com.ancilla.seed.Policy
 import com.ancilla.seed.Seeds
+import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
 import java.time.LocalTime
@@ -92,6 +94,26 @@ class Coach(private val b: BodyBrain) {
                 .put("text", line.replace("{bed}", bed.toString()) + (hint?.let { " $it" } ?: "")).put("kind", "winddown").put("urgent", true))
             if (b.store.get("winddown:dnd") == "1") Dnd.on(ctx, "winddown")
         }
+    }
+
+    private fun minutesToBed(now: ZonedDateTime): Long {
+        var bedAt = now.with(bedtime())
+        if (bedAt.isBefore(now.minusHours(3))) bedAt = bedAt.plusDays(1)
+        return ChronoUnit.MINUTES.between(now, bedAt)
+    }
+
+    /**
+     * One bit of today's training, for a scroll break. None on a rest day, once anything is logged,
+     * or within two hours of bed. "hush" means winding down has begun, so nobody else should speak up.
+     */
+    fun offers(): JSONObject {
+        val toBed = minutesToBed(ZonedDateTime.now(ZoneId.systemDefault()))
+        val out = JSONObject().put("hush", b.store.get("winddown:on") != "0" && toBed <= windDownMinutes())
+        val items = if (toBed < 120) null else Program.session(b)?.items
+        if (items.isNullOrEmpty() || items.any { it.done != null }) return out
+        val i = items[LocalDate.now().dayOfYear % items.size]
+        return out.put("offers", JSONArray().put(Offer("training", "${i.sets} sets of ${i.rung.name}, about ${i.sets * 5 / 2 + 1} minutes",
+            "com.ancilla.body.TrainingActivity").json()))
     }
 
     /** Points toward Rest when last night met your need and bedtime was near your plan. */
