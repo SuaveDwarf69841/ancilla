@@ -11,5 +11,5 @@ class SleepDebtTest {
     @Test fun fine() = assertNull(SleepDebt.line(listOf(7.5, 7.0, 7.2), 7.5))
     @Test fun tooFew() = assertNull(SleepDebt.line(listOf(4.0, 4.0), 7.5))
     @Test fun short() = assertEquals("You're about 3.5 h short over the last three nights. An earlier night tonight would help more than anything else.",
-        SleepDebt.line(listOf(6.0, 6.5, 6.0), 7.5))
+        SleepDebt.line(listOf(6.0, 6.5, 6.5), 7.5))
 }
