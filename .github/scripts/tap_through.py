@@ -101,6 +101,9 @@ def talk():
     back()
     tap("Guide"); shot("talk-mode"); back()
     tap("Ask about a photo"); shot("talk-photo"); back()
+    tap("Send", wait=12); shot("talk-reply"); tap("Keep this", wait=3)
+    if find("Keep this"): raise AssertionError("the reply can be kept twice")
+    show("com.ancilla.memory.MainActivity"); need("Newest", 6); shot("talk-kept")
 
 
 def focus():

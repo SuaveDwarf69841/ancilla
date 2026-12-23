@@ -59,6 +59,7 @@ class TalkTab(private val a: MainActivity) : Tab {
     private var waitingRow: View? = null
     private var lastReplyId = -1L
     private var rated = false
+    private var kept = false
     private var shown = -1
     override val view = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
 
@@ -187,14 +188,28 @@ class TalkTab(private val a: MainActivity) : Tab {
 
     private fun rate() {
         if (lastReplyId < 0) return
-        if (rated) { list.label("Noted. Leaf learns from this.", 13.5f, pal.muted).setPadding(0, a.dp(10), 0, 0); return }
+        val keep = if (kept) null else chip(a, "Keep this", S.drawable.i_journal) { keep() }
+        if (rated) {
+            list.label("Noted. Leaf learns from this.", 13.5f, pal.muted).setPadding(0, a.dp(10), 0, 0)
+            keep?.let { list.flow(it) }
+            return
+        }
         fun mark(kind: String, good: Boolean) { Feedback.record(a, Seeds.CORE, kind, "chat:$lastReplyId", good); rated = true; draw(); toEnd() }
-        list.flow(
+        list.flow(*listOfNotNull(
+            keep,
             chip(a, "Helpful", S.drawable.i_good) { mark("thumb", true) },
             chip(a, "Not helpful", S.drawable.i_bad) { mark("thumb", false) },
             chip(a, "Shorter") { mark("shorter", false) },
             chip(a, "More detail") { mark("longer", false) },
-        )
+        ).toTypedArray())
+    }
+
+    /** Puts the last reply in Memory as a note, so it stays vivid and joins the web. */
+    private fun keep() {
+        val t = a.core.db.recent("chat", 6).lastOrNull { it.second != "user" }?.third ?: return
+        kept = true
+        Bus.send(a.core.ctx, Seeds.MEMORY, Msg.STORE, JSONObject().put("kind", "note").put("importance", 0.7).put("text", t))
+        a.tell("Kept in Memory."); draw(); toEnd()
     }
 
     private fun empty() {
@@ -202,14 +217,19 @@ class TalkTab(private val a: MainActivity) : Tab {
         list.addView(LeafPresence(a), lp(a.dp(180), a.dp(180)).apply { gravity = Gravity.CENTER_HORIZONTAL })
         list.label("What's on your mind?", 26f, face = Look.light(a)).apply { gravity = Gravity.CENTER; letterSpacing = -0.02f; setPadding(0, a.dp(12), 0, a.dp(6)) }
         list.label("Leaf answers from your own days, notes and library.", 15f, pal.muted).gravity = Gravity.CENTER
-        for (q in listOf("What should I focus on today?", "How have I been sleeping?", "Quiz me on something I'm learning"))
+        val ideas = when (java.time.LocalTime.now().hour) {
+            in 5..11 -> listOf("What should I focus on today?", "How did I sleep?", "What should I train today?")
+            in 12..17 -> listOf("What's my next small step?", "How have I been sleeping?", "Quiz me on something I'm learning")
+            else -> listOf("How did today go?", "Help me wind down", "What's worth remembering from today?")
+        }
+        for (q in ideas)
             list.btn(q, Btn.TONAL) { send(q) }
         list.addView(View(a), lp(1, 0, 1f))
     }
 
     private fun send(q: String, imagePath: String? = null) {
         if (q.isEmpty() || thinking) return
-        thinking = true; pending = q; rated = false; lastReplyId = -1
+        thinking = true; pending = q; rated = false; kept = false; lastReplyId = -1
         box.setText("")
         small.mood = LeafPresence.Mood.THINKING; state.text = "Thinking"
         draw()
