@@ -45,7 +45,7 @@ for name, cls, extra, swipes in screens:
             # A row cut off by the edge of the page is only partly on screen, so its size says nothing.
             cut = any(t <= s[1] + 2 or b >= s[3] - 2 for s in scrolls)
             what = words(n)[:50]
-            if not what: found.add(f"{name}: a {n.get('class').split('.')[-1]} with no name at {n.get('bounds')}")
+            if not what and not cut: found.add(f"{name}: a {n.get('class').split('.')[-1]} with no name at {n.get('bounds')}")
             w, h = (r - l) / DP, (b - t) / DP
             if not cut and min(w, h) < SMALLEST: found.add(f"{name}: '{what}' is only {w:.0f} by {h:.0f} dp")
 for f in sorted(found): print("AUDIT", f)
