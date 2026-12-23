@@ -70,14 +70,15 @@ class SettingsActivity : ComponentActivity() {
 
     private val saveBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri == null) return@registerForActivityResult
-        val pw = backupPassword
-        lifecycleScope.launch { alert(withContext(Dispatchers.IO) { try { Backup.export(this@SettingsActivity, pw, uri) } catch (e: Exception) { "Backup failed: ${e.message}" } }) }
+        // Android may have closed Leaf while you chose a place; then the password is asked for again.
+        if (backupPassword.isEmpty()) newPassword { save(uri) } else save(uri)
     }
 
     private val openBackup = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@registerForActivityResult
-        val pw = backupPassword
-        lifecycleScope.launch { alert(withContext(Dispatchers.IO) { try { Backup.restore(this@SettingsActivity, pw, uri) } catch (e: Exception) { "Restore failed: ${e.message}" } }) }
+        if (uri != null) sheet("Backup password", "The one you chose when you saved it.") { d ->
+            val e = passwordField("Password")
+            btn("Check the backup", Btn.PRIMARY) { d.dismiss(); check(uri, e.text.toString()) }
+        }
     }
 
     private class Area(val key: String, val icon: Int, val title: String, val sub: String, val now: () -> String, val build: LinearLayout.() -> Unit)
@@ -96,7 +97,8 @@ class SettingsActivity : ComponentActivity() {
                 "${Tools.ALL.count { Tools.level(this, it) == Policy.Level.ASK }} ask first" }) { actions() },
             Area("apps", S.drawable.i_apps, "Your apps", "Leaf can read from the apps you made, and appear inside them with a short notice.", {
                 "${Connect.APPS.count { Connect.installed(this, it) != null }} of ${Connect.APPS.size} installed" }) { apps() },
-            Area("backup", S.drawable.i_backup, "Backup", "Everything Leaf knows, encrypted with your password, in one file. Copy it to a computer by cable. Nothing is uploaded.", { "Encrypted, by cable" }) { backup() },
+            Area("backup", S.drawable.i_backup, "Backup", "Everything Leaf knows, encrypted with your password, in one file you keep. Nothing is uploaded.", {
+                Backup.lastSaved(this).let { if (it == 0L) "Not saved yet" else "Last saved ${Text.ago(it)}" } }) { backup() },
             Area("seen", S.drawable.i_journal, "What Leaf saw", "Every reading from today and every recent nudge.", { "${Seen.today(this).size} readings today" }) { seen() },
         )
     }
@@ -282,16 +284,66 @@ class SettingsActivity : ComponentActivity() {
     // ---- backup
 
     private fun LinearLayout.backup() {
+        if (busy.isNotEmpty()) { card(Look.wash(pal.primary, pal.surface, 0.12f), top = 12) { label(busy, 15f, face = Look.medium(context)) }; return }
+        val last = Backup.lastSaved(context)
         card(top = 12) {
-            btn("Back up now", Btn.PRIMARY, S.drawable.i_backup) { askPassword("Choose a password", "You'll need it to restore. Leaf can't recover it for you.") { backupPassword = it; saveBackup.launch("leaf-backup-${java.time.LocalDate.now()}.zip") } }
-            btn("Restore from a backup") { askPassword("Backup password", "The one you chose when you made it.") { backupPassword = it; openBackup.launch(arrayOf("application/zip", "*/*")) } }
+            label("Save a backup", 18f, face = Look.semibold(context))
+            label(if (last == 0L) "You haven't saved one yet. If this phone is lost or Leaf is removed, everything it has learned goes with it."
+                else "Last saved ${Text.ago(last)}.", 14.5f, pal.muted)
+            btn("Save a backup", Btn.PRIMARY, S.drawable.i_backup) { newPassword { saveBackup.launch("leaf-backup-${java.time.LocalDate.now()}.zip") } }
+            fine("Keep a copy somewhere other than this phone, such as a computer or a USB stick. Your models aren't in it, so keep those files too.")
+        }
+        card(top = 12) {
+            label("Restore a backup", 18f, face = Look.semibold(context))
+            label("Leaf checks the file first, then asks before it replaces anything.", 14.5f, pal.muted)
+            btn("Choose a backup file", Btn.TONAL, S.drawable.i_file) { openBackup.launch(arrayOf("application/zip", "*/*")) }
+        }
+        Backup.outcome(context)?.let { (title, sub) -> tell(title, sub) }
+    }
+
+    /** Runs slow file work with a note on the page, then [then] with its result, or says what went wrong. */
+    private fun <T> working(note: String, work: () -> T, then: (T) -> Unit) {
+        busy = note; draw()
+        lifecycleScope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching(work) }
+            busy = ""; draw()
+            r.onSuccess(then).onFailure { alert((it as? Backup.Problem)?.message ?: "That didn't work. Nothing in Leaf has changed.") }
         }
     }
 
-    private fun askPassword(title: String, sub: String, then: (String) -> Unit) {
-        sheet(title, sub) { d ->
-            val e = input("8 characters or more").apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD; typeface = Look.regular(context) }
-            btn("Continue", Btn.PRIMARY) { val pw = e.text.toString(); if (pw.length < 8) toast("Use at least 8 characters.") else { d.dismiss(); then(pw) } }
+    private fun save(uri: Uri) {
+        val pw = backupPassword
+        backupPassword = ""
+        working("Saving your backup and checking it. Keep Leaf open.", { Backup.save(this, pw, uri) }) {
+            tell("Backup saved", "Leaf read it back and it's complete. Only your password opens it, so keep that safe too.")
+        }
+    }
+
+    private fun check(uri: Uri, pw: String) = working("Checking the backup. Nothing has changed yet.", { Backup.check(this, pw, uri) }) { made ->
+        val day = java.time.Instant.ofEpochMilli(made).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy 'at' HH:mm"))
+        sheet("Replace everything Leaf knows?", "The backup is complete. It was saved on $day. Everything Leaf has now, including anything it learned since then, is replaced, and this can't be undone. Leaf then restarts.") { d ->
+            d.setOnCancelListener { Backup.cancel(this@SettingsActivity) }
+            btnRow(
+                Triple("Cancel", Btn.TONAL) { d.cancel() },
+                Triple("Replace", Btn.DANGER) { d.dismiss(); try { Backup.replaceAndRestart(this@SettingsActivity) } catch (e: Exception) { alert("The restore couldn't start. Nothing in Leaf has changed.") } },
+            )
+        }
+    }
+
+    private fun LinearLayout.passwordField(hint: String) = input(hint).apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD; typeface = Look.regular(context)
+        importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO // a password manager may sync online
+    }
+
+    private fun newPassword(then: () -> Unit) {
+        sheet("Choose a password", "You need it to restore. Leaf can't recover it for you.") { d ->
+            val one = passwordField("8 characters or more")
+            val two = passwordField("The same again")
+            btn("Continue", Btn.PRIMARY) {
+                val pw = one.text.toString()
+                if (pw.length < 8) toast("Use at least 8 characters.")
+                else if (pw != two.text.toString()) toast("The two don't match.")
+                else { d.dismiss(); backupPassword = pw; then() }
+            }
         }
     }
 
@@ -316,6 +368,7 @@ class SettingsActivity : ComponentActivity() {
         }
     }
 
+    private fun tell(title: String, sub: String) { sheet(title, sub) { d -> btn("OK", Btn.PRIMARY) { d.dismiss() } } }
     private fun alert(s: String) { sheet(s) { d -> btn("OK", Btn.PRIMARY) { d.dismiss() } } }
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 }

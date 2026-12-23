@@ -54,7 +54,11 @@
         <activity android:name=".GuideActivity" android:exported="false" android:label="Leaf · Guide" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".GrowthActivity" android:exported="false" android:label="Leaf · Growth" />
         <activity android:name=".StatsActivity" android:exported="false" android:label="Leaf · Skills" />
-        <activity android:name=".SettingsActivity" android:exported="false" android:label="Leaf · Settings" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".SettingsActivity" android:exported="false" android:label="Leaf · Settings" android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout" />
+        <!-- Closes Leaf completely and opens it again after a restore. -->
+        <activity android:name=".RestartActivity" android:exported="false" android:process=":restart"
+            android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <!-- Push-to-talk. Also opened by the assistant gesture (your Buds' long-press). -->
         <activity
