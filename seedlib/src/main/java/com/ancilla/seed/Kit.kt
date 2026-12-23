@@ -1,22 +1,26 @@
 package com.ancilla.seed
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.Dialog
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
+import android.os.Build
 import android.text.Spannable
 import android.text.SpannableStringBuilder
 import android.text.TextUtils
 import android.text.style.BulletSpan
 import android.text.style.StyleSpan
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
@@ -85,6 +89,15 @@ private fun quiet(ctx: Context, s: String, onClick: () -> Unit) = TextView(ctx).
     setPadding(ctx.dp(12), 0, ctx.dp(12), 0)
     background = Look.pressable(ctx, Color.TRANSPARENT, ctx.dp(14).toFloat())
     asButton(); setOnClickListener { onClick() }
+}
+
+/** A light tap you can feel. It follows the phone's own touch feedback setting. [done] is the fuller one, for finishing something. */
+fun View.feel(done: Boolean = false) {
+    performHapticFeedback(when {
+        !done -> HapticFeedbackConstants.CLOCK_TICK
+        Build.VERSION.SDK_INT >= 30 -> HapticFeedbackConstants.CONFIRM
+        else -> HapticFeedbackConstants.VIRTUAL_KEY
+    })
 }
 
 /** Tells screen readers that a plain view acts as a button. */
@@ -248,20 +261,33 @@ fun LinearLayout.toggle(title: String, sub: String = "", on: Boolean, onChange: 
 /** An on/off switch drawn in Leaf's own shapes. The knob always stays inside its track. */
 class LeafSwitch(ctx: Context) : CompoundButton(ctx) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var at = 0f // where the knob is: 0 off, 1 on
+    private var slide: ValueAnimator? = null
 
     init { background = null; buttonDrawable = null; isClickable = true; isFocusable = true; minWidth = 0; minHeight = 0; setPadding(0, 0, 0, 0) }
 
     override fun getAccessibilityClassName(): CharSequence = "android.widget.Switch"
+
+    override fun setChecked(on: Boolean) {
+        val was = isChecked
+        super.setChecked(on)
+        val to = if (on) 1f else 0f
+        slide?.cancel()
+        // The parent's constructor can get here before this class is ready, and a switch not yet on screen has nothing to show moving.
+        if (was == on || !isLaidOut) { at = to; invalidate(); return }
+        feel()
+        slide = ValueAnimator.ofFloat(at, to).apply { duration = 140; addUpdateListener { at = it.animatedValue as Float; invalidate() }; start() }
+    }
 
     override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(context.dp(50), context.dp(30))
 
     override fun onDraw(c: Canvas) {
         val pal = Look.p(context); val dark = Look.dark(context)
         val r = height / 2f
-        paint.color = if (isChecked) pal.primary else if (dark) 0xFF33433C.toInt() else 0xFFBFCCC4.toInt()
+        paint.color = Look.wash(pal.primary, if (dark) 0xFF33433C.toInt() else 0xFFBFCCC4.toInt(), at)
         c.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), r, r, paint)
-        paint.color = if (isChecked) pal.onPrimary else if (dark) 0xFFB9C8C0.toInt() else Color.WHITE
-        c.drawCircle(if (isChecked) width - r else r, r, r - context.dp(4), paint)
+        paint.color = Look.wash(pal.onPrimary, if (dark) 0xFFB9C8C0.toInt() else Color.WHITE, at)
+        c.drawCircle(r + (width - 2 * r) * at, r, r - context.dp(4), paint)
     }
 }
 
@@ -286,7 +312,7 @@ class Segmented(ctx: Context, private val options: List<Pair<String, String>>, p
                 setTextColor(if (on) pal.onPrimary else pal.muted)
                 background = Look.pressable(context, if (on) pal.primary else Color.TRANSPARENT, context.dp(13).toFloat())
                 isSelected = on; asButton()
-                setOnClickListener { if (picked != key) { picked = key; draw(); onPick(key) } }
+                setOnClickListener { if (picked != key) { this@Segmented.feel(); picked = key; draw(); onPick(key) } }
             }, lp(0, WRAP, 1f))
         }
     }
@@ -358,6 +384,14 @@ fun Activity.sheet(title: String, sub: String = "", build: LinearLayout.(Dialog)
         background = GradientDrawable().apply { setColor(pal.surface); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
         clipToOutline = true; addView(body)
     }
+    // When the keyboard takes room, show the button at the end of the sheet, as long as the field being typed in stays in view.
+    scroll.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob ->
+        if (b - t < ob - ot) scroll.post {
+            val end = (body.height - scroll.height).coerceAtLeast(0)
+            val field = body.findFocus()?.let { f -> Rect().also { f.getDrawingRect(it); body.offsetDescendantRectToMyCoords(f, it) }.top - dp(8) } ?: end
+            scroll.smoothScrollTo(0, minOf(end, field.coerceAtLeast(0)))
+        }
+    }
     d.setContentView(FrameLayout(this).apply { addView(scroll, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM)) }, ViewGroup.LayoutParams(MATCH, WRAP))
     d.window?.apply {
         setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
@@ -419,6 +453,7 @@ fun LinearLayout.tickRow(title: String, sub: String = "", indent: Int = 0, hue: 
         background = Look.pressable(context, Color.TRANSPARENT, context.dp(24).toFloat())
         setImageDrawable(GradientDrawable().apply { shape = GradientDrawable.OVAL; setStroke(context.dp(2), hue); setSize(context.dp(22), context.dp(22)) })
         setOnClickListener {
+            feel(done = true)
             setImageDrawable(context.icon(R.drawable.i_check, hue)); isEnabled = false
             postDelayed({ onTick() }, 220)
         }
@@ -443,7 +478,7 @@ fun LinearLayout.habitRow(name: String, perWeek: Int, week: List<Boolean>, hue: 
         background = InsetDrawable(Look.pressable(context, if (done) hue else Look.wash(hue, pal.surface, 0.14f), context.dp(18).toFloat()), context.dp(6))
         setImageDrawable(context.icon(R.drawable.i_check, if (done) pal.surface else Look.wash(hue, pal.surface, 0.55f)))
         setPadding(context.dp(14), context.dp(14), context.dp(14), context.dp(14)); scaleType = ImageView.ScaleType.CENTER_INSIDE
-        setOnClickListener { onTap() }
+        setOnClickListener { feel(done = !done); onTap() }
     }, lp(context.dp(48), context.dp(48), start = context.dp(-6), end = context.dp(8)))
     val words = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(0, context.dp(8), 0, context.dp(8)) }
     words.label(name.replaceFirstChar { it.uppercase() }, 15.5f, face = Look.medium(context))
@@ -493,7 +528,7 @@ fun LinearLayout.moodPicker(picked: Int, onPick: (Int) -> Unit) {
             background = Look.pressable(context, if (on) Look.wash(hue, pal.surface, 0.16f) else Color.TRANSPARENT, context.dp(16).toFloat())
             setPadding(0, context.dp(8), 0, context.dp(8))
             contentDescription = MOODS[i - 1]; isSelected = on; asButton()
-            setOnClickListener { onPick(i) }
+            setOnClickListener { feel(); onPick(i) }
         }
         val s = context.dp(12 + i * 4)
         val dot = View(context).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (on) hue else Look.wash(hue, pal.surface, 0.20f + i * 0.11f)) } }

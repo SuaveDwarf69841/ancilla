@@ -65,7 +65,7 @@ jobs:
 
       - name: Check Leaf's growth rules
         run: |
-          bash .github/scripts/gradle.sh :seedlib:testDebugUnitTest :knowledge:testDebugUnitTest :body:testDebugUnitTest :core:testDebugUnitTest
+          bash .github/scripts/gradle.sh :seedlib:testDebugUnitTest :knowledge:testDebugUnitTest :body:testDebugUnitTest :memory:testDebugUnitTest :core:testDebugUnitTest
           python3 -c "import json; q=json.load(open('core/src/main/assets/selfcheck/questions.json'))['questions']; assert len(q) >= 10 and len({x['id'] for x in q}) == len(q); print(len(q), 'self-check questions OK')"
 
       - name: Build Leaf

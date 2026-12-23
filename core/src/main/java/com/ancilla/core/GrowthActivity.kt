@@ -46,7 +46,7 @@ class GrowthActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val pal = Look.p(this)
-        val col = page("How Leaf is growing", "Leaf tests each change for a few days and keeps it only if it clearly helps.")
+        val col = page("How Leaf is growing", "Leaf tests each change for a few days and undoes the ones that don't work out.")
         report = col.box()
         col.section("Self-check")
         checks = col.box()
@@ -89,7 +89,7 @@ class GrowthActivity : ComponentActivity() {
         if (Regex("\\([1-9]\\d*\\):").containsMatchIn(text)) report.section("In detail")
         for (block in text.trim().split(Regex("\n\\s*\n")).drop(1)) {
             if (block.startsWith("Your feedback") || block.startsWith("Turned down")) continue // already in the short version
-            val lines = block.lines().filter { it.isNotBlank() && !it.trim().startsWith("Self-check") && !it.contains(" 0% of searches") } // shown in its own card below
+            val lines = block.lines().filter { it.isNotBlank() && !it.trim().startsWith("Self-check") && !it.contains(" 0% of ") } // shown in its own card below
             if (lines.isEmpty()) continue
             val headed = lines.first().trim().endsWith(":")
             // Zeros say nothing on their own, so only what really happened gets a card.
