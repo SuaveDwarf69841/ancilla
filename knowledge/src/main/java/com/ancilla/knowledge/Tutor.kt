@@ -125,6 +125,10 @@ class Tutor(private val kb: KnowledgeBrain) {
     fun dueCount(): Int = db.readableDatabase.rawQuery("SELECT COUNT(*) FROM cards WHERE due <= ?",
         arrayOf(System.currentTimeMillis().toString())).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
 
+    /** Cards that will be due by the given time, counting those due already. */
+    fun dueBy(ts: Long): Int = db.readableDatabase.rawQuery("SELECT COUNT(*) FROM cards WHERE due <= ?",
+        arrayOf(ts.toString())).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+
     fun count(): Int = db.readableDatabase.rawQuery("SELECT COUNT(*) FROM cards", arrayOf<String>()).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
 
     fun minutesFor(n: Int) = max(1, (n * 20 + 59) / 60)
@@ -194,6 +198,10 @@ class Tutor(private val kb: KnowledgeBrain) {
     }
 
     companion object {
+        /** Evening: "Tomorrow: 14 review cards (about 5 min)." Says nothing when none are coming. */
+        fun tomorrowLine(n: Int, minutes: Int): String? =
+            if (n <= 0) null else "Tomorrow: $n review card${if (n == 1) "" else "s"} (about $minutes min)."
+
         /** Days in a row with reviews, counting today if done, else up to yesterday (still alive until midnight). */
         fun streak(days: List<LocalDate>, today: LocalDate): Int {
             val set = days.toSet()
