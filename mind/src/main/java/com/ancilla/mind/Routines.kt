@@ -112,16 +112,30 @@ object Routines {
                 .put("text", "Stopped tracking the habit \"${h.optString("name")}\" after ${days(h).size} check-ins.")) }
     }
 
-    /** Evening: habits still open today, only where this week's target isn't met yet. */
-    fun eveningLine(m: MindBrain): String? {
+    /** Habits not done today whose week target isn't met yet. */
+    private fun openToday(m: MindBrain): List<String> {
         val a = load(m)
         val today = LocalDate.now()
-        val open = (0 until a.length()).map { a.getJSONObject(it) }.filter { h ->
+        return (0 until a.length()).map { a.getJSONObject(it) }.filter { h ->
             val ds = days(h)
             today !in ds && ds.count { !it.isBefore(today.minusDays(6)) } < h.optInt("perWeek", 7)
         }.map { it.optString("name") }
+    }
+
+    /** Evening: habits still open today, only where this week's target isn't met yet. */
+    fun eveningLine(m: MindBrain): String? {
+        val open = openToday(m)
         return if (open.isEmpty()) null else "Still open today, if you want them: ${open.joinToString(", ")}."
     }
+
+    /** Morning: "Habits for today: read 20 minutes and stretches." At most four, so it stays a glance. */
+    fun morningLine(open: List<String>): String? = when {
+        open.isEmpty() -> null
+        open.size == 1 -> "Habit for today: ${open[0]}."
+        else -> open.take(4).let { "Habits for today: " + it.dropLast(1).joinToString(", ") + " and " + it.last() + (if (open.size > 4) ", and ${open.size - 4} more." else ".") }
+    }
+
+    fun morningLine(m: MindBrain): String? = morningLine(openToday(m))
 
     /** Days in a row a habit was done, counting today if done, else up to yesterday. */
     fun streak(days: List<LocalDate>, today: LocalDate): Int {

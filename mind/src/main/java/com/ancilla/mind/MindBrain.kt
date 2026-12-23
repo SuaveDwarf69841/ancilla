@@ -343,6 +343,7 @@ class MindBrain(ctx: Context) : SeedBrain(ctx) {
             "morning" -> {
                 metric("mood", today.minusDays(1))?.let { out.add("Yesterday's mood: ${it.toInt()}/5.") }
                 metric("screen_min", today.minusDays(1))?.let { out.add("Screen time yesterday: ${Metrics.fmt("screen_min", it)}.") }
+                Routines.morningLine(this)?.let { out.add(it) }
             }
             "evening" -> {
                 val f = Focus.minutesOn(ctx, today)
