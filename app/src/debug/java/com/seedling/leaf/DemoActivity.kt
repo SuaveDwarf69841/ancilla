@@ -95,8 +95,8 @@ class DemoActivity : Activity() {
         val year = c.db.addGoal(null, "year", "Cut and set my first faceted stone")
         val month = c.db.addGoal(year, "month", "Finish three practice cabochons")
         c.db.addGoal(month, "week", "Dop and preform the jasper blank", minutes = 40)
-        c.db.addGoal(month, "day", "Sort the rough into cut and keep", LocalDate.now(), 10)
-        c.db.addGoal(null, "day", "Stretch for ten minutes", LocalDate.now())
+        c.db.addGoal(month, "day", "Sort the rough into cut and keep", com.ancilla.core.Goals.today(), 10)
+        c.db.addGoal(null, "day", "Stretch for ten minutes", com.ancilla.core.Goals.today())
         c.db.addGoal(year, "month", "Facet one quartz at the club")
         // One that keeps moving on, and three weeks of steps finished in the late afternoon, never on a Sunday.
         val market = c.db.addGoal(null, "year", "Sell at three new markets")
