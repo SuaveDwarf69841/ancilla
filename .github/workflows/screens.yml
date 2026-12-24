@@ -22,6 +22,8 @@ jobs:
       fail-fast: false
       matrix:
         night: ["no", "yes"]
+        # Photographing every screen and using Leaf by hand each take long enough to need their own emulator.
+        part: ["pictures", "taps"]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
@@ -44,7 +46,7 @@ jobs:
           ram-size: 4096M
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: MODES=${{ matrix.night }} bash .github/scripts/screens.sh shots
+          script: PART=${{ matrix.part }} MODES=${{ matrix.night }} bash .github/scripts/screens.sh shots
       - name: Print the pictures into the log
         if: always()
         run: |
