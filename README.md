@@ -6,12 +6,14 @@ Leaf is a private guide that lives only on your phone (built for a Galaxy S24 Ul
 
 ## What's new in this build
 
+- **Journal:** a page to write in, read back by day, change what you wrote, and fill in days you missed. Entries can be much longer now.
+
+### Earlier
+
 - **Talk:** tap something you said to ask again, change, copy or delete it, and scroll back to load older talks.
 - **Answers without the model:** when Leaf answers from your records with the model off, it words what it found clearly instead of showing raw notes.
 - **Decisions:** Today asks how a decision you recorded turned out.
 - **Briefings read naturally:** focus shows as "1 h 35 min", the morning habits list reads properly, a month-ago memory doesn't repeat at the end of long months, and a guide is only suggested on a real match.
-
-### Earlier
 
 - **Find remembers:** your recent searches show when you open the box, past talks have their own group, and a result opens the exact step or memory. The keyboard opens with the box.
 - **People and decisions:** change how often Leaf nudges you about someone, keep notes for next time, and undo. Decisions you make are kept with what you chose and how it went.
