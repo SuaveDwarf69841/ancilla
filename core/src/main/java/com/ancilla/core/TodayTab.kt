@@ -304,7 +304,7 @@ class TodayTab(private val a: MainActivity) : Tab {
 
     private fun question() {
         val q = a.core.store.get("journal:question") ?: return
-        body.section("Tonight's question")
+        body.section("Tonight's question", "Your journal") { a.openPart("com.ancilla.memory.JournalActivity") }
         body.card(top = 0) {
             label(q, 20f, face = Look.light(a)).setPadding(0, 0, 0, a.dp(8))
             val e = input("Write as much or as little as you like", lines = 3)
@@ -312,7 +312,7 @@ class TodayTab(private val a: MainActivity) : Tab {
             e.doAfterTextChanged { journalDraft = it.toString() }
             btn("Keep it", Btn.PRIMARY) {
                 val t = e.text.toString().trim()
-                if (t.isNotEmpty()) { Daily.answerJournal(a.core, t); journalDraft = ""; a.hideKeyboard(); a.tell("Kept in Memory."); a.refresh() }
+                if (t.isNotEmpty()) { Daily.answerJournal(a.core, t); journalDraft = ""; a.hideKeyboard(); a.tell("Kept in your journal."); a.refresh() }
             }
         }
     }

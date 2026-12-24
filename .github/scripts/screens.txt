@@ -15,6 +15,7 @@ library|com.ancilla.knowledge.MainActivity||0
 steps|com.ancilla.knowledge.StepsActivity|--es guide "Cutting a cabochon"|0
 memory|com.ancilla.memory.MainActivity||1
 web|com.ancilla.memory.WebActivity||0
+journal|com.ancilla.memory.JournalActivity||1
 goals|com.ancilla.core.GuideActivity||2
 people|com.ancilla.core.GuideActivity|--es section people|0
 decide|com.ancilla.core.GuideActivity|--es section decide|0

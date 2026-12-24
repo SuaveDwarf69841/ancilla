@@ -15,6 +15,7 @@ object Find {
         Page("What you've learned", "facts progress topics", "com.ancilla.knowledge.LearnedActivity"),
         Page("Library", "guides files articles step-by-step cabochon bezel", "com.ancilla.knowledge.MainActivity"),
         Page("Memory", "notes remember web", "com.ancilla.memory.MainActivity"),
+        Page("Journal", "diary write days evening question", "com.ancilla.memory.JournalActivity"),
         Page("Goals", "steps milestones plans", GUIDE),
         Page("People", "friends family contacts keep in touch", GUIDE, "people"),
         Page("Think a decision through", "decide choice options", GUIDE, "decide"),

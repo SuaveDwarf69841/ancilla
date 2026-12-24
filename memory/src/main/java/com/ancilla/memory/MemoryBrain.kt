@@ -100,8 +100,9 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
     private fun guardWords(): Set<String> =
         GUARDS + skills.list("guard").map { it.spec.optString("word") }.filter { it.isNotBlank() }
 
-    fun remember(kind: String, text: String, importance: Double, source: String): Long {
-        val clean = text.trim().take(4000)
+    /** [at] is when it happened, for a journal page written later. */
+    fun remember(kind: String, text: String, importance: Double, source: String, at: Long = System.currentTimeMillis()): Long {
+        val clean = text.trim().take(if (kind == Pages.KIND) Pages.MAX else 4000)
         if (clean.isEmpty()) return -1
         val toks = Text.terms(clean).distinct().take(MAX_WORDS)
         var imp = if (importance.isNaN()) 0.3 else importance.coerceIn(0.0, 1.0)
@@ -117,7 +118,7 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
         try {
             val cv = ContentValues().apply {
                 put("kind", kind.take(30)); put("text", clean); put("source", source)
-                put("created", now); put("last_access", now); put("importance", imp); put("nterms", toks.size)
+                put("created", at); put("last_access", now); put("importance", imp); put("nterms", toks.size)
             }
             id = w.insert("nodes", null, cv)
             for (t in toks) w.execSQL("INSERT INTO terms(term, node) VALUES (?, ?)", arrayOf<Any>(t, id))
@@ -126,7 +127,7 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
         } finally {
             w.endTransaction()
         }
-        linkByMeaning(id, clean)
+        linkByMeaning(id, clean.take(4000))
         return id
     }
 
@@ -487,6 +488,36 @@ class MemoryBrain(ctx: Context) : SeedBrain(ctx) {
         w.delete("edges", "a = ? OR b = ?", arrayOf(id.toString(), id.toString()))
         w.delete("nodes", "id = ?", arrayOf(id.toString()))
         dropVectors()
+    }
+
+    /** Every journal page in full, newest first. Compressed ones keep their words in the archive. */
+    fun pages(): List<Hit> = db.readableDatabase.rawQuery(
+        "SELECT n.id, n.kind, COALESCE(a.text, n.text), n.created, n.tier FROM nodes n LEFT JOIN archive a ON a.node = n.id WHERE n.kind = ? ORDER BY n.created DESC, n.id DESC", arrayOf(Pages.KIND)
+    ).use { c ->
+        val out = ArrayList<Hit>()
+        while (c.moveToNext()) out.add(Hit(c.getLong(0), c.getString(1), c.getString(2), c.getLong(3), 0.0, c.getInt(4)))
+        out
+    }
+
+    /** Changes the words of a memory. It keeps its date and its links, and is found by its new words only. */
+    fun rewrite(id: Long, text: String) {
+        val clean = text.trim().take(Pages.MAX)
+        if (clean.isEmpty()) return
+        val toks = Text.terms(clean).distinct().take(MAX_WORDS)
+        val now = System.currentTimeMillis()
+        val w = db.writableDatabase
+        w.beginTransaction()
+        try {
+            for (t in listOf("terms", "archive", "vecs")) w.delete(t, "node = ?", arrayOf(id.toString()))
+            w.update("nodes", ContentValues().apply { put("text", clean); put("nterms", toks.size); put("tier", 0); put("last_access", now) }, "id = ?", arrayOf(id.toString()))
+            for (t in toks) w.execSQL("INSERT INTO terms(term, node) VALUES (?, ?)", arrayOf<Any>(t, id))
+            if (toks.isNotEmpty()) link(w, id, toks.take(40), now)
+            w.setTransactionSuccessful()
+        } finally {
+            w.endTransaction()
+        }
+        dropVectors()
+        linkByMeaning(id, clean.take(4000))
     }
 
     fun one(id: Long): Hit? = load(db.readableDatabase, id, 0.0)

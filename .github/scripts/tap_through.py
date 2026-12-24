@@ -133,6 +133,22 @@ def talk_again():
     if find("Show earlier") and not find("Older question 1"): raise AssertionError("no older talk was added")
 
 
+def journal():
+    """Writing a page, changing it, filling in a day that was missed, and deleting."""
+    from datetime import date, timedelta
+    day = date.fromisoformat(adb("shell", "date", "+%F").strip()) - timedelta(days=1)
+    said = f"{day:%A} {day.day} {day:%B}"
+    page = "com.ancilla.memory.JournalActivity"
+    if day.day < 28: show(page); need("A month ago today", 2)  # a short month has no such day
+    show(page); tap("What's worth keeping from today?"); write("Swept the shed"); back(); tap("Keep it", wait=3)
+    tap("Swept the shed", 6, wait=2); shot("journal-read"); tap("Change it", wait=2); write(" twice"); back(); tap("Save", wait=3); need("Swept the shed twice", 6)
+    show(page); tap(f"{said}, nothing written", 3, wait=2); write("Rained all day"); back(); shot("journal-missed"); tap("Keep it", wait=3)
+    show(page); need(f"{said}, written", 3); shot("journal-weeks"); tap("Rained all day", 6, wait=2); tap("Delete", wait=2); tap("Delete", wait=3)
+    show(page); need(f"{said}, nothing written", 3)
+    show("com.ancilla.memory.MainActivity"); tap("Search your memories"); write("shed twice"); tap("Search", wait=3)
+    if not any("Swept the shed twice" in s for n in nodes() for s in says(n)): raise AssertionError("Memory doesn't find the page by its new words")
+
+
 def focus():
     show("com.ancilla.mind.MainActivity")
     tap("Start", wait=4); need("left" if find("left") else "End early"); shot("focus")
@@ -423,6 +439,7 @@ for flow in (
     talk,
     records,
     talk_again,
+    journal,
     focus,
     focus_week,
     person,
